@@ -1150,14 +1150,41 @@
       const isBridge = (flags & 1) !== 0;
       let polySegIdx = 0;
 
-      for (let j = 0; j < coords.length - 2; j += 2) {
-        const latA = coords[j];
-        const lonA = coords[j + 1];
-        const latB = coords[j + 2];
-        const lonB = coords[j + 3];
-        const a = lonLatToWorld(lonA, latA);
-        const b = lonLatToWorld(lonB, latB);
-        if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(b.x)) continue;
+      // Project raw GIS vertices then apply Chaikin arc-rounding on bends so NLSC roads curve smoothly
+      let pts = [];
+      for (let j = 0; j < coords.length; j += 2) {
+        const pt = lonLatToWorld(coords[j + 1], coords[j]);
+        if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.z)) continue;
+        if (pts.length > 0) {
+          const prev = pts[pts.length - 1];
+          const d = Math.hypot(pt.x - prev.x, pt.z - prev.z);
+          if (d < 3.0 || d > 5000) continue;
+        }
+        pts.push({ x: pt.x, z: pt.z });
+      }
+      if (pts.length < 2) continue;
+
+      if (pts.length >= 3) {
+        for (let pass = 0; pass < 2; pass++) {
+          const next = [pts[0]];
+          for (let k = 0; k < pts.length - 1; k++) {
+            const pA = pts[k], pB = pts[k + 1];
+            const segD = Math.hypot(pB.x - pA.x, pB.z - pA.z);
+            if (segD > 16) {
+              next.push({ x: pA.x * 0.75 + pB.x * 0.25, z: pA.z * 0.75 + pB.z * 0.25 });
+              next.push({ x: pA.x * 0.25 + pB.x * 0.75, z: pA.z * 0.25 + pB.z * 0.75 });
+            } else if (k > 0) {
+              next.push(pA);
+            }
+          }
+          next.push(pts[pts.length - 1]);
+          pts = next;
+        }
+      }
+
+      for (let j = 0; j < pts.length - 1; j++) {
+        const a = pts[j];
+        const b = pts[j + 1];
 
         const fullDx = b.x - a.x;
         const fullDz = b.z - a.z;
@@ -1312,15 +1339,14 @@
     seg.groundSampled = true;
   }
 
-  // 2-pass node elevation smoother with full cross-slope shoulder + convex crest clearance:
-  // guarantees every node and segment chord clears centerline, left shoulder, right shoulder & midpoint terrain
-  // so convex mountain ridges (e.g. 武嶺 3275m) NEVER poke through the asphalt deck.
+  // 8-pass parabolic vertical-curve smoother with full cross-slope shoulder + convex crest clearance:
+  // creates smooth real-world highway crest/sag arcs while guaranteeing terrain never pokes through.
   function smoothScenicWindow(routeData, startNode, endNode, renderedGround) {
     if (!routeData || !routeData.nodes.length) return;
     const nodes = routeData.nodes;
     const nLen = nodes.length;
-    const lo = Math.max(0, startNode - 4);
-    const hi = Math.min(nLen - 1, endNode + 4);
+    const lo = Math.max(0, startNode - 14);
+    const hi = Math.min(nLen - 1, endNode + 14);
     const count = hi - lo + 1;
     if (count <= 0) return;
 
@@ -1369,8 +1395,8 @@
       }
     }
 
-    // 2 passes of [0.25, 0.5, 0.25] elevation smoothing while preserving strict terrain clearance
-    for (let pass = 0; pass < 2; pass++) {
+    // 8 passes of parabolic [0.25, 0.5, 0.25] vertical curve smoothing while preserving strict terrain clearance
+    for (let pass = 0; pass < 8; pass++) {
       tmp[0] = yBuf[0];
       tmp[count - 1] = yBuf[count - 1];
       for (let k = 1; k < count - 1; k++) {
@@ -1451,7 +1477,8 @@
       });
 
       const dense = [];
-      const stepTarget = route.subStepM || 65;
+      // Dense ~22m spline subdivision so every mountain curve & expressway bend forms a smooth circular arc
+      const stepTarget = Math.min(24, Math.max(16, (route.subStepM || 55) * 0.42));
       for (let i = 0; i < worldPts.length - 1; i++) {
         const p0 = worldPts[Math.max(0, i - 1)];
         const p1 = worldPts[i];

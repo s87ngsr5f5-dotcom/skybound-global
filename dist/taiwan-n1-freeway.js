@@ -127,13 +127,14 @@
     seg.elevSampled = true;
   }
 
-  // Sample terrain across [startNode..endNode] (with smoothing pad) and apply 2-pass elevation smoothing:
-  // smoothY[i] = 0.25*y[i-1] + 0.5*y[i] + 0.25*y[i+1] so hill crests and viaducts are silky smooth.
+  // Sample terrain across [startNode..endNode] (with generous smoothing pad) and apply 10-pass
+  // parabolic vertical-curve smoothing so hill crests, dips, and viaduct ramps form real highway arcs
+  // with ZERO sharp angular grade breaks.
   function smoothNodeElevations(startNode, endNode, renderedGround) {
     if (!nodes.length) return;
     const nLen = nodes.length;
-    const lo = Math.max(0, startNode - 4);
-    const hi = Math.min(nLen - 1, endNode + 4);
+    const lo = Math.max(0, startNode - 16);
+    const hi = Math.min(nLen - 1, endNode + 16);
     const count = hi - lo + 1;
     if (count <= 0) return;
 
@@ -149,8 +150,8 @@
       yBuf[k] = baseG + nd.elevatedH;
     }
 
-    // 2 passes of [0.25, 0.5, 0.25] smoothing
-    for (let pass = 0; pass < 2; pass++) {
+    // 10 passes of parabolic [0.25, 0.5, 0.25] smoothing for silky real-world vertical crest/sag curves
+    for (let pass = 0; pass < 10; pass++) {
       tmp[0] = yBuf[0];
       tmp[count - 1] = yBuf[count - 1];
       for (let k = 1; k < count - 1; k++) {
@@ -158,11 +159,11 @@
       }
       for (let k = 0; k < count; k++) {
         const nd = nodes[lo + k];
-        // Prevent surface-level stretches from dipping under sharp ground ridges on pass 0
-        if (pass === 0 && nd.elevatedH < 2.0) {
-          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.22);
+        // Keep road deck safely above terrain on early passes while letting later passes round crests smoothly
+        if (pass < 4 && nd.elevatedH < 2.0) {
+          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.24);
         } else {
-          yBuf[k] = tmp[k];
+          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.14);
         }
       }
     }
@@ -208,7 +209,8 @@
       const p2 = worldPts[i + 1];
       const p3 = worldPts[Math.min(worldPts.length - 1, i + 2)];
       const dist = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-      const subSteps = Math.max(8, Math.round(dist / 72));
+      // High-density ~24m spline subdivision for smooth real-world highway horizontal arcs (zero polygonal kinks)
+      const subSteps = Math.max(12, Math.round(dist / 24));
       for (let s = 0; s < subSteps; s++) {
         const t = s / subSteps;
         dense.push({
