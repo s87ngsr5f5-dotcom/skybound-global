@@ -649,7 +649,8 @@ const WorldAtlas = (() => {
     const c = countryAt(lon, lat);
     if (!c) return 0;
     const wLon = wrapLon(lon);
-    const w1 = Math.sin(x * 0.000085 + wLon * 0.6) * Math.cos(z * 0.000085 - lat * 0.5);
+    const longitudePhase = wLon * (34 * Math.PI / 180);
+    const w1 = Math.sin(x * 0.000085 + longitudePhase) * Math.cos(z * 0.000085 - lat * 0.5);
     const w2 = Math.sin(x * 0.00031 - z * 0.00024) * 0.5 + 0.5;
     const w3 = Math.sin(x * 0.000024 + z * 0.000019) * 0.5 + 0.5;
     const ridge = Math.pow(Math.max(0, w1 * 0.55 + w2 * 0.25 + w3 * 0.20), 1.38);
@@ -657,7 +658,7 @@ const WorldAtlas = (() => {
     let mtnBoost = 0;
     for (let i = 0; i < MAJOR_MOUNTAIN_RANGES.length; i++) {
       const m = MAJOR_MOUNTAIN_RANGES[i];
-      const dLat = (lat - m.lat) / m.rLat, dLon = (wLon - m.lon) / m.rLon;
+      const dLat = (lat - m.lat) / m.rLat, dLon = wrapLon(wLon - m.lon) / m.rLon;
       const d2 = dLat * dLat + dLon * dLon;
       if (d2 < 2.2) {
         const env = Math.exp(-d2 * 1.35) * (0.65 + 0.35 * Math.sin(x * 0.00017 + z * 0.00013));
@@ -786,11 +787,33 @@ const WorldAtlas = (() => {
       onTileLoad = null
     } = opts;
 
-    const minLon = boundsLonLat ? Math.max(-180, boundsLonLat.minLon - 2) : -180;
-    const maxLon = boundsLonLat ? Math.min(180, boundsLonLat.maxLon + 2) : 180;
+    // Viewports pass continuous longitudes. Geometry repeats every 360°, while
+    // the satellite cache uses the wrapped tile number for each image.
+    const minLon = boundsLonLat ? boundsLonLat.minLon - 2 : -180;
+    const maxLon = boundsLonLat ? boundsLonLat.maxLon + 2 : 180;
     const minLat = boundsLonLat ? Math.max(-84, boundsLonLat.minLat - 2) : -75;
     const maxLat = boundsLonLat ? Math.min(84, boundsLonLat.maxLat + 2) : 84;
     const lonSpan = Math.max(0.05, maxLon - minLon);
+    const firstWorld = boundsLonLat ? Math.floor((minLon + 180) / 360) : 0;
+    const lastWorld = boundsLonLat ? Math.floor((maxLon + 180) / 360) : 0;
+    const shifts = [];
+    for (let world = firstWorld; world <= lastWorld; world++) shifts.push(world * 360);
+
+    function traceFeature(feature, close = false) {
+      if (feature.maxLat < minLat || feature.minLat > maxLat) return;
+      const ring = feature.ring || feature.poly;
+      for (const shift of shifts) {
+        if (feature.maxLon + shift < minLon || feature.minLon + shift > maxLon) continue;
+        let prevLon = null;
+        for (const [lon, lat] of ring) {
+          const [x, y] = projectLonLat(lon + shift, lat);
+          if (prevLon === null || Math.abs(lon - prevLon) > 180) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          prevLon = lon;
+        }
+        if (close) ctx.closePath();
+      }
+    }
 
     // 1. Deep Ocean Bathymetry Base
     const grad = ctx.createLinearGradient(0, 0, 0, h);
@@ -817,20 +840,7 @@ const WorldAtlas = (() => {
       ctx.strokeStyle = 'rgba(34, 152, 195, 0.36)';
       ctx.lineWidth = lonSpan < 25 ? 3.5 : 2.2;
       ctx.beginPath();
-      for (let i = 0; i < ne.land.length; i++) {
-        const p = ne.land[i];
-        if (p.maxLon < minLon || p.minLon > maxLon || p.maxLat < minLat || p.minLat > maxLat) continue;
-        const ring = p.ring;
-        let prevLon = null;
-        for (let j = 0; j < ring.length; j++) {
-          const [lon, lat] = ring[j];
-          const [px, py] = projectLonLat(lon, lat);
-          if (j === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180)) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-          prevLon = lon;
-        }
-        ctx.closePath();
-      }
+      for (const feature of ne.land) traceFeature(feature, true);
       ctx.stroke();
       ctx.fill();
       ctx.strokeStyle = landStroke;
@@ -843,35 +853,17 @@ const WorldAtlas = (() => {
         ctx.strokeStyle = 'rgba(110, 205, 240, 0.35)';
         ctx.lineWidth = 0.7;
         ctx.beginPath();
-        for (let i = 0; i < ne.lakes.length; i++) {
-          const lk = ne.lakes[i];
-          if (lk.maxLon < minLon || lk.minLon > maxLon || lk.maxLat < minLat || lk.minLat > maxLat) continue;
-          const ring = lk.ring;
-          for (let j = 0; j < ring.length; j++) {
-            const [px, py] = projectLonLat(ring[j][0], ring[j][1]);
-            if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-        }
+        for (const feature of ne.lakes) traceFeature(feature, true);
         ctx.fill();
         ctx.stroke();
       }
     } else {
       for (const c of COUNTRY_BBOX) {
-        if (c.maxLon < minLon || c.minLon > maxLon || c.maxLat < minLat || c.minLat > maxLat) continue;
         ctx.fillStyle = BIOME_COLORS[c.biome] || '#2b4d2c';
         ctx.strokeStyle = 'rgba(26, 118, 152, 0.34)';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
-        let prevLon = null;
-        for (let i = 0; i < c.poly.length; i++) {
-          const [lon, lat] = c.poly[i];
-          const [px, py] = projectLonLat(lon, lat);
-          if (i === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180)) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-          prevLon = lon;
-        }
-        ctx.closePath();
+        traceFeature(c,true);
         ctx.stroke();
         ctx.fill();
         ctx.strokeStyle = landStroke;
@@ -889,8 +881,8 @@ const WorldAtlas = (() => {
         for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) getSatTile(satMode, 1, tx, ty, notify);
         for (let ty = 0; ty < 4; ty++) for (let tx = 0; tx < 4; tx++) getSatTile(satMode, 2, tx, ty, notify);
       }
-      const satMinLon = boundsLonLat ? Math.max(-180, boundsLonLat.minLon) : -180;
-      const satMaxLon = boundsLonLat ? Math.min(180, boundsLonLat.maxLon) : 180;
+      const satMinLon = boundsLonLat ? boundsLonLat.minLon : -180;
+      const satMaxLon = boundsLonLat ? boundsLonLat.maxLon : 180;
       const satMinLat = boundsLonLat ? Math.max(-84, boundsLonLat.minLat) : -75;
       const satMaxLat = boundsLonLat ? Math.min(84, boundsLonLat.maxLat) : 84;
       const satLonSpan = Math.max(0.004, satMaxLon - satMinLon);
@@ -901,7 +893,7 @@ const WorldAtlas = (() => {
       let tz = tileZoom || Math.max(2, Math.min(16, Math.round(Math.log2(worldSpanPx / 256))));
       let n = 1 << tz;
       let tx0 = boundsLonLat ? lonToTileX(satMinLon, n) : 0;
-      let tx1 = boundsLonLat ? lonToTileX(satMaxLon, n) : n - 1;
+      let tx1 = boundsLonLat ? lonToTileX(satMaxLon - 1e-8, n) : n - 1;
       let ty0 = boundsLonLat ? latToTileY(satMaxLat, n) : 0;
       let ty1 = boundsLonLat ? latToTileY(satMinLat, n) : n - 1;
       // Step zoom down instead of clipping edges so satellite tiles always cover 100% of the canvas
@@ -909,7 +901,7 @@ const WorldAtlas = (() => {
         tz--;
         n = 1 << tz;
         tx0 = boundsLonLat ? lonToTileX(satMinLon, n) : 0;
-        tx1 = boundsLonLat ? lonToTileX(satMaxLon, n) : n - 1;
+        tx1 = boundsLonLat ? lonToTileX(satMaxLon - 1e-8, n) : n - 1;
         ty0 = boundsLonLat ? latToTileY(satMaxLat, n) : 0;
         ty1 = boundsLonLat ? latToTileY(satMinLat, n) : n - 1;
       }
@@ -957,72 +949,35 @@ const WorldAtlas = (() => {
         ctx.strokeStyle = 'rgba(130, 232, 206, 0.42)';
         ctx.lineWidth = 0.9;
         ctx.beginPath();
-        for (let i = 0; i < ne.land.length; i++) {
-          const p = ne.land[i];
-          if (p.maxLon < minLon || p.minLon > maxLon || p.maxLat < minLat || p.minLat > maxLat) continue;
-          const ring = p.ring;
-          let prevLon = null;
-          for (let j = 0; j < ring.length; j++) {
-            const [lon, lat] = ring[j];
-            const [px, py] = projectLonLat(lon, lat);
-            if (j === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180)) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-            prevLon = lon;
-          }
-          ctx.closePath();
-        }
+        for (const feature of ne.land) traceFeature(feature, true);
         ctx.stroke();
       }
       if (lonSpan < 85 && ne.rivers.length) {
         ctx.strokeStyle = 'rgba(72, 196, 246, 0.58)';
         ctx.lineWidth = lonSpan < 20 ? 1.35 : 0.85;
         ctx.beginPath();
-        for (let i = 0; i < ne.rivers.length; i++) {
-          const rv = ne.rivers[i];
-          if (rv.maxLon < minLon || rv.minLon > maxLon || rv.maxLat < minLat || rv.minLat > maxLat) continue;
-          const ring = rv.ring;
-          for (let j = 0; j < ring.length; j++) {
-            const [px, py] = projectLonLat(ring[j][0], ring[j][1]);
-            if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-        }
+        for (const feature of ne.rivers) traceFeature(feature, false);
         ctx.stroke();
       }
       if (lonSpan < 45 && ne.roadsMajor.length) {
         ctx.strokeStyle = 'rgba(255, 198, 105, 0.34)';
         ctx.lineWidth = lonSpan < 12 ? 1.15 : 0.75;
         ctx.beginPath();
-        for (let i = 0; i < ne.roadsMajor.length; i++) {
-          const rd = ne.roadsMajor[i];
-          if (rd.maxLon < minLon || rd.minLon > maxLon || rd.maxLat < minLat || rd.minLat > maxLat) continue;
-          const ring = rd.ring;
-          for (let j = 0; j < ring.length; j++) {
-            const [px, py] = projectLonLat(ring[j][0], ring[j][1]);
-            if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-        }
+        for (const feature of ne.roadsMajor) traceFeature(feature, false);
         ctx.stroke();
       }
       if (ne.borders.length) {
         ctx.strokeStyle = 'rgba(255, 224, 150, 0.38)';
         ctx.lineWidth = 0.85;
         ctx.beginPath();
-        for (let i = 0; i < ne.borders.length; i++) {
-          const bd = ne.borders[i];
-          if (bd.maxLon < minLon || bd.minLon > maxLon || bd.maxLat < minLat || bd.minLat > maxLat) continue;
-          const ring = bd.ring;
-          for (let j = 0; j < ring.length; j++) {
-            const [px, py] = projectLonLat(ring[j][0], ring[j][1]);
-            if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-        }
+        for (const feature of ne.borders) traceFeature(feature, false);
         ctx.stroke();
       }
     }
 
     // 5. Subtle Graticule Grid
     const effStep = lonSpan < 20 ? 5 : lonSpan < 60 ? 10 : gridStep;
-    for (let lon = -180; lon <= 180; lon += effStep) {
+    for (let lon = Math.ceil(minLon/effStep)*effStep; lon <= maxLon; lon += effStep) {
       if (lon < minLon - effStep || lon > maxLon + effStep) continue;
       const [x0, y0] = projectLonLat(lon, Math.min(82, maxLat));
       const [x1, y1] = projectLonLat(lon, Math.max(-72, minLat));
@@ -1035,8 +990,8 @@ const WorldAtlas = (() => {
     }
     for (let lat = -60; lat <= 75; lat += effStep) {
       if (lat < minLat - effStep || lat > maxLat + effStep) continue;
-      const [x0, y0] = projectLonLat(Math.max(-180, minLon), lat);
-      const [x1, y1] = projectLonLat(Math.min(180, maxLon), lat);
+      const [x0, y0] = projectLonLat(minLon, lat);
+      const [x1, y1] = projectLonLat(maxLon, lat);
       ctx.strokeStyle = lat === 0 ? 'rgba(120, 210, 245, 0.24)' : 'rgba(100, 185, 230, 0.09)';
       ctx.lineWidth = lat === 0 ? 1.1 : 0.8;
       ctx.beginPath();
@@ -1064,14 +1019,18 @@ const WorldAtlas = (() => {
         for (let i = 0; i < ne.countries.length; i++) {
           const [name, clon, clat, tier] = ne.countries[i];
           if (tier === 1 && lonSpan > 42) continue;
-          if (clon < minLon || clon > maxLon || clat < minLat || clat > maxLat) continue;
-          const [cx, cy] = projectLonLat(clon, clat);
-          if (cx < 24 || cx > w - 24 || cy < 16 || cy > h - 16) continue;
-          ctx.strokeStyle = 'rgba(4, 15, 26, 0.82)';
-          ctx.lineWidth = 2.6;
-          ctx.strokeText(name, cx, cy);
-          ctx.fillStyle = 'rgba(218, 240, 252, 0.78)';
-          ctx.fillText(name, cx, cy);
+          if (clat < minLat || clat > maxLat) continue;
+          for (const shift of shifts) {
+            const lon = clon + shift;
+            if (lon < minLon || lon > maxLon) continue;
+            const [cx, cy] = projectLonLat(lon, clat);
+            if (cx < 24 || cx > w - 24 || cy < 16 || cy > h - 16) continue;
+            ctx.strokeStyle = 'rgba(4, 15, 26, 0.82)';
+            ctx.lineWidth = 2.6;
+            ctx.strokeText(name, cx, cy);
+            ctx.fillStyle = 'rgba(218, 240, 252, 0.78)';
+            ctx.fillText(name, cx, cy);
+          }
         }
       }
       ctx.textAlign = 'left';

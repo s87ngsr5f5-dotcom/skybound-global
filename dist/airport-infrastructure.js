@@ -9,6 +9,8 @@
   const airportInfrastructure = (() => {
     let infraGroup = null;
     const movingParts = [];
+    const emissiveMaterials = new Set();
+    let lastNight;
 
     // Canvas Texture Generators for ICAO Taxiway Signboards
     function createSignTexture(THREE, items) {
@@ -315,7 +317,120 @@
       return group;
     }
 
-    // Initialize all Infrastructure across Taiwan
+    // 6. Build Runway -> Taxiway -> Apron -> Terminal Guidance Package for ALL 61 Land Airports
+    function buildRunwayToTerminalGuidance(THREE, r, aptPt) {
+      const group = new THREE.Group();
+      group.name = 'RunwayToTerminal_' + (r.code || 'APT');
+
+      const apronDist = r.apron || 220;
+      const apronSign = Math.sign(apronDist) || 1;
+      const absApron = Math.max(95, Math.abs(apronDist));
+      const rwHalfW = (r.width || 60) * 0.5;
+      const twCross = apronSign * Math.min(absApron * 0.56, rwHalfW + 68);
+      const apronEdgeCross = apronSign * Math.max(Math.abs(twCross) + 28, absApron - 22);
+      const halfL = r.length * 0.5;
+
+      // Shared lightweight LED / Mast materials
+      const greenLedMat = new THREE.MeshStandardMaterial({
+        color: 0x00e676, emissive: 0x00e676, emissiveIntensity: 0.45, roughness: 0.25
+      });
+      const blueLedMat = new THREE.MeshStandardMaterial({
+        color: 0x2979ff, emissive: 0x2979ff, emissiveIntensity: 0.45, roughness: 0.25
+      });
+      const amberLedMat = new THREE.MeshStandardMaterial({
+        color: 0xffd54f, emissive: 0xffb300, emissiveIntensity: 0.40, roughness: 0.3
+      });
+      const mastMat = new THREE.MeshStandardMaterial({ color: 0x90a4ae, roughness: 0.45, metalness: 0.65 });
+      const floodHeadMat = new THREE.MeshStandardMaterial({
+        color: 0xfff8e1, emissive: 0xfff3c4, emissiveIntensity: 0.35, roughness: 0.2
+      });
+      emissiveMaterials.add(greenLedMat);
+      emissiveMaterials.add(blueLedMat);
+      emissiveMaterials.add(amberLedMat);
+      emissiveMaterials.add(floodHeadMat);
+
+      const ledGeo = new THREE.BoxGeometry(0.65, 0.22, 0.65);
+      const edgeGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.45, 5);
+      const addLed = (geo, mat, along, cross, yOff = 0.14) => {
+        const p = aptPt(along, cross);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(p.x - r.x, yOff, p.z - r.z);
+        group.add(m);
+      };
+
+      // A. Parallel Taxiway Green Centerline LEDs + Blue Edge Lights (full runway length)
+      const twSpan = halfL * 0.86;
+      const stepAlong = Math.max(95, (twSpan * 2) / 18);
+      for (let al = -twSpan; al <= twSpan; al += stepAlong) {
+        addLed(ledGeo, greenLedMat, al, twCross, 0.14);
+        addLed(edgeGeo, blueLedMat, al, twCross + apronSign * 12, 0.24);
+        addLed(edgeGeo, blueLedMat, al, twCross - apronSign * 12, 0.24);
+      }
+
+      // B. 3 High-Speed / Connector Taxiways linking Runway -> Parallel Taxiway -> Terminal Apron
+      const exitAlongs = [-halfL * 0.36, 0, halfL * 0.34];
+      for (const exAl of exitAlongs) {
+        // Runway edge to parallel taxiway (alternating green/amber ILS critical area)
+        for (let t = 1; t <= 4; t++) {
+          const frac = t / 5;
+          const cr = apronSign * (rwHalfW + 4) + (twCross - apronSign * (rwHalfW + 4)) * frac;
+          addLed(ledGeo, t % 2 === 0 ? amberLedMat : greenLedMat, exAl, cr, 0.15);
+        }
+        // Parallel taxiway to Terminal Apron lead-in line
+        for (let t = 1; t <= 3; t++) {
+          const frac = t / 4;
+          const cr = twCross + (apronEdgeCross - twCross) * frac;
+          addLed(ledGeo, amberLedMat, exAl, cr, 0.15);
+        }
+      }
+
+      // C. Terminal Apron High-Mast Floodlight Towers (4 masts illuminating apron & gates)
+      const mastPoleGeo = new THREE.CylinderGeometry(0.24, 0.46, 22, 6);
+      const mastHeadGeo = new THREE.BoxGeometry(3.4, 0.9, 1.2);
+      const mastAlongs = [-halfL * 0.28, -halfL * 0.09, halfL * 0.09, halfL * 0.28];
+      for (const mAl of mastAlongs) {
+        const p = aptPt(mAl, apronEdgeCross);
+        const pole = new THREE.Mesh(mastPoleGeo, mastMat);
+        pole.position.set(p.x - r.x, 11.0, p.z - r.z);
+        group.add(pole);
+        const head = new THREE.Mesh(mastHeadGeo, floodHeadMat);
+        head.position.set(p.x - r.x, 22.1, p.z - r.z);
+        head.rotation.y = r.heading;
+        group.add(head);
+      }
+
+      // D. Runway Threshold / Apron Terminal Direction Signboards (complete worldwide guidance)
+      const rwyNum = r.designator || r.runway || '10';
+      const rwyOpp = r.reciprocal || r.opposite || '28';
+      const termSignPos = aptPt(0, twCross + apronSign * 16);
+      const termSign = buildTaxiwaySignboard(
+        THREE,
+        new THREE.Vector3(termSignPos.x - r.x, 0, termSignPos.z - r.z),
+        r.heading,
+        [
+          { text: `${r.code || 'APT'}`, type: 'location' },
+          { text: 'TERMINAL / GATES →', type: 'direction' }
+        ]
+      );
+      group.add(termSign);
+
+      const holdSignPos = aptPt(halfL * 0.34, apronSign * (rwHalfW + 15));
+      const holdSign = buildTaxiwaySignboard(
+        THREE,
+        new THREE.Vector3(holdSignPos.x - r.x, 0, holdSignPos.z - r.z),
+        r.heading,
+        [
+          { text: `${rwyNum}-${rwyOpp}`, type: 'mandatory' },
+          { text: 'C', type: 'location' }
+        ]
+      );
+      group.add(holdSign);
+
+      group.position.set(r.x, r.elevation + 0.12, r.z);
+      return group;
+    }
+
+    // Initialize all Infrastructure across ALL 61 Land Airports Worldwide
     function init(scene, THREE, airports, vorStations, geoPointFn) {
       if (!scene || !THREE) return;
       if (infraGroup) {
@@ -323,6 +438,9 @@
         infraGroup = null;
       }
 
+      movingParts.length = 0;
+      emissiveMaterials.clear();
+      lastNight = undefined;
       infraGroup = new THREE.Group();
       infraGroup.name = 'Airport_Infrastructure_NAVAIDS';
 
@@ -381,50 +499,61 @@
           const gsPos = aptPt(-r.length * 0.5 + 320, 110);
           infraGroup.add(buildGlideSlopeTower(THREE, new THREE.Vector3(gsPos.x, gsPos.y, gsPos.z), r.heading));
 
-          // C. Doppler Weather Radar Tower (at RCTP and RCSS)
-          if (r.code === 'RCTP' || r.code === 'RCSS' || r.code === 'RCKH') {
+          // C. Doppler Weather Radar Tower (at ALL major international airports worldwide >= 2800m, plus Taiwan hubs)
+          if (r.length >= 2800 || r.code === 'RCTP' || r.code === 'RCSS' || r.code === 'RCKH') {
             const radarPos = aptPt(0, (r.apron || 300) * 1.75);
             infraGroup.add(buildDopplerRadarTower(THREE, new THREE.Vector3(radarPos.x, radarPos.y, radarPos.z)));
           }
 
-          // D. Taxiway Guidance Signboards
-          const rwyNum = r.runway || '10';
-          const rwyOpp = r.opposite || '28';
-          const sign1Pos = aptPt(-r.length * 0.35, (r.width || 60) * 0.5 + 14);
+          // D. Taxiway Guidance Signboards (Runway Exit A & B)
+          const rwyNum = r.designator || r.runway || '10';
+          const rwyOpp = r.reciprocal || r.opposite || '28';
+          const apronSign = Math.sign(r.apron || 1) || 1;
+          const sign1Pos = aptPt(-r.length * 0.35, apronSign * ((r.width || 60) * 0.5 + 14));
           infraGroup.add(buildTaxiwaySignboard(THREE, new THREE.Vector3(sign1Pos.x, sign1Pos.y, sign1Pos.z), r.heading, [
             { text: `${rwyNum}-${rwyOpp}`, type: 'mandatory' },
             { text: 'A', type: 'location' }
           ]));
 
-          const sign2Pos = aptPt(r.length * 0.2, (r.width || 60) * 0.5 + 14);
+          const sign2Pos = aptPt(r.length * 0.2, apronSign * ((r.width || 60) * 0.5 + 14));
           infraGroup.add(buildTaxiwaySignboard(THREE, new THREE.Vector3(sign2Pos.x, sign2Pos.y, sign2Pos.z), r.heading, [
             { text: 'B', type: 'location' },
-            { text: 'RAMP →', type: 'direction' }
+            { text: 'TERMINAL →', type: 'direction' }
           ]));
+
+          // E. Full Runway -> Taxiway -> Apron -> Terminal LED Guidance & Apron Floodlights for ALL 61 Land Airports
+          infraGroup.add(buildRunwayToTerminalGuidance(THREE, r, aptPt));
         });
       }
 
+      infraGroup.traverse(node => {
+        if (node.isMesh && node.material?.emissiveMap) emissiveMaterials.add(node.material);
+      });
       scene.add(infraGroup);
       return infraGroup;
     }
 
     // Frame update for rotating Doppler radar scanners and night glow
-    function update(cameraPos, isNight, dt) {
+    function update(cameraPos, isNight, dt, quality = 'high', visible = true) {
       if (!infraGroup) return;
+      infraGroup.visible = visible;
+      if (!visible) return;
 
-      // Rotate Doppler radar scanning beams
-      const rotSpeed = 2.4 * dt;
-      movingParts.forEach((scanner) => {
-        scanner.rotation.z += rotSpeed;
-      });
+      const range = quality === 'ultra' ? 12000 : quality === 'low' ? 4200 : 7500;
+      for (const item of infraGroup.children) {
+        const dx = item.position.x - cameraPos.x;
+        const dy = item.position.y - cameraPos.y;
+        const dz = item.position.z - cameraPos.z;
+        item.visible = dx * dx + dy * dy + dz * dz < range * range;
+      }
 
-      // Emissive night lighting
-      const emissiveGain = isNight ? 0.85 : 0.15;
-      infraGroup.traverse((o) => {
-        if (o.isMesh && o.material && o.material.emissiveMap) {
-          o.material.emissiveIntensity = emissiveGain;
-        }
-      });
+      for (const scanner of movingParts) {
+        if (scanner.parent?.visible) scanner.rotation.z += 2.4 * dt;
+      }
+      if (lastNight !== isNight) {
+        lastNight = isNight;
+        for (const material of emissiveMaterials) material.emissiveIntensity = isNight ? 0.85 : 0.15;
+      }
     }
 
     return {

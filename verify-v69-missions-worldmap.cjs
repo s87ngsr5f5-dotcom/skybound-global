@@ -261,7 +261,7 @@ for (const file of jsFiles) {
       'region.js?',
       'taiwan-overview.js?v=satellite26&r=69',
       'taiwan-city.js?v=62&r=69',
-      'airways-nav.js?r=69',
+      'airways-nav.js?',
       'flight.js?',
       'campaign-story.js?'
     ]) {

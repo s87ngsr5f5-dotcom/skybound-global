@@ -12,9 +12,10 @@ const FleetCommerce=(()=>{
  {id:'groundcrew',name:'地勤快速登機套件',price:48000,desc:'完成空橋連接後，登機與下機速度增加 30%。'}];
  for(const p of fleet)if(planes[p.id]){p.purchasePrice=planes[p.id];hangarPrices[p.id]=planes[p.id];}
  let previewTheme=null;
- function owned(id){return Boolean(readCareer().owned?.[id]);}
- function paintOwned(id){return !paints.some(p=>p.id===id)||Boolean(readCareer().storePaints?.[id]);}
- function kitOwned(id){return Boolean(readCareer().storeKits?.[id]);}
+ const freeBrowser=(typeof window!=='undefined'&&typeof document!=='undefined');
+ function owned(id){return freeBrowser||Boolean(readCareer().owned?.[id]);}
+ function paintOwned(id){return freeBrowser||!paints.some(p=>p.id===id)||Boolean(readCareer().storePaints?.[id]);}
+ function kitOwned(id){return freeBrowser||Boolean(readCareer().storeKits?.[id]);}
  function purchase(kind,id){
   if(!['plane','paint','kit'].includes(kind))return {ok:false,message:'無效商品類型'};
   const item=kind==='plane'?fleet.find(p=>p.id===id&&p.purchasePrice):kind==='paint'?paints.find(p=>p.id===id):kits.find(p=>p.id===id);

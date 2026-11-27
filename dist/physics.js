@@ -23,7 +23,7 @@ function aircraftFastKmh(aircraft=trainer){
   if(aircraft.fastMaxKmh)return aircraft.fastMaxKmh;
   if(['sf16','f16v','fck1','m2000'].includes(aircraft.id))return 2000;
   if(aircraft.role==='fighter')return Math.round(Math.max(1600,(aircraft.maxMach||1.8)*1062)/10)*10;
-  return Math.round(aircraftCruiseKmh(aircraft)*(aircraft.jet||aircraft.thrust?1.45:1.25)/10)*10;
+  return Math.round(aircraftCruiseKmh(aircraft)*(aircraft.jet||aircraft.thrust?1.7:1.5)/10)*10;
 }
 const displayKmh = mps => Math.round(mps*3.6);
 const knotsToKmh = knots => Math.round(knots*1.852);
@@ -288,7 +288,7 @@ function stepTrainer(f, input, dt=simTick){
     (aircraft.thrust+(f.boost&&f.power>.89?aircraft.boostThrust||0:0))*Math.pow(rho/1.225,.75)/(1+Math.pow(speed/inletSpeed,2)):
     Math.min(2700*aircraft.power/119000,aircraft.power*.78/Math.max(18,forwardSpeed));
   f.airBrake=!f.ground&&Boolean(input.brake||input.airBrake);
-  const boostBlend=fastCruise&&!f.airBrake?limit(q/10000,.05,1):0;
+  const boostBlend=fastCruise&&!f.airBrake?limit(q/7500,.05,1):0;
   const boostedThrust=.5*1.225*aircraft.wingArea*((aircraftFastKmh(f.aircraft)+12)/3.6)**2*(.064+2*aircraft.flapDrag[f.flaps]);
   const available=normalThrust+boostBlend*Math.max(0,boostedThrust-normalThrust);
   const engineThrust=enginePower*running*(f.propLow?.82:1)*available;
@@ -501,18 +501,36 @@ function stepTrainer(f, input, dt=simTick){
           f.vy>(forgiving?-13.5:-5.5)*sinkMult && Math.abs(f.bank)<(forgiving?.68:.48) && hErr<(forgiving?.82:.58);
       };
       f.landed=runwayTouchOk(runway,along,cross);
+      const findTouchdownRunway=field=>{
+        for(const strip of [field,...(field.additionalRunways||[])]){
+          if(Math.abs(strip.x-f.x)>3500 || Math.abs(strip.z-f.z)>3500) continue;
+          const frame=runwayCoordinates(f.x,f.z,strip);
+          if(runwayTouchOk(strip,frame.along,frame.cross))return frame;
+        }
+        return null;
+      };
+      if(!f.landed && f.regional && runway.additionalRunways?.length){
+        const contact=findTouchdownRunway(runway);
+        if(contact){
+          f.landed=true;
+          Object.assign(f.touchdown,contact);
+        }
+      }
       let safeTouch=f.landed;
       if(!safeTouch && f.regional && f.departure && f.departure!==runway){
-        const depFrame=runwayCoordinates(f.x,f.z,f.departure);
-        safeTouch=runwayTouchOk(f.departure,depFrame.along,depFrame.cross);
+        safeTouch=Boolean(findTouchdownRunway(f.departure));
       }
-      // In Easy Landing mode, allow clean landings on ANY airport runway in the global network!
-      if(!safeTouch && f.easyLanding && f.regional && typeof allAirports!=='undefined' && Array.isArray(allAirports)){
-        for(let i=0;i<allAirports.length;i++){
-          const cand=allAirports[i];
-          if(Math.abs(cand.x-f.x)>3500 || Math.abs(cand.z-f.z)>3500) continue;
-          const cf=runwayCoordinates(f.x,f.z,cand);
-          if(runwayTouchOk(cand,cf.along,cf.cross)){ safeTouch=true; f.landed=true; break; }
+      // Easy Landing also accepts a different airport's active strip.
+      if(!safeTouch && f.easyLanding && f.regional && typeof allAirports!=='undefined'){
+        for(const field of allAirports){
+          if(Math.abs(field.x-f.x)>10000 || Math.abs(field.z-f.z)>10000) continue;
+          const contact=findTouchdownRunway(field);
+          if(contact){
+            safeTouch=true;
+            f.landed=true;
+            Object.assign(f.touchdown,contact);
+            break;
+          }
         }
       }
       if(safeTouch && f.easyLanding){

@@ -1,0 +1,1533 @@
+/* SKYBOUND OPEN WORLD 1.0 — Clean Open-World Entry Hub, Decluttered Sidebar & Glitch Fixes */
+
+/* =========================================================================
+   1. Global Header & Container Clipping Prevention (Desktop & Mobile)
+   ========================================================================= */
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+header {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px)) !important;
+  gap: 8px !important;
+  overflow: hidden;
+}
+
+body.title-hub-open > header {
+  position: relative;
+  z-index: 30;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  padding-left: max(12px, var(--menu-safe-left, 0px)) !important;
+  padding-right: max(14px, var(--menu-safe-right, 0px)) !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+}
+
+header > * {
+  min-width: 0;
+}
+
+header > strong:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(13px, 1.5vw, 15.5px);
+  letter-spacing: 0.05em;
+}
+
+header #deviceMode {
+  flex: 0 0 auto;
+  max-width: 120px;
+}
+
+header #edition {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding-right: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+#titleHub {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow: hidden !important;
+}
+
+/* =========================================================================
+   2. Hide Native Grey Scrollbars Everywhere on Pill Strips & Clean Scrollbars
+   ========================================================================= */
+#titleHub .hub-menu-list,
+#titleHub .ff-scroll-row,
+#titleHub .ff-plane-strip,
+#titleHub .mp-room-chips,
+#titleHub .ow-pill-strip,
+#titleHub .ow-cat-bar,
+#titleHub .hangar-dock-views,
+#titleHub .hangar-plane-pills,
+#geModeBar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+#titleHub .hub-menu-list::-webkit-scrollbar,
+#titleHub .ff-scroll-row::-webkit-scrollbar,
+#titleHub .ff-plane-strip::-webkit-scrollbar,
+#titleHub .mp-room-chips::-webkit-scrollbar,
+#titleHub .ow-pill-strip::-webkit-scrollbar,
+#titleHub .ow-cat-bar::-webkit-scrollbar,
+#titleHub .hangar-dock-views::-webkit-scrollbar,
+#titleHub .hangar-plane-pills::-webkit-scrollbar,
+#geModeBar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Subtle dark vertical scrollbar on desktop sidebar & stage */
+#titleHub .hub-sidebar,
+#titleHub .hub-stage,
+#titleHub .campaign-chapter-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(125, 211, 252, 0.24) transparent;
+}
+
+#titleHub .hub-sidebar::-webkit-scrollbar,
+#titleHub .hub-stage::-webkit-scrollbar,
+#titleHub .campaign-chapter-list::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+#titleHub .hub-sidebar::-webkit-scrollbar-track,
+#titleHub .hub-stage::-webkit-scrollbar-track,
+#titleHub .campaign-chapter-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#titleHub .hub-sidebar::-webkit-scrollbar-thumb,
+#titleHub .hub-stage::-webkit-scrollbar-thumb,
+#titleHub .campaign-chapter-list::-webkit-scrollbar-thumb {
+  background: rgba(125, 211, 252, 0.24);
+  border-radius: 999px;
+}
+
+/* =========================================================================
+   3. Decluttered Sidebar & Zero Right-Edge Clipping
+   ========================================================================= */
+#titleHub .hub-nav-cat-bar {
+  display: none !important;
+}
+
+#titleHub .hub-sidebar {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box !important;
+  flex: 0 0 clamp(238px, 22vw, 286px);
+  max-width: 100%;
+  min-width: 0;
+  padding: 14px 12px 24px !important;
+  background: linear-gradient(180deg, rgba(7, 17, 29, 0.94) 0%, rgba(8, 20, 34, 0.88) 100%) !important;
+  border-right: 1px solid rgba(125, 211, 252, 0.16) !important;
+}
+
+#titleHub .hub-sidebar > div {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#titleHub .hub-brand {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 2px;
+  margin-bottom: 10px !important;
+}
+
+#titleHub .hub-brand .hub-kicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  padding: 3px 9px;
+  margin-bottom: 6px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#titleHub .hub-brand .hub-title {
+  margin: 0;
+  font-size: clamp(18px, 1.85vw, 23px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.02em;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+#titleHub #hubCareerCard {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  padding: 9px 12px !important;
+  margin-bottom: 10px !important;
+  background: rgba(13, 30, 48, 0.78) !important;
+  border: 1px solid rgba(125, 211, 252, 0.2) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+#titleHub #hubCareerCard .hub-career-top,
+#titleHub #hubCareerCard .hub-career-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+#titleHub #hubCareerCard .hub-career-top > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+#titleHub #hubCareerCard .hub-career-money {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+
+#titleHub #hubCareerCard .hub-career-sub {
+  font-size: 11px;
+  color: #9ec5dc;
+}
+
+#titleHub .hub-menu-group-title {
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  color: rgba(148, 206, 238, 0.72);
+  padding: 8px 8px 2px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(125, 211, 252, 0.08);
+}
+
+#titleHub .hub-menu-group-title:first-child {
+  border-top: 0;
+  padding-top: 2px;
+  margin-top: 0;
+}
+
+#titleHub .hub-menu-list {
+  gap: 4px !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#titleHub .hub-menu-btn {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 38px !important;
+  padding: 8px 11px !important;
+  font-size: 13px !important;
+  gap: 8px !important;
+  border-radius: 10px !important;
+  background: rgba(15, 34, 52, 0.42);
+  border: 1px solid transparent;
+}
+
+#titleHub .hub-menu-btn:hover {
+  transform: none !important;
+  background: rgba(25, 56, 82, 0.76);
+  border-color: rgba(125, 211, 252, 0.34);
+}
+
+#titleHub .hub-menu-btn.active,
+#titleHub .hub-menu-btn[aria-selected="true"] {
+  transform: none !important;
+  background: linear-gradient(105deg, rgba(245, 196, 98, 0.24), rgba(38, 132, 194, 0.34)) !important;
+  border-color: rgba(246, 207, 130, 0.68) !important;
+  box-shadow: inset 3px 0 0 #f6cf82 !important;
+  color: #ffffff !important;
+}
+
+#titleHub .hub-menu-btn-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#titleHub .hub-menu-badge {
+  flex-shrink: 0;
+  font-size: 10px !important;
+  padding: 2px 7px !important;
+}
+
+/* =========================================================================
+   4. Stage Container & Open World Welcome Landing Screen (3-Mode Launcher)
+   ========================================================================= */
+#titleHub .hub-stage {
+  box-sizing: border-box !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 18px 22px 28px !important;
+}
+
+#titleHub:has(.ow-welcome) .hub-stage {
+  padding: 0 !important;
+}
+
+#titleHub .hub-section-panel {
+  margin: 0 auto !important;
+  box-sizing: border-box;
+  max-width: 1000px;
+}
+
+.ow-welcome {
+  position: relative;
+  isolation: isolate;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-start !important;
+  gap: 12px;
+  min-height: 100% !important;
+  height: auto !important;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px 24px 26px !important;
+  overflow: hidden !important;
+  background: #071320;
+}
+
+.ow-welcome .dispatch-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 60% center;
+  opacity: 0.42;
+  z-index: -2;
+  pointer-events: none;
+}
+
+.ow-welcome .arrival-cinema {
+  background: linear-gradient(160deg, rgba(6, 16, 28, 0.86) 0%, rgba(8, 22, 38, 0.68) 45%, rgba(5, 14, 24, 0.92) 100%);
+}
+
+.ow-hero-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ow-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(8, 26, 44, 0.82);
+  border: 1px solid rgba(101, 220, 255, 0.36);
+  color: #9ce8ff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ow-switch-tip {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(11, 31, 50, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  color: #d4effc;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ow-switch-tip strong {
+  color: #fde68a;
+}
+
+.ow-mode-layout {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 980px;
+}
+
+.ow-card {
+  box-sizing: border-box;
+  width: 100%;
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: linear-gradient(155deg, rgba(9, 24, 40, 0.9) 0%, rgba(12, 31, 50, 0.84) 100%);
+  border: 1px solid rgba(125, 211, 252, 0.26);
+  box-shadow: 0 14px 36px rgba(2, 9, 18, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.ow-card-primary {
+  border-top: 3px solid #38bdf8;
+  border-color: rgba(56, 189, 248, 0.42);
+  background: linear-gradient(145deg, rgba(9, 28, 46, 0.93) 0%, rgba(14, 38, 60, 0.88) 100%);
+}
+
+.ow-card-flight {
+  border-top: 3px solid #f6cf82;
+}
+
+.ow-card-walk {
+  border-top: 3px solid #34d399;
+}
+
+.ow-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ow-card-head h2,
+.ow-card-head h3 {
+  margin: 0;
+  font-size: clamp(16.5px, 1.8vw, 20px);
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.ow-card-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #b4d5ea;
+  line-height: 1.45;
+}
+
+.ow-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.ow-card-flight .ow-tag-pill {
+  background: rgba(246, 207, 130, 0.16);
+  border-color: rgba(246, 207, 130, 0.45);
+  color: #fde68a;
+}
+
+.ow-card-walk .ow-tag-pill {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.ow-picker-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ow-picker-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8ccae8;
+  letter-spacing: 0.04em;
+}
+
+.ow-pill-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.ow-pill {
+  flex: 0 0 auto;
+  padding: 6px 12px !important;
+  min-height: 34px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(125, 211, 252, 0.24) !important;
+  background: rgba(15, 38, 58, 0.82) !important;
+  color: #d6eefc !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ow-pill:hover {
+  background: rgba(25, 62, 92, 0.94) !important;
+  border-color: rgba(125, 211, 252, 0.56) !important;
+  color: #ffffff !important;
+}
+
+.ow-pill.active {
+  background: linear-gradient(135deg, #0284c7, #2563eb) !important;
+  border-color: #7dd3fc !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.38);
+}
+
+.ow-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.ow-drive-cta {
+  flex: 1 1 240px;
+  min-height: 46px !important;
+  padding: 11px 20px !important;
+  border-radius: 12px !important;
+  border: 1px solid #7dd3fc !important;
+  background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.36);
+  cursor: pointer;
+}
+
+.ow-drive-cta:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.ow-walk-btn {
+  flex: 1 1 150px;
+  min-height: 44px !important;
+  padding: 10px 14px !important;
+  border-radius: 11px !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(14, 116, 144, 0.32)) !important;
+  color: #d1fae5 !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+}
+
+.ow-walk-btn:hover {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(14, 116, 144, 0.46)) !important;
+  border-color: #6ee7b7 !important;
+  color: #ffffff !important;
+}
+
+.ow-secondary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
+}
+
+.ow-flight-primary-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ow-flight-primary-btns button {
+  min-height: 44px !important;
+  min-width: 0 !important;
+  padding: 10px 12px !important;
+  font-size: 13.5px !important;
+}
+
+.ow-mini-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ow-mini-link {
+  padding: 6px 11px !important;
+  min-height: 32px !important;
+  border-radius: 999px !important;
+  background: rgba(20, 44, 66, 0.78) !important;
+  border: 1px solid rgba(125, 211, 252, 0.22) !important;
+  color: #cbe7f7 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.ow-mini-link:hover {
+  background: rgba(34, 72, 104, 0.92) !important;
+  border-color: rgba(125, 211, 252, 0.5) !important;
+  color: #ffffff !important;
+}
+
+/* =========================================================================
+   5. Dedicated Open World Drive & Off-Road Browser Tab (`openworld_drive`)
+   ========================================================================= */
+.ow-drive-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 32px;
+}
+
+.ow-drive-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(11, 34, 56, 0.94), rgba(15, 44, 70, 0.9));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.ow-drive-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.ow-drive-selection strong {
+  font-size: 14.5px;
+  color: #fde68a;
+}
+
+.ow-drive-selection small {
+  font-size: 12px;
+  color: #bae6fd;
+}
+
+.ow-cat-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 2px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ow-cat-pill {
+  flex: 0 0 auto;
+  padding: 7px 13px !important;
+  border-radius: 999px !important;
+  background: rgba(15, 36, 56, 0.85) !important;
+  border: 1px solid rgba(125, 211, 252, 0.24) !important;
+  color: #cce6f6 !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ow-cat-pill.active {
+  background: linear-gradient(135deg, rgba(246, 207, 130, 0.28), rgba(14, 165, 233, 0.4)) !important;
+  border-color: #f6cf82 !important;
+  color: #fff6d6 !important;
+}
+
+.ow-vehicle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
+}
+
+.ow-vehicle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px !important;
+  border-radius: 12px !important;
+  background: rgba(11, 29, 46, 0.86) !important;
+  border: 1px solid rgba(125, 211, 252, 0.2) !important;
+  color: #e6f4ff !important;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ow-vehicle-card:hover {
+  background: rgba(20, 48, 72, 0.94) !important;
+  border-color: rgba(125, 211, 252, 0.5) !important;
+}
+
+.ow-vehicle-card.active {
+  background: linear-gradient(140deg, rgba(14, 116, 144, 0.55), rgba(37, 99, 235, 0.45)) !important;
+  border-color: #7dd3fc !important;
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.4), 0 8px 20px rgba(14, 165, 233, 0.25);
+}
+
+.ow-vehicle-card strong {
+  font-size: 13px;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.ow-vehicle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: #93c5fd;
+}
+
+.ow-badge-4x4 {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+  font-weight: 800;
+  font-size: 10px;
+}
+
+.ow-spot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 7px;
+}
+
+.ow-spot-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 12px !important;
+  border-radius: 11px !important;
+  background: rgba(11, 29, 46, 0.84) !important;
+  border: 1px solid rgba(125, 211, 252, 0.2) !important;
+  color: #e2f3ff !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer;
+}
+
+.ow-spot-card:hover {
+  background: rgba(20, 48, 72, 0.94) !important;
+  border-color: rgba(125, 211, 252, 0.5) !important;
+}
+
+.ow-spot-card.active {
+  background: linear-gradient(135deg, rgba(246, 207, 130, 0.28), rgba(14, 165, 233, 0.36)) !important;
+  border-color: #f6cf82 !important;
+  color: #ffffff !important;
+}
+
+/* =========================================================================
+   6. Fix Free Flight (`ff-deck-panel`) Sticky Bar Overlap Glitch
+   ========================================================================= */
+#titleHub .ff-deck-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  padding-bottom: 40px !important;
+  margin: 0 auto !important;
+}
+
+#titleHub .ff-deck-panel .ff-step-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#titleHub .ff-deck-panel .ff-launch-bar {
+  position: static !important;
+  bottom: auto !important;
+  z-index: 1 !important;
+  margin-top: 4px !important;
+  background: rgba(8, 22, 36, 0.94) !important;
+  border: 1px solid rgba(248, 199, 81, 0.45) !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+#titleHub .ff-deck-panel .ff-launch-bar #hubSpeedSummary {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #bae6fd;
+}
+
+#titleHub .ff-deck-panel .ff-launch-bar .actions {
+  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* =========================================================================
+   7. Mobile Responsive Refinements (390x844 Portrait & Compact Landscape)
+   ========================================================================= */
+@media (max-width: 900px) {
+  #titleHub {
+    flex-direction: column !important;
+  }
+
+  #titleHub .hub-sidebar {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    padding: 8px 12px 8px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid rgba(125, 211, 252, 0.22) !important;
+    overflow: visible !important;
+  }
+
+  #titleHub .hub-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px !important;
+    padding-inline: 0;
+  }
+
+  #titleHub .hub-brand .hub-kicker {
+    margin-bottom: 0;
+    flex-shrink: 0;
+  }
+
+  #titleHub .hub-brand .hub-title {
+    font-size: 16px !important;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #titleHub #hubCareerCard {
+    padding: 6px 10px !important;
+    margin-bottom: 6px !important;
+  }
+
+  #titleHub .hub-menu-list {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 6px !important;
+    padding: 2px 0 !important;
+  }
+
+  #titleHub .hub-menu-list li {
+    flex: 0 0 auto;
+  }
+
+  #titleHub .hub-menu-btn {
+    width: auto !important;
+    min-height: 36px !important;
+    padding: 6px 11px !important;
+    border-radius: 999px !important;
+    font-size: 12.5px !important;
+    box-shadow: none !important;
+  }
+
+  #titleHub .hub-stage {
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    padding: 12px 12px 28px !important;
+  }
+
+  .ow-welcome {
+    padding: 12px 12px 28px !important;
+    gap: 10px;
+  }
+
+  .ow-secondary-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ow-card {
+    padding: 13px 13px;
+    border-radius: 14px;
+    gap: 9px;
+  }
+
+  .ow-pill-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ow-flight-primary-btns {
+    grid-template-columns: 1fr;
+  }
+
+  .ow-vehicle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ow-spot-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ow-drive-cta {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  header > strong:first-child {
+    font-size: 13px;
+  }
+
+  header #deviceMode {
+    font-size: 12px;
+    padding: 5px 8px !important;
+    min-height: 34px !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #titleHub {
+    flex-direction: row !important;
+  }
+
+  #titleHub .hub-sidebar {
+    flex: 0 0 192px !important;
+    width: 192px !important;
+    height: 100% !important;
+    border-right: 1px solid rgba(125, 211, 252, 0.22) !important;
+    border-bottom: 0 !important;
+    padding: 8px 8px 16px !important;
+    overflow-y: auto !important;
+  }
+
+  #titleHub .hub-menu-list {
+    flex-direction: column !important;
+    overflow-x: hidden !important;
+  }
+
+  #titleHub .hub-menu-btn {
+    width: 100% !important;
+    border-radius: 9px !important;
+  }
+}
+
+/* =========================================================================
+   8. Full-Screen Map-First Entry Mode (`body.map-entry-mode` + `#mapStartDock`)
+   ========================================================================= */
+.ow-map-drawer-backdrop {
+  display: none;
+}
+
+.ow-drawer-close-btn {
+  display: none;
+}
+
+.ow-sidebar-quick-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ow-sidebar-quick-bar button {
+  min-height: 36px !important;
+  padding: 6px 8px !important;
+  font-size: 11.5px !important;
+  min-width: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.map-entry-mode #titleHub {
+  display: block !important;
+}
+
+body.map-entry-mode #titleHub .hub-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+body.map-entry-mode:not(.map-drawer-open) #titleHub .hub-sidebar {
+  display: none !important;
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .ow-map-drawer-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  top: var(--hub-top, 52px);
+  z-index: 44;
+  background: rgba(3, 10, 18, 0.56);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .hub-sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  top: var(--hub-top, 52px) !important;
+  right: 0 !important;
+  left: auto !important;
+  bottom: 0 !important;
+  width: min(310px, 86vw) !important;
+  max-height: none !important;
+  height: auto !important;
+  z-index: 45 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  border-left: 1px solid rgba(125, 211, 252, 0.28) !important;
+  padding: 14px 14px 28px !important;
+  overflow-y: auto !important;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.68);
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .hub-menu-list {
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  gap: 5px !important;
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .hub-menu-list li {
+  width: 100%;
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .hub-menu-btn {
+  width: 100% !important;
+  border-radius: 10px !important;
+}
+
+body.map-entry-mode.map-drawer-open #titleHub .hub-brand {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.map-entry-mode.map-drawer-open .ow-drawer-close-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(20, 44, 68, 0.9) !important;
+  border: 1px solid rgba(125, 211, 252, 0.35) !important;
+  color: #e6f4ff !important;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Full-screen interactive map canvas & floating controls */
+.ow-map-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #071525;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ow-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ow-map-canvas.dragging {
+  cursor: grabbing !important;
+}
+
+.ow-map-top-left {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 134px);
+}
+
+.ow-map-top-right {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ow-map-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(7, 20, 34, 0.84);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.ow-map-btn {
+  padding: 6px 11px !important;
+  min-height: 32px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(125, 211, 252, 0.24) !important;
+  background: rgba(7, 20, 34, 0.86) !important;
+  color: #dff2ff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.ow-map-pill-group .ow-map-btn {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none;
+  padding: 5px 10px !important;
+  min-height: 28px;
+}
+
+.ow-map-btn:hover {
+  background: rgba(20, 52, 82, 0.94) !important;
+  color: #ffffff !important;
+}
+
+.ow-map-btn.active {
+  background: linear-gradient(135deg, #0284c7, #2563eb) !important;
+  border-color: #7dd3fc !important;
+  color: #ffffff !important;
+}
+
+.ow-map-icon-btn {
+  width: 28px;
+  padding: 0 !important;
+  display: inline-grid;
+  place-items: center;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+}
+
+.ow-map-menu-btn {
+  background: rgba(9, 26, 44, 0.92) !important;
+  border-color: rgba(246, 207, 130, 0.55) !important;
+  color: #fef3c7 !important;
+  padding: 7px 13px !important;
+}
+
+.ow-map-hint {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(7, 20, 34, 0.8);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  color: #d6effd;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.35s ease;
+}
+
+.ow-map-hint.faded {
+  opacity: 0;
+}
+
+.ow-map-legend {
+  position: absolute;
+  right: 14px;
+  top: 56px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(7, 20, 34, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.2);
+  font-size: 11px;
+  color: #cde6f6;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.ow-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ow-map-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+}
+
+.ow-map-legend .dot-road { background: #10b981; }
+.ow-map-legend .dot-offroad { background: #f59e0b; }
+.ow-map-legend .dot-airport { background: #38bdf8; }
+
+/* Sleek Floating Bottom Action Card (#mapStartDock) */
+#mapStartDock.ow-map-dock {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 14;
+  box-sizing: border-box;
+  width: min(740px, calc(100% - 24px));
+  height: auto !important;
+  padding: 12px 15px !important;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(7, 20, 34, 0.92) 0%, rgba(10, 28, 46, 0.9) 100%);
+  border: 1px solid rgba(125, 211, 252, 0.34);
+  box-shadow: 0 18px 46px rgba(2, 8, 16, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ow-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ow-dock-place {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.ow-dock-place strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ow-dock-place small {
+  font-size: 11.5px;
+  color: #9dd4f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ow-dock-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(12, 34, 54, 0.9);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  flex-shrink: 0;
+}
+
+.ow-mode-pill {
+  padding: 6px 12px !important;
+  min-height: 32px;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #cbe7f8 !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ow-mode-pill.active {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  border-color: #7dd3fc !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 12px rgba(14, 165, 233, 0.4);
+}
+
+.ow-dock-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ow-dock-picker {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ow-dock-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(12, 32, 52, 0.94);
+  border: 1px solid rgba(125, 211, 252, 0.34);
+  color: #f0f9ff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ow-dock-walk-badge {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+#mapStartGoBtn.ow-dock-go {
+  flex: 0 0 auto;
+  min-height: 44px !important;
+  padding: 10px 22px !important;
+  border-radius: 12px !important;
+  border: 1px solid #fde68a !important;
+  background: linear-gradient(135deg, #f8c751 0%, #f59e0b 100%) !important;
+  color: #0e1924 !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4);
+  cursor: pointer;
+}
+
+#mapStartGoBtn.ow-dock-go:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* Mobile 390x844 Map-First Entry Polish */
+@media (max-width: 720px) {
+  .ow-map-hint {
+    display: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .ow-map-top-left {
+    top: 8px;
+    left: 8px;
+    gap: 5px;
+    max-width: calc(100% - 108px);
+  }
+
+  .ow-map-top-right {
+    top: 8px;
+    right: 8px;
+  }
+
+  .ow-map-btn {
+    font-size: 11px !important;
+    padding: 5px 8px !important;
+    min-height: 30px;
+  }
+
+  .ow-map-pill-group .ow-map-btn {
+    padding: 4px 7px !important;
+    min-height: 26px;
+  }
+
+  .ow-map-menu-btn {
+    padding: 6px 10px !important;
+    font-size: 11.5px !important;
+  }
+
+  .ow-map-legend {
+    display: none;
+  }
+
+  #mapStartDock.ow-map-dock {
+    width: calc(100% - 16px);
+    height: auto !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    padding: 10px 12px !important;
+    border-radius: 15px;
+    gap: 8px;
+  }
+
+  .ow-dock-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .ow-dock-place {
+    flex: 0 0 auto !important;
+    height: auto !important;
+  }
+
+  .ow-dock-place strong {
+    font-size: 14px;
+  }
+
+  .ow-dock-modes {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ow-mode-pill {
+    text-align: center;
+    padding: 6px 6px !important;
+    font-size: 12px !important;
+  }
+
+  .ow-dock-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .ow-dock-picker {
+    flex: 0 0 auto !important;
+    height: auto !important;
+  }
+
+  .ow-dock-picker select,
+  .ow-dock-walk-badge {
+    min-height: 40px;
+    font-size: 12.5px;
+  }
+
+  #mapStartGoBtn.ow-dock-go {
+    width: 100%;
+    min-height: 44px !important;
+    font-size: 14.5px !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .ow-sidebar-quick-bar {
+    display: none;
+  }
+  body.map-entry-mode.map-drawer-open .ow-sidebar-quick-bar {
+    display: grid !important;
+  }
+}
+
+.ow-back-map-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px !important;
+  padding: 6px 12px !important;
+  margin-bottom: 8px;
+  border-radius: 10px !important;
+  border: 1px solid rgba(56, 189, 248, 0.5) !important;
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.35), rgba(37, 99, 235, 0.32)) !important;
+  color: #e0f2fe !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+}
+
+.ow-back-map-btn:hover {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.5), rgba(37, 99, 235, 0.48)) !important;
+  color: #ffffff !important;
+}
+
+body.map-entry-mode .ow-back-map-btn {
+  display: none !important;
+}

@@ -532,10 +532,11 @@ function navigationControls(f,target){
       rudder:limit(wrapAngle(runway.heading-f.heading)*2.2,-.42,.42)};
   }
   const frame=runwayCoordinates(f.x,f.z,runway);
-  const distance=-frame.along-runway.length/2;
+  const threshold=runwayThresholdAlong(runway);
+  const distance=threshold-frame.along;
   const approachLeg=f.waypoint>=f.route.length-2;
   const finalDistance=hold.finalDistance??limit((hold.altitude-runway.elevation)/.046,12500,65000);
-  const intercept=airportPoint(runway,-runway.length/2-finalDistance,0);
+  const intercept=airportPoint(runway,threshold-finalDistance,0);
   const remaining=Math.hypot(f.x-intercept.x,f.z-intercept.z);
   const speeds=flightSpeeds(f);
   const ias=speeds.ias*knotsPerMps;
@@ -562,7 +563,7 @@ function navigationControls(f,target){
   if(approachLeg||hold.forceApproach){
     if(remaining<4600) hold.interceptPassed=true;
     target=final?airportPoint(runway,frame.along+1800,0):
-      hold.interceptPassed?airportPoint(runway,-runway.length/2-5200,0):intercept;
+      hold.interceptPassed?airportPoint(runway,threshold-5200,0):intercept;
   }
   const dx=target.x-f.x,dz=target.z-f.z;
   const distToTarget=Math.hypot(dx,dz);

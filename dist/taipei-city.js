@@ -596,6 +596,9 @@ function createTaipeiCity(scene,ground,airports){
     const mesh=new THREE.Mesh(geometry,mat);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
   function box(parent,mat,w,h,d,x,y,z){return add(parent,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
+  if(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks?.ensureCoords){
+    window.SkyboundInteractiveLandmarks.ensureCoords((lon,lat)=>geoPoint(lat,lon));
+  }
   for(const site of landmarkSites){
     const p=geoPoint(site.lat,site.lon);Object.assign(site,p);
     if(typeof BuildingCollision!=='undefined'){const gy=ground(p.x,p.z);BuildingCollision.addCircle('tp:landmarks',p.x,p.z,site.radius*.55,gy+site.height,gy-2);}
@@ -639,8 +642,10 @@ function createTaipeiCity(scene,ground,airports){
         g.scale.set(1.85,1,1.2);
       }
     }else if(site.type==='memorial'){
-      box(group,stone,88,11,88,0,5.5,0);box(group,stone,50,39,50,0,30.5,0);
-      for(let level=0;level<2;level++)add(group,new THREE.CylinderGeometry(13-level*5,38-level*6,12,8,1,false,Math.PI/8),darkGlass,0,54+level*10,0);
+      if(!(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks)){
+        box(group,stone,88,11,88,0,5.5,0);box(group,stone,50,39,50,0,30.5,0);
+        for(let level=0;level<2;level++)add(group,new THREE.CylinderGeometry(13-level*5,38-level*6,12,8,1,false,Math.PI/8),darkGlass,0,54+level*10,0);
+      }
     }else if(site.type==='hotel'){
       box(group,stone,124,65,56,0,32.5,0);
       for(let floor=0;floor<12;floor++){
@@ -785,7 +790,7 @@ function createTaipeiCity(scene,ground,airports){
       group.add(new THREE.Mesh(geometry,mat));parts.forEach(g=>g.dispose());
     }
   }
-  const skipBuilding=(x,z)=>(typeof expandedAirportFootprint==='function'&&expandedAirportFootprint(x,z,40))||landmarkSites.some(s=>Math.abs(x-s.x)<s.radius&&Math.abs(z-s.z)<s.radius)||airports.some(a=>{
+  const skipBuilding=(x,z)=>(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(x,z,12))||(typeof expandedAirportFootprint==='function'&&expandedAirportFootprint(x,z,40))||landmarkSites.some(s=>Math.abs(x-s.x)<s.radius&&Math.abs(z-s.z)<s.radius)||airports.some(a=>{
     if(Math.hypot(x-a.x,z-a.z)>a.length/2+500)return false;
     const p=runwayCoordinates(x,z,a);
     if(typeof airportSurroundingsContains==='function'&&airportSurroundingsContains(a,p))return true;
@@ -1096,8 +1101,9 @@ function createTaipeiCity(scene,ground,airports){
           const x=ax+dx*t,z=az+dz*t,x2=ax+dx*u,z2=az+dz*u;
           const segLen=length/sections,v0=cumDist/26,v1=(cumDist+segLen)/26;
           cumDist+=segLen;
-          // Keep runway and taxiway surfaces owned by the airport layer.
+          // Keep runway, taxiway, and interactive landmark plaza surfaces clear of OSM street overlap.
           if(typeof expandedAirportFootprint==='function'&&expandedAirportFootprint(x,z,12))continue;
+          if(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks?.isInsideLandmark?.((x+x2)*0.5,(z+z2)*0.5,4))continue;
           if(airports.some(a=>Math.hypot(x-a.x,z-a.z)<a.length/2+100&&Math.abs(runwayCoordinates(x,z,a).cross)<250))continue;
           const liftBridge=bridge?8:0,half=width/2;
           const lx1=x+nx*half,lz1=z+nz*half,rx1=x-nx*half,rz1=z-nz*half;

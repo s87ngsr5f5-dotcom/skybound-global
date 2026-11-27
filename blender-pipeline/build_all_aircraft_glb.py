@@ -196,14 +196,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "f16v": _spec(
         "f16v", "F-16V 戰隼", "fighter", "fighter",
-        15.02, 9.44, 5.09, 1, "jet", "mid", "conventional", "tricycle",
+        15.03, 9.45, 5.09, 1, "jet", "mid", "conventional", "tricycle",
         LIV_ROCAF_GRAY,
         features=("chin_intake", "ventral_fins", "cft_spine", "tip_rails", "bubble_canopy"),
         fuselage_radius=0.76,
     ),
     "sf16": _spec(
         "sf16", "F-16C Fighting Falcon", "fighter", "fighter",
-        14.80, 9.80, 5.09, 1, "jet", "mid", "conventional", "tricycle",
+        15.09, 10.00, 5.09, 1, "jet", "mid", "conventional", "tricycle",
         LIV_USAF_VIPER,
         features=("chin_intake", "ventral_fins", "tip_rails", "bubble_canopy"),
         fuselage_radius=0.74,
@@ -219,7 +219,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
         "f22a", "F-22A Raptor", "fighter", "fighter",
         18.90, 13.56, 5.08, 2, "jet", "mid", "twin_canted", "tricycle",
         LIV_STEALTH_F22,
-        features=("diamond_chine", "caret_intakes", "tvc_2d", "bubble_canopy"),
+        features=("diamond_chine", "caret_intakes", "tvc_2d", "bubble_canopy", "single_nose_wheel"),
         fuselage_radius=1.06,
     ),
     "f35a": _spec(
@@ -245,7 +245,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "rafalec": _spec(
         "rafalec", "Dassault Rafale C", "fighter", "fighter",
-        15.30, 10.90, 5.34, 2, "jet", "canard_delta", "tailless", "tricycle",
+        15.30, 10.90, 5.30, 2, "jet", "canard_delta", "tailless", "tricycle",
         LIV_EURO_GRAY,
         features=("canards", "refuel_probe", "tip_rails", "bubble_canopy"),
         fuselage_radius=0.84,
@@ -268,14 +268,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
         "f15c", "F-15C Eagle", "fighter", "fighter",
         19.43, 13.05, 5.63, 2, "jet", "high", "twin_vertical", "tricycle",
         LIV_USN_GHOST,
-        features=("pancake", "bubble_canopy"),
+        features=("pancake", "bubble_canopy", "single_nose_wheel"),
         fuselage_radius=1.08,
     ),
     "sf15": _spec(
         "sf15", "F-15 Eagle", "fighter", "fighter",
         19.46, 13.04, 5.63, 2, "jet", "high", "twin_vertical", "tricycle",
         LIV_USAF_VIPER,
-        features=("pancake", "bubble_canopy"),
+        features=("pancake", "bubble_canopy", "single_nose_wheel"),
         fuselage_radius=1.08,
     ),
     "su27": _spec(
@@ -301,14 +301,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "f104g": _spec(
         "f104g", "F-104G Starfighter", "fighter", "fighter",
-        16.66, 6.68, 4.09, 1, "jet", "mid", "t_tail", "tricycle",
+        16.69, 6.68, 4.11, 1, "jet", "mid", "t_tail", "tricycle",
         LIV_EURO_GRAY,
         features=("shock_cones", "ventral_fins", "tip_rails", "bubble_canopy"),
         fuselage_radius=0.66,
     ),
     "t50": _spec(
         "t50", "KAI T-50 Golden Eagle", "fighter", "fighter",
-        13.14, 9.45, 4.91, 1, "jet", "mid", "conventional", "tricycle",
+        13.14, 9.45, 4.94, 1, "jet", "mid", "conventional", "tricycle",
         LIV_TRAINER_RED,
         features=("lex", "tandem_canopy"),
         fuselage_radius=0.72,
@@ -333,7 +333,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     # =========================================================================
     "sa380": _spec(
         "sa380", "Airbus A380-800", "passenger", "airliner",
-        72.72, 79.75, 24.09, 4, "turbofan", "low", "conventional", "quad_body_16",
+        72.57, 79.75, 24.09, 4, "turbofan", "low", "conventional", "a380_body_gear",
         LIV_AIRBUS_HOUSE,
         features=("double_deck", "wingtip_fences"),
         fuselage_radius=3.58,
@@ -410,14 +410,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "a343": _spec(
         "a343", "Airbus A340-300", "passenger", "airliner",
-        63.69, 60.30, 16.91, 4, "turbofan", "low", "conventional", "tricycle",
+        63.69, 60.30, 16.91, 4, "turbofan", "low", "conventional", "tandem_with_center",
         LIV_AIRBUS_HOUSE,
         features=("winglets",),
         fuselage_radius=2.82,
     ),
     "a346": _spec(
         "a346", "Airbus A340-600", "passenger", "airliner",
-        75.36, 63.45, 17.22, 4, "turbofan", "low", "conventional", "tricycle",
+        75.36, 63.45, 17.22, 4, "turbofan", "low", "conventional", "tandem_with_center_bogie",
         LIV_AIRBUS_HOUSE,
         features=("winglets",),
         fuselage_radius=2.82,
@@ -528,7 +528,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     # =========================================================================
     "sf748": _spec(
         "sf748", "Boeing 747-8F · Atlas", "cargo", "cargo",
-        76.30, 68.40, 19.40, 4, "turbofan", "low", "conventional", "quad_body_16",
+        76.30, 68.40, 19.60, 4, "turbofan", "low", "conventional", "quad_body_16",
         LIV_ATLAS_CARGO,
         features=("hump_short", "nose_visor", "chevron", "raked_tips", "windowless_cargo"),
         fuselage_radius=3.25,
@@ -549,7 +549,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "c130j": _spec(
         "c130j", "Lockheed Martin C-130J", "cargo", "cargo",
-        29.79, 40.41, 11.84, 4, "turboprop", "high", "conventional", "sponson_bogie",
+        29.79, 40.41, 11.86, 4, "turboprop", "high", "conventional", "hercules_tandem",
         LIV_MIL_AMC_GRAY,
         features=("aft_ramp_cargo", "windowless_cargo"),
         fuselage_radius=2.12,
@@ -565,21 +565,21 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "md11f": _spec(
         "md11f", "McDonnell Douglas MD-11F", "cargo", "cargo",
-        61.21, 51.66, 17.60, 3, "turbofan", "low", "conventional", "tricycle",
+        61.20, 51.97, 17.93, 3, "turbofan", "low", "conventional", "tandem_with_center",
         LIV_FEDEX_STYLE,
         features=("trijet_tail", "winglets", "windowless_cargo"),
         fuselage_radius=3.01,
     ),
     "dc10f": _spec(
         "dc10f", "McDonnell Douglas DC-10-30F", "cargo", "cargo",
-        55.55, 50.40, 17.70, 3, "turbofan", "low", "conventional", "tricycle",
+        55.35, 50.39, 17.86, 3, "turbofan", "low", "conventional", "tandem_with_center",
         LIV_FEDEX_STYLE,
         features=("trijet_tail", "windowless_cargo"),
         fuselage_radius=3.01,
     ),
     "b77f": _spec(
         "b77f", "Boeing 777F", "cargo", "cargo",
-        63.73, 64.80, 18.60, 2, "turbofan", "low", "conventional", "multi_bogie_6",
+        63.70, 64.80, 18.60, 2, "turbofan", "low", "conventional", "multi_bogie_6",
         LIV_CHINA_AIRLINES,
         features=("raked_tips", "windowless_cargo"),
         fuselage_radius=3.10,
@@ -588,14 +588,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
         "b763f", "Boeing 767-300F", "cargo", "cargo",
         54.94, 47.57, 15.85, 2, "turbofan", "low", "conventional", "tricycle",
         LIV_UPS_STYLE,
-        features=("winglets", "windowless_cargo"),
+        features=("windowless_cargo",),
         fuselage_radius=2.52,
     ),
     "b752f": _spec(
         "b752f", "Boeing 757-200PF", "cargo", "cargo",
         47.32, 38.05, 13.56, 2, "turbofan", "low", "conventional", "tricycle",
         LIV_UPS_STYLE,
-        features=("winglets", "windowless_cargo"),
+        features=("windowless_cargo",),
         fuselage_radius=1.88,
     ),
     "b738bcf": _spec(
@@ -616,7 +616,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
         "a332f", "Airbus A330-200F", "cargo", "cargo",
         58.82, 60.30, 16.90, 2, "turbofan", "low", "conventional", "tricycle",
         LIV_AIRBUS_HOUSE,
-        features=("winglets", "windowless_cargo"),
+        features=("winglets", "windowless_cargo", "lowered_nose_gear"),
         fuselage_radius=2.82,
     ),
 
@@ -672,14 +672,14 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "phenom300": _spec(
         "phenom300", "Embraer Phenom 300E", "passenger", "regional_biz",
-        15.90, 16.20, 5.10, 2, "turbofan", "low", "t_tail", "tricycle",
+        15.64, 15.91, 5.10, 2, "turbofan", "low", "t_tail", "tricycle",
         LIV_EMBRAER,
         features=("winglets",),
         fuselage_radius=0.84,
     ),
     "g650": _spec(
         "g650", "Gulfstream G650ER", "passenger", "regional_biz",
-        30.41, 30.36, 7.72, 2, "turbofan", "low", "t_tail", "tricycle",
+        30.40, 30.35, 7.82, 2, "turbofan", "low", "t_tail", "tricycle",
         LIV_BIZ_LUXURY,
         features=("winglets", "oval_windows"),
         fuselage_radius=1.32,
@@ -723,7 +723,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
         "hondajet", "HondaJet Elite II", "passenger", "regional_biz",
         12.99, 12.12, 4.54, 2, "turbofan", "low", "t_tail", "tricycle",
         LIV_BIZ_HONDA,
-        features=("otwem",),
+        features=("otwem", "winglets"),
         fuselage_radius=0.80,
     ),
     "lear75": _spec(
@@ -779,7 +779,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "pa28": _spec(
         "pa28", "Piper PA-28 Archer", "ga", "ga_trainer",
-        7.32, 10.80, 2.25, 1, "piston", "low", "conventional", "wheel_pants",
+        7.32, 10.80, 2.23, 1, "piston", "low", "conventional", "wheel_pants",
         LIV_GA_CLASSIC,
         features=(),
         fuselage_radius=0.62,
@@ -835,7 +835,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "extra330": _spec(
         "extra330", "Extra 330SC", "ga", "ga_trainer",
-        6.88, 7.50, 2.62, 1, "piston", "mid", "conventional", "taildragger",
+        6.70, 7.50, 2.60, 1, "piston", "mid", "conventional", "taildragger",
         LIV_GA_AEROBAT,
         features=("bubble_canopy",),
         fuselage_radius=0.48,
@@ -843,7 +843,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "pc21": _spec(
         "pc21", "Pilatus PC-21", "ga", "ga_trainer",
-        11.23, 9.11, 3.74, 1, "turboprop", "low", "conventional", "tricycle",
+        11.22, 9.11, 3.75, 1, "turboprop", "low", "conventional", "tricycle",
         LIV_TRAINER_RED,
         features=("tandem_canopy", "ventral_fins"),
         fuselage_radius=0.64,
@@ -851,7 +851,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "tbm930": _spec(
         "tbm930", "Daher TBM 930", "ga", "ga_trainer",
-        10.74, 12.83, 4.36, 1, "turboprop", "low", "conventional", "tricycle",
+        10.736, 12.833, 4.355, 1, "turboprop", "low", "conventional", "tricycle",
         LIV_BIZ_LUXURY,
         features=("winglets",),
         fuselage_radius=0.72,
@@ -876,10 +876,12 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
 
     # =========================================================================
     # CLASS 6: HELICOPTERS (8)
+    # Length and height set modeling stations. The rotor-disc envelope is
+    # measured separately from the parked airframe after export.
     # =========================================================================
     "r44": _spec(
         "r44", "Robinson R44 Raven II", "helicopter", "helicopter",
-        11.66, 10.06, 3.28, 1, "rotor", "none", "conventional_helo", "skids",
+        11.58, 10.06, 3.28, 1, "rotor", "none", "conventional_helo", "skids",
         LIV_HELO_CIV,
         features=("bubble_canopy",),
         fuselage_radius=0.72,
@@ -887,7 +889,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "bell206": _spec(
         "bell206", "Bell 206B JetRanger", "helicopter", "helicopter",
-        11.82, 10.16, 2.91, 1, "rotor", "none", "conventional_helo", "skids",
+        11.96, 10.16, 3.26, 1, "rotor", "none", "conventional_helo", "skids",
         LIV_HELO_CIV,
         features=("bubble_canopy",),
         fuselage_radius=0.74,
@@ -895,7 +897,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "h145": _spec(
         "h145", "Airbus H145", "helicopter", "helicopter",
-        13.54, 10.80, 3.95, 2, "rotor", "none", "fenestron", "skids",
+        13.54, 10.80, 4.10, 2, "rotor", "none", "fenestron", "skids",
         LIV_HELO_SAR,
         features=("fenestron", "bubble_canopy"),
         fuselage_radius=0.88,
@@ -903,7 +905,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "s92": _spec(
         "s92", "Sikorsky S-92A", "helicopter", "helicopter",
-        20.88, 17.17, 4.71, 2, "rotor", "none", "conventional_helo", "helo_tricycle",
+        20.88, 17.10, 4.71, 2, "rotor", "none", "conventional_helo", "helo_tricycle",
         LIV_HELO_SAR,
         features=("rear_ramp",),
         fuselage_radius=1.28,
@@ -919,7 +921,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "aw101": _spec(
         "aw101", "AW101 Merlin · 搜救巡邏直升機", "helicopter", "helicopter",
-        22.40, 18.80, 6.62, 3, "rotor", "none", "conventional_helo", "helo_tricycle",
+        23.52, 18.60, 6.73, 3, "rotor", "none", "conventional_helo", "helo_tricycle",
         LIV_HELO_SAR,
         features=("rear_ramp",),
         fuselage_radius=1.42,
@@ -927,7 +929,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "uh60": _spec(
         "uh60", "UH-60M 黑鷹直升機 · 戰術搜救", "helicopter", "helicopter",
-        19.20, 16.40, 5.13, 2, "rotor", "none", "canted_helo", "helo_tailwheel",
+        19.82, 16.36, 4.80, 2, "rotor", "none", "canted_helo", "helo_tailwheel",
         LIV_HELO_BLACKHAWK,
         features=("canted_tail_rotor",),
         fuselage_radius=1.18,
@@ -935,7 +937,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "ah64": _spec(
         "ah64", "AH-64E 阿帕契守護者 · 重型攻擊直升機", "helicopter", "helicopter",
-        17.60, 14.60, 4.95, 2, "rotor", "stub", "scissor_helo", "helo_tailwheel",
+        17.60, 14.63, 4.95, 2, "rotor", "stub", "scissor_helo", "helo_tailwheel",
         LIV_HELO_APACHE,
         features=("longbow_radar", "apache_weapons", "chin_gun", "tandem_canopy"),
         fuselage_radius=0.82,
@@ -1074,12 +1076,6 @@ class MaterialLibrary:
 # 3. PURE BMESH AEROSPACE GEOMETRY PRIMITIVES & LOFTING KERNELS
 # =============================================================================
 
-def _assign_mat(obj: Any, mats: Sequence[Any]) -> None:
-    obj.data.materials.clear()
-    for m in mats:
-        obj.data.materials.append(m)
-
-
 def finalize_mesh_object(
     name: str,
     bm: Any,
@@ -1094,6 +1090,12 @@ def finalize_mesh_object(
         f.smooth = smooth
 
     mesh = bpy.data.meshes.new(name)
+    # BMesh clamps polygon indices when the mesh has no slots yet.
+    for material in materials:
+        mesh.materials.append(material)
+    invalid_slots = {face.material_index for face in bm.faces if face.material_index >= len(materials)}
+    if invalid_slots:
+        raise ValueError(f"{name} refers to missing material slots {sorted(invalid_slots)}")
     bm.to_mesh(mesh)
     bm.free()
 
@@ -1109,7 +1111,6 @@ def finalize_mesh_object(
     bpy.context.scene.collection.objects.link(obj)
     obj.location = location
     obj.rotation_euler = rotation_euler
-    _assign_mat(obj, materials)
     return obj
 
 
@@ -1620,6 +1621,88 @@ def add_nav_light(bm: Any, pos: Tuple[float, float, float], radius: float, mat_i
 # 4. ENGINE NACELLES, ANIMATED FAN BLADES, PROPELLER HUBS & AFTERBURNER NOZZLES
 # =============================================================================
 
+# Manufacturer nominal fan diameters in inches, blade counts and visual sweep.
+TRENT_XWB = (118.0, 22, 0.18)
+GENX_1B = (111.1, 18, 0.14)
+GE90_115B = (128.0, 22, 0.23)
+CFM56_5B = (68.3, 36, 0.045)
+CFM56_7B = (61.0, 24, 0.075)
+CF6_80C2 = (93.0, 38, 0.055)
+CF6_50C2 = (86.4, 38, 0.055)
+PW1900G = (73.0, 18, 0.14)
+PW1500G = (73.0, 18, 0.14)
+TURBOFAN_REFERENCES = {
+    "c17": (78.5, 36, 0.045),  # Pratt & Whitney F117-PW-100
+    "an124": (2.33 / 0.0254, 33, 0.05),  # Ivchenko-Progress D-18T (2.33 m fan)
+    "md11f": CF6_80C2,
+    "dc10f": CF6_50C2,
+    "a223": PW1500G,
+    "e190e2": PW1900G,
+    "e195e2": PW1900G,
+    "b752": (74.1, 22, 0.08),  # Rolls-Royce RB211-535E4
+    "b752f": (78.5, 36, 0.045),  # UPS Pratt & Whitney PW2037 option
+    "a332f": (97.4, 26, 0.12),  # Rolls-Royce Trent 700
+    "a333": (96.2, 34, 0.04),  # China Airlines CF6-80E1
+    "a343": (72.3, 36, 0.045),  # CFM56-5C
+    "a346": (97.4, 26, 0.16),  # Trent 500
+    "b744": CF6_80C2,
+    "b763er": CF6_80C2,
+    "b763f": CF6_80C2,
+    "a306f": CF6_80C2,
+    'a318': CFM56_5B,
+    'a319': CFM56_5B,
+    'b738': CFM56_7B,
+    'b738bcf': CFM56_7B,
+    'b739': CFM56_7B,
+    "sa380": (116.0, 24, 0.19),  # Rolls-Royce Trent 900
+    "a359": TRENT_XWB,
+    "a339": (112.0, 20, 0.19),  # Trent 7000
+    "a320neo": (78.0, 18, 0.14),  # LEAP-1A
+    "a321neo": (78.0, 18, 0.14),
+    "b38m": (69.0, 18, 0.14),  # LEAP-1B
+    "a35k": TRENT_XWB,
+    "b788": GENX_1B,
+    "b789": GENX_1B,
+    "b78x": GENX_1B,
+    "b772": (110.0, 26, 0.13),  # Rolls-Royce Trent 800 option
+    "b773": GE90_115B,
+    "b77f": GE90_115B,
+    "sf748": (104.7, 18, 0.14),  # GE GEnx-2B
+}
+# Static nacelle clearance from the manufacturer planning envelope, in metres.
+# A350 values are midpoints between the CG limits at maximum ramp weight.
+TURBOFAN_GROUND_CLEARANCES = {
+    "a223": 0.580,
+    "a332f": 0.845,
+    "a333": 0.775,
+    "a339": 0.680,
+    "e190e2": 0.445,
+    "e195e2": 0.445,
+    "a359": 0.765,
+    "a35k": 0.770,
+    "b788": 0.905,
+    "b789": 0.725,
+    "b78x": 0.865,
+    "b772": 1.130,
+    "b773": 0.860,
+    "b77f": 0.890,
+}
+NACELLE_MAX_RADIUS_RATIO = 1.04
+NACELLE_EXHAUST_END_RATIO = 1.24
+NACELLE_LENGTHS_M = {"a332f": 7.32, "a333": 7.95}
+NACELLE_WIDTHS_M = {"a332f": 3.08, "a333": 3.08, "a339": 3.71}
+NACELLE_INLET_FROM_NOSE_M = {"a332f": 18.08, "a333": 21.14, "a339": 21.05}
+
+
+def turbofan_center_height(spec: Dict[str, Any], default_height: float, radius: float) -> float:
+    clearance = TURBOFAN_GROUND_CLEARANCES.get(spec["id"])
+    ground_z = spec.get("turbofan_ground_z")
+    if clearance is None or ground_z is None:
+        return default_height
+    fit_z = spec["turbofan_radial_fit"][1]
+    return ground_z + (clearance + radius * NACELLE_MAX_RADIUS_RATIO) / fit_z
+
+
 def build_turbofan_nacelle(
     bm: Any,
     cx: float,
@@ -1635,18 +1718,21 @@ def build_turbofan_nacelle(
     mat_dark: int = 5,
     mat_hot: int = 6,
     mat_pylon: int = 1,
+    detailed: bool = False,
+    radial_fit: Tuple[float, float] = (1.0, 1.0),
+    flat_lower_cowl: bool = False,
 ) -> float:
     """
     Build a contoured high-bypass turbofan nacelle with recessed intake lip,
     optional serrated chevron bypass exit, hot core exhaust cone, and pylon.
     Returns `cy_fan` (world Y coordinate for placing `Fan_Blades_i`).
     """
-    n_ring = 24
+    n_ring = 72 if detailed else 24
     # Nacelle outer loft stations (y_rel from cy_front going aft, r_outer)
     outer_profile = [
         (0.00, radius * 0.86, mat_lip),
         (-length * 0.05, radius * 0.98, mat_lip),
-        (-length * 0.14, radius * 1.04, mat_cowl),
+        (-length * 0.14, radius * NACELLE_MAX_RADIUS_RATIO, mat_cowl),
         (-length * 0.42, radius * 1.03, mat_cowl),
         (-length * 0.72, radius * 0.94, mat_cowl),
         (-length * 0.86, radius * 0.82, mat_cowl),
@@ -1660,8 +1746,15 @@ def build_turbofan_nacelle(
             # Sawtooth chevron edge on final bypass ring
             y_jit = 0.0
             if chevron and y_rel == outer_profile[-1][0]:
-                y_jit = -length * 0.055 if (i % 2 == 0) else length * 0.02
-            ring.append(bm.verts.new((cx + rad * math.cos(ang), cy_front + y_rel + y_jit, cz + rad * math.sin(ang))))
+                if detailed:
+                    # Keep the trough-to-tip span while rounding each tooth.
+                    y_jit = length * (-0.055, -0.031, 0.004, 0.02, 0.004, -0.031)[i % 6]
+                else:
+                    y_jit = -length * 0.055 if (i % 2 == 0) else length * 0.02
+            z_offset = rad * math.sin(ang)
+            if flat_lower_cowl and z_offset < -radius * 0.76:
+                z_offset = -radius * 0.76 + (z_offset + radius * 0.76) * 0.50
+            ring.append(bm.verts.new((cx + rad * math.cos(ang), cy_front + y_rel + y_jit, cz + z_offset)))
         rings.append(ring)
         mats.append(m_i)
 
@@ -1674,6 +1767,27 @@ def build_turbofan_nacelle(
                 f.material_index = mats[r_i]
             except ValueError:
                 pass
+
+    bypass_rings = []
+    if detailed:
+        # An actual lip and recessed bypass duct keep the serrations solid
+        # and readable when looking into the nozzle from behind.
+        bypass_edge = [
+            bm.verts.new((cx + (v.co.x - cx) * 0.966, v.co.y + length * 0.016, cz + (v.co.z - cz) * 0.966))
+            for v in rings[-1]
+        ]
+        bypass_inner = [
+            bm.verts.new((cx + radius * 0.69 * math.cos(math.tau * i / n_ring),
+                          cy_front - length * 0.73,
+                          cz + radius * 0.69 * math.sin(math.tau * i / n_ring)))
+            for i in range(n_ring)
+        ]
+        bypass_rings = [bypass_edge, bypass_inner]
+        for i in range(n_ring):
+            j = (i + 1) % n_ring
+            bm.faces.new((rings[-1][i], bypass_edge[i], bypass_edge[j], rings[-1][j])).material_index = mat_hot
+            bm.faces.new((bypass_edge[i], bypass_inner[i], bypass_inner[j], bypass_edge[j])).material_index = mat_dark
+        bm.faces.new(bypass_inner).material_index = mat_dark
 
     # Recessed intake barrel curving inward to fan face
     cy_fan = cy_front - length * 0.24
@@ -1702,7 +1816,7 @@ def build_turbofan_nacelle(
         pass
 
     # Core hot exhaust cowl + center plug cone
-    bm_add_cylinder(
+    exhaust = bm_add_cylinder(
         bm,
         (cx, cy_front - length * 0.82, cz),
         (cx, cy_front - length * 1.06, cz),
@@ -1712,10 +1826,10 @@ def build_turbofan_nacelle(
         cap_ends=True,
         mat_idx=mat_hot,
     )
-    bm_add_cylinder(
+    exhaust += bm_add_cylinder(
         bm,
         (cx, cy_front - length * 1.02, cz),
-        (cx, cy_front - length * 1.24, cz),
+        (cx, cy_front - length * NACELLE_EXHAUST_END_RATIO, cz),
         radius * 0.28,
         radius * 0.03,
         segments=14,
@@ -1723,8 +1837,34 @@ def build_turbofan_nacelle(
         mat_idx=mat_hot,
     )
 
+    if radial_fit != (1.0, 1.0):
+        # Counter the airframe envelope fit around each nacelle's center.
+        fit_x, fit_z = radial_fit
+        for ring in (*rings, *bypass_rings, inner_front, inner_back, exhaust):
+            for vertex in ring:
+                vertex.co.x = cx + (vertex.co.x - cx) / fit_x
+                vertex.co.z = cz + (vertex.co.z - cz) / fit_z
+
     # Aerodynamic pylon connecting nacelle to wing or fuselage
-    if pylon_top is not None:
+    if pylon_top is not None and detailed:
+        tx, ty, tz = pylon_top
+        r_z = radius / radial_fit[1]
+        outline = (
+            (tx, min(ty + length * 0.21, cy_front - length * 0.28), tz + r_z * 0.03, 0.19),
+            (tx, ty - length * 0.33, tz + r_z * 0.03, 0.13),
+            (cx, cy_front - length * 0.73, cz + r_z * 0.86, 0.10),
+            (cx, cy_front - length * 0.24, cz + r_z * 0.99, 0.14),
+        )
+        left, right = [
+            [bm.verts.new((x + side * width * radius, y, z)) for x, y, z, width in outline]
+            for side in (-1, 1)
+        ]
+        bm.faces.new(left).material_index = mat_pylon
+        bm.faces.new(right).material_index = mat_pylon
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            bm.faces.new((left[i], left[j], right[j], right[i])).material_index = mat_pylon
+    elif pylon_top is not None:
         tx, ty, tz = pylon_top
         p_w = radius * 0.24
         p_len = length * 0.82
@@ -1746,6 +1886,47 @@ def build_turbofan_nacelle(
     return cy_fan
 
 
+def add_swept_fan_blade(bm: Any, angle: float, radius: float, blade_count: int, sweep: float) -> None:
+    # Radial station, angular sweep fraction, chord as fraction of blade spacing,
+    # and half of the axial chord. Tip edges lie on the published fan circle.
+    profile = (
+        (0.29, -0.18, 0.50, 0.12),
+        (0.43, -0.10, 0.64, 0.14),
+        (0.64, 0.00, 0.70, 0.14),
+        (0.83, 0.16, 0.68, 0.12),
+        (0.96, 0.75, 0.58, 0.09),
+        (1.00, 1.00, 0.49, 0.07),
+    )
+    spacing = math.tau / blade_count
+    sections = []
+    for station, bend, chord, axial_chord in profile:
+        mid_angle = angle + sweep * bend
+        twist = radius * (0.10 * (1.0 - station) - 0.035)
+        thickness = radius * (0.014 - 0.008 * station)
+        cross_section = (
+            (-0.50, axial_chord, 0.0),
+            (-0.12, axial_chord * 0.27, thickness),
+            (0.50, -axial_chord, 0.0),
+            (0.03, -axial_chord * 0.07, -thickness),
+        )
+        section = []
+        for side, depth, camber in cross_section:
+            theta = mid_angle + side * spacing * chord
+            section.append(bm.verts.new((
+                radius * station * math.cos(theta),
+                twist + radius * depth + camber,
+                radius * station * math.sin(theta),
+            )))
+        sections.append(section)
+
+    bm.faces.new(list(reversed(sections[0]))).material_index = 1
+    bm.faces.new(sections[-1]).material_index = 1
+    for inner, outer in zip(sections, sections[1:]):
+        for i in range(len(inner)):
+            j = (i + 1) % len(inner)
+            bm.faces.new((inner[i], inner[j], outer[j], outer[i])).material_index = 1
+
+
 def create_fan_blades_object(
     index: int,
     cx: float,
@@ -1754,6 +1935,8 @@ def create_fan_blades_object(
     radius: float,
     mats: MaterialLibrary,
     blade_count: int = 20,
+    sweep: float = 0.0,
+    midspan_shroud: bool = False,
 ) -> Any:
     """Create separate `Fan_Blades_<index>` object pivoted at spinner center."""
     bm = bmesh.new()
@@ -1767,15 +1950,33 @@ def create_fan_blades_object(
         (0.0, radius * 0.34, 0.0),
         hub_r,
         radius * 0.02,
-        segments=14,
+        segments=32 if sweep else 14,
         cap_ends=True,
         mat_idx=0,
     )
 
     # Pitched wide-chord titanium/composite fan blades
     for i in range(blade_count):
-        ang = 2.0 * math.pi * i / blade_count
-        ca, sa = math.cos(ang), math.sin(ang)
+        ang = math.tau * i / blade_count
+        if sweep:
+            add_swept_fan_blade(bm, ang, blade_r, blade_count, sweep)
+            if midspan_shroud:
+                # Each titanium blade carries a circumferential interlock near midspan.
+                half_spacing = math.pi / blade_count
+                section = []
+                for side in (-1, 1):
+                    theta = ang + side * half_spacing
+                    section.append([
+                        bm.verts.new((blade_r * r * math.cos(theta), blade_r * y, blade_r * r * math.sin(theta)))
+                        for r, y in ((0.628, 0.025), (0.652, 0.025), (0.652, 0.104), (0.628, 0.104))
+                    ])
+                first, last = section
+                bm.faces.new(tuple(reversed(first))).material_index = 2
+                bm.faces.new(last).material_index = 2
+                for corner in range(4):
+                    adjacent = (corner + 1) % 4
+                    bm.faces.new((first[corner], first[adjacent], last[adjacent], last[corner])).material_index = 2
+            continue
         mid_r = (hub_r * 0.85 + blade_r) * 0.5
         b_len = blade_r - hub_r * 0.85
         b_chord = (2.0 * math.pi * mid_r / blade_count) * 0.82
@@ -1797,7 +1998,7 @@ def create_fan_blades_object(
     return finalize_mesh_object(
         f"Fan_Blades_{index}",
         bm,
-        [mats.chrome, mats.blade],
+        [mats.chrome, mats.blade, mats.titanium] if midspan_shroud else [mats.chrome, mats.blade],
         location=(cx, cy_fan, cz),
         smooth=True,
     )
@@ -1956,6 +2157,110 @@ def create_turkey_feather_nozzle(
 # 5. RETRACTABLE / FIXED / BOGIE / SKID LANDING GEAR SYSTEM
 # =============================================================================
 
+# Manufacturer planning dimensions: main track, wheelbase, main/nose tire diameters (m).
+GEAR_FOOTPRINTS = {
+    "c17": (8.35, 20.06, 1.2700, 1.0160),
+    "an124": (8.84, 24.50, 1.2700, 1.1200),
+    "md11f": (10.67, 24.61, 1.3716, 1.0160),
+    "dc10f": (10.67, 22.07, 1.3208, 1.0160),
+    "a223": (6.71, 15.20, 1.0668, 0.6858),
+    "e190e2": (6.73, 12.61, 1.0668, 0.6858),
+    "e195e2": (6.73, 15.70, 1.0668, 0.6858),
+    "a306f": (9.600, 18.604, 1.2446, 1.016),
+    "a343": (10.684, 25.375, 1.400, 1.050),
+    "a346": (10.684, 32.889, 1.400, 1.143),
+    "b752f": (7.32, 18.29, 1.0160, 0.7874),
+    "b752": (7.32, 18.29, 1.0160, 0.7874),
+    "b763er": (9.30, 22.76, 1.1684, 0.9398),
+    "b763f": (9.30, 22.76, 1.1684, 0.9398),
+    "a318": (7.590, 10.252, 1.1684, 0.762),
+    "a319": (7.590, 11.039, 1.1684, 0.762),
+    "a320neo": (7.590, 12.640, 1.1684, 0.762),
+    "a321neo": (7.590, 16.906, 1.2700, 0.762),
+    "b738bcf": (5.72, 15.60, 1.1303, 0.6858),
+    "b738": (5.72, 15.60, 1.1303, 0.6858),
+    "b739": (5.72, 17.17, 1.1303, 0.6858),
+    "b38m": (5.72, 15.60, 1.1303, 0.6858),
+    "b744": (11.00, 24.07, 1.2446, 1.2446),
+    "sf748": (11.00, 25.05, 1.3208, 1.270),
+    "sa380": (12.456, 28.605, 1.400, 1.270),
+    "a359": (10.600, 28.665, 1.400, 1.050),
+    "a35k": (10.734, 32.484, 1.400, 1.050),
+    "b772": (10.97, 25.88, 1.2700, 1.0668),
+    "b773": (10.97, 31.22, 1.3208, 1.0922),
+    "b77f": (10.97, 25.89, 1.3208, 1.0922),
+    "a332f": (10.684, 22.180, 1.400, 1.050),
+    "a333": (10.684, 25.375, 1.400, 1.050),
+    "a339": (10.684, 25.375, 1.400, 1.050),
+    "b788": (9.8, 22.8, 1.2700, 1.0160),
+    "b789": (9.8, 25.8, 1.3716, 1.0160),
+    "b78x": (9.8, 28.8, 1.3716, 1.0160),
+}
+
+
+# Main and nose tire widths, main dual spacing and axle spacing, then nose dual spacing.
+A330_WHEEL_LAYOUT = (0.530, 0.395, 1.397, 1.981, 0.710)
+B789_WHEEL_LAYOUT = (0.5334, 0.4064, 1.52, 1.51, 0.72)
+B777_LR_WHEEL_LAYOUT = (0.5334, 0.4445, 1.40, 1.45, 0.78)
+B737_WHEEL_LAYOUT = (0.4191, 0.19685, 0.86, None, 0.41)
+A320_WHEEL_LAYOUT = (0.4318, 0.22352, 0.927, None, 0.500)
+B767_WHEEL_LAYOUT = (0.4572, 0.3556, 1.14, 1.42, 0.64)
+WHEEL_LAYOUTS = {
+    "c17": (0.5334, 0.4064, 1.38, 1.50, 0.72),
+    "an124": (0.5100, 0.4500, 1.25, 1.55, 0.78),
+    "md11f": (0.5334, 0.3937, 1.3716, 1.6256, 0.6858),
+    "dc10f": (0.5207, 0.3937, 1.3716, 1.6256, 0.6858),
+    "a223": (0.3810, 0.2159, 0.889, None, 0.42),
+    "e190e2": (0.4064, 0.2159, 0.87, None, 0.42),
+    "e195e2": (0.4064, 0.2159, 0.87, None, 0.41),
+    "a306f": (0.4826, 0.3556, 0.978, 1.524, 0.625),
+    "a343": A330_WHEEL_LAYOUT,
+    "a346": (0.530, 0.4572, 1.397, 1.981, 0.814),
+    "b752": (0.3683, 0.3302, 0.86, 1.14, 0.61),
+    "b752f": (0.3683, 0.3302, 0.86, 1.14, 0.61),
+    "b763er": B767_WHEEL_LAYOUT,
+    "b763f": B767_WHEEL_LAYOUT,
+    "a318": A320_WHEEL_LAYOUT,
+    "a319": A320_WHEEL_LAYOUT,
+    "a320neo": A320_WHEEL_LAYOUT,
+    "a321neo": (0.455, 0.22352, 0.927, None, 0.500),
+    "b738": B737_WHEEL_LAYOUT,
+    "b738bcf": B737_WHEEL_LAYOUT,
+    "b739": B737_WHEEL_LAYOUT,
+    "b38m": B737_WHEEL_LAYOUT,
+    "b744": (0.4826, 0.4318, 1.12, 1.47, 0.91),
+    "sf748": (0.5334, 0.508, 1.19, 1.44, 0.91),
+    "sa380": (0.530, 0.455, 1.350, 1.700, 1.050),
+    "a359": (0.530, 0.395, 1.735, 2.040, 0.748),
+    "a35k": (0.530, 0.395, 1.397, 1.400, 0.748),
+    "b772": (0.508, 0.4318, 1.40, 1.45, 0.78),
+    "b773": B777_LR_WHEEL_LAYOUT,
+    "b77f": B777_LR_WHEEL_LAYOUT,
+    "a332f": A330_WHEEL_LAYOUT,
+    "a333": A330_WHEEL_LAYOUT,
+    "a339": A330_WHEEL_LAYOUT,
+    "b788": (0.508, 0.4064, 1.30, 1.46, 0.72),
+    "b789": B789_WHEEL_LAYOUT,
+    "b78x": B789_WHEEL_LAYOUT,
+}
+
+
+BODY_GEAR_FOOTPRINTS = {
+    "a306f": (9.600, 18.604, 1.2446, 1.016),
+    "a343": (10.684, 25.375, 1.400, 1.050),
+    "a346": (10.684, 32.889, 1.400, 1.143),
+    "b752": (7.32, 18.29, 1.0160, 0.7874),
+    "b763er": (9.30, 22.76, 1.1684, 0.9398),
+    "b763f": (9.30, 22.76, 1.1684, 0.9398),
+    "a318": (7.590, 10.252, 1.1684, 0.762),
+    "a319": (7.590, 11.039, 1.1684, 0.762),
+    "a320neo": (7.590, 12.640, 1.1684, 0.762),
+    "a321neo": (7.590, 16.906, 1.2700, 0.762),
+    "b738": (5.72, 15.60, 1.1303, 0.6858),
+    "b739": (5.72, 17.17, 1.1303, 0.6858),
+    "b38m": (5.72, 15.60, 1.1303, 0.6858),"sa380": (5.264, 31.881), "b744": (3.84, 27.14), "sf748": (3.84, 28.12)}
+
+
 def build_landing_gear_system(
     spec: Dict[str, Any],
     z_belly: float,
@@ -1967,8 +2272,8 @@ def build_landing_gear_system(
 ) -> Tuple[Any, Optional[Any]]:
     """
     Create separate `Landing_Gear` and `Tires` objects sitting flush at Z = 0.0.
-    Supports tricycle, carrier dual-nose + launch bar, 6-wheel bogies, 16-wheel
-    4-post heavy widebody, 24-wheel An-124 multi-bogie, sponson bogies,
+    Supports tricycle, tandem gear with a center strut, carrier dual-nose + launch bar,
+    6-wheel bogies, 16-wheel 4-post heavy widebody, 24-wheel An-124 multi-bogie, sponson bogies,
     taildragger, wheel pants, helicopter skids, and helicopter wheeled gear.
     """
     L = spec["length"]
@@ -2032,6 +2337,15 @@ def build_landing_gear_system(
     strut_h = max(0.45, z_belly)
     tire_r = max(0.18, min(0.72, strut_h * 0.26 if L > 25 else strut_h * 0.30))
     nose_r = tire_r * 0.78
+    footprint = GEAR_FOOTPRINTS.get(spec["id"])
+    wheel_layout = WHEEL_LAYOUTS.get(spec["id"]) if "turbofan_radial_fit" in spec else None
+    if footprint is not None and "turbofan_radial_fit" in spec:
+        track, wheelbase, main_diameter, nose_diameter = footprint
+        fit_x, fit_z = spec["turbofan_radial_fit"]
+        main_track = track * 0.5 / fit_x
+        main_y = nose_y - wheelbase / spec["airframe_length_fit"]
+        tire_r = main_diameter * 0.5 / fit_z
+        nose_r = nose_diameter * 0.5 / fit_z
     strut_r = max(0.035, tire_r * 0.22)
 
     def add_strut_unit(
@@ -2067,9 +2381,14 @@ def build_landing_gear_system(
         # Bogie beam if multi-axle
         y_offsets = [0.0]
         if pairs_along_y == 2:
-            y_offsets = [-w_r * 1.25, w_r * 1.25]
+            axle_offset = (wheel_layout[3] * 0.5) / spec["airframe_length_fit"] if wheel_layout else w_r * 1.25
+            y_offsets = [-axle_offset, axle_offset]
         elif pairs_along_y == 3:
-            y_offsets = [-w_r * 2.25, 0.0, w_r * 2.25]
+            axle_offset = wheel_layout[3] / spec["airframe_length_fit"] if wheel_layout else w_r * 2.25
+            aft_offset = axle_offset
+            if wheel_layout and spec["id"] in ("b773", "b77f"):
+                aft_offset = 1.48 / spec["airframe_length_fit"]
+            y_offsets = [-aft_offset, 0.0, axle_offset]
         if pairs_along_y > 1:
             bm_add_cylinder(
                 bm_gear,
@@ -2079,17 +2398,35 @@ def build_landing_gear_system(
             )
         # Wheels/Tires sitting exactly on Z = 0.0 (center at Z = w_r)
         t_width = w_r * 0.46
-        x_offsets = (-w_r * 0.58, w_r * 0.58) if dual_x else (0.0,)
+        lateral_offset = w_r * 0.58
+        if wheel_layout:
+            main_width, nose_width, main_spacing, _, nose_spacing = wheel_layout
+            fit_x = spec["turbofan_radial_fit"][0]
+            is_main = gy != nose_y
+            t_width = (main_width if is_main else nose_width) / fit_x
+            lateral_offset = (main_spacing if is_main else nose_spacing) * 0.5 / fit_x
+            if is_main and gx == 0 and spec["id"] in ("a343", "a346", "md11f", "dc10f"):
+                center_spacing = 0.966 if spec["id"] == "a343" else (1.176 if spec["id"] == "a346" else 0.9525)
+                lateral_offset = center_spacing * 0.5 / fit_x
         for yo in y_offsets:
+            axle_lateral = lateral_offset
+            if wheel_layout and pairs_along_y == 3:
+                if spec["id"] == "a35k" and yo == 0:
+                    axle_lateral = (1.474 * 0.5) / spec["turbofan_radial_fit"][0]
+                elif spec["id"] == "sa380":
+                    axle_lateral = ((1.550 if yo == 0 else 1.530) * 0.5) / spec["turbofan_radial_fit"][0]
+            x_offsets = (-axle_lateral, axle_lateral) if dual_x else (0.0,)
+            axle_end = max(w_r * 0.65, axle_lateral)
             if dual_x:
                 bm_add_cylinder(
                     bm_gear,
-                    (gx - w_r * 0.65, gy + yo, w_r),
-                    (gx + w_r * 0.65, gy + yo, w_r),
+                    (gx - axle_end, gy + yo, w_r),
+                    (gx + axle_end, gy + yo, w_r),
                     strut_r * 0.55, strut_r * 0.55, segments=8, mat_idx=0,
                 )
             for xo in x_offsets:
-                bm_add_tire(bm_tires, (gx + xo, gy + yo, w_r), w_r, t_width, axle_axis="X", segments=18, mat_idx=0)
+                segments = 24 if footprint is not None else 18
+                bm_add_tire(bm_tires, (gx + xo, gy + yo, w_r), w_r, t_width, axle_axis="X", segments=segments, mat_idx=0)
                 if wheel_pant:
                     bm_add_ellipsoid(
                         bm_gear,
@@ -2128,18 +2465,39 @@ def build_landing_gear_system(
 
     elif gtype == "an124_24":
         # An-124: twin side-by-side dual-wheel nose struts + 10-wheel (5 bogie pairs) per sponson!
+        an_track = main_track if footprint is not None else (fus_r * 1.08)
+        an_tire_r = tire_r if footprint is not None else (tire_r * 0.88)
         for sx in (-1, 1):
             add_strut_unit(sx * 0.95, nose_y, z_belly, nose_r, pairs_along_y=1, dual_x=True)
             for k in range(5):
-                gy = main_y + (2 - k) * (tire_r * 2.45)
-                add_strut_unit(sx * (fus_r * 1.08), gy, z_belly + 0.45, tire_r * 0.88, pairs_along_y=1, dual_x=True)
+                gy = main_y + (2 - k) * (an_tire_r * 2.45)
+                add_strut_unit(sx * an_track, gy, z_belly + 0.45, an_tire_r, pairs_along_y=1, dual_x=True)
 
-    elif gtype == "quad_body_16":
-        # B747 / A380: dual nose + 2 wing posts + 2 body posts (4-wheel bogies)
+    elif gtype in ("quad_body_16", "a380_body_gear"):
+        # Both have four-wheel wing bogies. The A380 has six wheels per body bogie.
+        body_axles = 3 if gtype == "a380_body_gear" else 2
         add_strut_unit(0.0, nose_y, z_belly, nose_r, pairs_along_y=1, dual_x=True)
         for sx in (-1, 1):
             add_strut_unit(sx * main_track, main_y, z_belly + 0.35, tire_r, pairs_along_y=2, dual_x=True)
-            add_strut_unit(sx * (fus_r * 0.62), main_y - tire_r * 3.1, z_belly, tire_r, pairs_along_y=2, dual_x=True)
+            body_track = fus_r * 0.62
+            body_y = main_y - tire_r * 3.1
+            if wheel_layout and spec["id"] in BODY_GEAR_FOOTPRINTS:
+                track, wheelbase = BODY_GEAR_FOOTPRINTS[spec["id"]]
+                body_track = (track * 0.5) / spec["turbofan_radial_fit"][0]
+                body_y = nose_y - wheelbase / spec["airframe_length_fit"]
+            add_strut_unit(sx * body_track, body_y, z_belly, tire_r, pairs_along_y=body_axles, dual_x=True)
+
+    elif gtype in ("tandem_with_center", "tandem_with_center_bogie"):
+        # Twin-axle wing bogies with one or two axles on the centerline gear.
+        add_strut_unit(0.0, nose_y, z_belly, nose_r)
+        for sx in (-1, 1):
+            add_strut_unit(sx * main_track, main_y, z_belly + 0.25, tire_r, pairs_along_y=2)
+        center_axles = 2 if gtype == "tandem_with_center_bogie" else 1
+        center_y = main_y - 0.95
+        if wheel_layout and spec["id"] in ("a343", "a346"):
+            center_wheelbase = 26.372 if spec["id"] == "a343" else 33.637
+            center_y = nose_y - center_wheelbase / spec["airframe_length_fit"]
+        add_strut_unit(0.0, center_y, z_belly, tire_r, pairs_along_y=center_axles)
 
     elif gtype == "multi_bogie_6":
         # B777 / A350-1000: dual nose + 6-wheel triple-tandem main bogies
@@ -2147,12 +2505,21 @@ def build_landing_gear_system(
         for sx in (-1, 1):
             add_strut_unit(sx * main_track, main_y, z_belly + 0.30, tire_r, pairs_along_y=3, dual_x=True)
 
+    elif gtype == "hercules_tandem":
+        # C-130J main wheels use separate struts in tandem, one tire per strut.
+        add_strut_unit(0.0, nose_y, z_belly, nose_r, dual_x=True)
+        for side in (-1, 1):
+            for station in (-0.76835, 0.76835):
+                add_strut_unit(side * 2.174875, main_y + station, z_belly + 0.25,
+                               tire_r, dual_x=False)
+
     elif gtype == "sponson_bogie":
         # C-17 / C-130J / A400M / ATR / Do228: dual nose + sponson-mounted tandem main gear
         add_strut_unit(0.0, nose_y, z_belly, nose_r, pairs_along_y=1, dual_x=(L > 18.0))
         tandem = 3 if L > 40.0 else (2 if L > 28.0 else 1)
+        sponson_x = main_track if footprint is not None else (fus_r * 1.05)
         for sx in (-1, 1):
-            add_strut_unit(sx * (fus_r * 1.05), main_y, z_belly + 0.25, tire_r, pairs_along_y=tandem, dual_x=(L > 20.0))
+            add_strut_unit(sx * sponson_x, main_y, z_belly + 0.25, tire_r, pairs_along_y=tandem, dual_x=(L > 20.0))
 
     elif gtype == "carrier_tricycle":
         # F/A-18C / F-14B: dual-wheel nose gear with launch bar + rugged single main wheels
@@ -2188,7 +2555,7 @@ def build_landing_gear_system(
 
     else:
         # Standard retractable tricycle (airliners, bizjets, fighters, GA)
-        dual_nose = L >= 18.0
+        dual_nose = L >= 18.0 and "single_nose_wheel" not in spec["features"]
         dual_main = L >= 15.0 and spec["preset_class"] != "fighter"
         tandem_main = 2 if L >= 46.0 else 1
         add_strut_unit(0.0, nose_y, z_belly, nose_r, pairs_along_y=1, dual_x=dual_nose)
@@ -2377,13 +2744,13 @@ def build_fighter_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     if is_fold:
         # F/A-18C & F-14B: fixed inboard wing / sweep glove + separate outer panels pivoted at hinge!
-        hinge_x = half_s * (0.62 if ac_id == "fa18c" else 0.34)
+        hinge_x = half_s * 0.73 if ac_id == "fa18c" else 2.72
         root_chord = L * (0.28 if ac_id == "fa18c" else 0.30)
         hinge_chord = L * (0.17 if ac_id == "fa18c" else 0.18)
         tip_chord = L * (0.085 if ac_id == "fa18c" else 0.075)
         le_root = L * 0.08
         le_hinge = le_root - (hinge_x - rx_mid * 0.80) * (0.36 if ac_id == "fa18c" else 0.50)
-        le_tip = le_hinge - (half_s - hinge_x) * (0.32 if ac_id == "fa18c" else 0.42)
+        le_tip = le_hinge - (half_s - hinge_x) * (0.32 if ac_id == "fa18c" else 0.475)
 
         for sx in (-1, 1):
             in_st = [
@@ -2637,15 +3004,32 @@ def build_commercial_airliner(spec: Dict[str, Any], mats: MaterialLibrary) -> No
             eng_idx += 1
     else:
         eng_fracs = (0.34, 0.62) if engines == 4 else (0.34,)
+        fan_diameter_inches, blade_count, sweep = TURBOFAN_REFERENCES.get(spec["id"], (0.0, 20, 0.0))
         nac_r = max(0.75, fus_r * (0.44 if engines == 4 else 0.56))
+        if fan_diameter_inches:
+            nac_r = (fan_diameter_inches * 0.0254 / 2.0) / 0.79
         nac_len = nac_r * 3.15
+        published_length = NACELLE_LENGTHS_M.get(spec["id"])
+        if published_length is not None:
+            nac_len = published_length / (NACELLE_EXHAUST_END_RATIO * spec.get("airframe_length_fit", 1.0))
+        radial_fit = spec.get("turbofan_radial_fit", (1.0, 1.0))
+        published_width = NACELLE_WIDTHS_M.get(spec["id"])
+        if published_width is not None:
+            # Correct the cowl horizontally without scaling the rotating fan.
+            width_ratio = 2.0 * nac_r * NACELLE_MAX_RADIUS_RATIO / published_width
+            radial_fit = (radial_fit[0] * width_ratio, radial_fit[1])
         for frac in eng_fracs:
             for sx in (-1, 1):
                 ex = sx * half_s * frac
                 w_le_here = le_root - (half_s * frac) * sweep_tan
                 w_z_here = wing_z + dihedral * frac
                 ez = max(nac_r * 1.18, w_z_here - nac_r * 1.12)
+                ez = turbofan_center_height(spec, ez, nac_r)
                 ey_front = w_le_here + nac_len * 0.42
+                inlet_station = NACELLE_INLET_FROM_NOSE_M.get(spec["id"])
+                if inlet_station is not None:
+                    nose_y = max(vertex.co.y for vertex in bpy.data.objects["Fuselage"].data.vertices)
+                    ey_front = nose_y - inlet_station / spec.get("airframe_length_fit", 1.0)
                 cy_fan = build_turbofan_nacelle(
                     bm_wing,
                     cx=ex,
@@ -2659,9 +3043,15 @@ def build_commercial_airliner(spec: Dict[str, Any], mats: MaterialLibrary) -> No
                     mat_lip=4,
                     mat_dark=5,
                     mat_hot=6,
-                    mat_pylon=1,
+                    mat_pylon=0 if sweep else 1,
+                    detailed=bool(sweep),
+                    radial_fit=radial_fit,
+                    flat_lower_cowl=spec["id"] in ("b738", "b739"),
                 )
-                create_fan_blades_object(eng_idx, ex, cy_fan, ez, nac_r, mats, blade_count=20)
+                create_fan_blades_object(
+                    eng_idx, ex, cy_fan, ez, nac_r, mats,
+                    blade_count=blade_count, sweep=sweep, midspan_shroud=(spec["id"] == "a333"),
+                )
                 eng_idx += 1
 
     finalize_mesh_object(
@@ -2701,6 +3091,7 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     fus_r = spec["fuselage_radius"] or (L * 0.052)
     z_belly = max(1.10, fus_r * (0.48 if ac_id == "an124" else (0.56 if is_high else 0.84)))
     z_fus = z_belly + fus_r
+    nose_gear_y = L * 0.37
 
     # --- 1. FUSELAGE ---
     bm_fus = bmesh.new()
@@ -2778,10 +3169,12 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     # Trijet #2 tail-mounted straight-through nacelle (MD-11F / DC-10-30F)
     eng_idx = 1
     if "trijet_tail" in feats:
-        nac_r_t = fus_r * 0.52
+        tail_fan_in, tail_blades, tail_sweep = TURBOFAN_REFERENCES.get(ac_id, (0.0, 20, 0.0))
+        nac_r_t = (tail_fan_in * 0.0254 / 2.0) / 0.79 if tail_fan_in else fus_r * 0.52
         nac_len_t = nac_r_t * 3.45
         tz = fin_base_z + nac_r_t * 1.15
         ty_front = -L * 0.29 + nac_len_t * 0.35
+        tail_radial_fit = spec.get("turbofan_radial_fit", (1.0, 1.0))
         cy_fan = build_turbofan_nacelle(
             bm_fus,
             cx=0.0,
@@ -2794,8 +3187,13 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             mat_lip=6,
             mat_dark=5,
             mat_hot=7,
+            detailed=bool(tail_sweep),
+            radial_fit=tail_radial_fit,
         )
-        create_fan_blades_object(eng_idx, 0.0, cy_fan, tz, nac_r_t, mats, blade_count=20)
+        create_fan_blades_object(
+            eng_idx, 0.0, cy_fan, tz, nac_r_t, mats,
+            blade_count=tail_blades, sweep=tail_sweep,
+        )
         eng_idx += 1
 
     finalize_mesh_object(
@@ -2804,6 +3202,17 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         [mats.primary, mats.secondary, mats.accent, mats.belly, mats.radome, mats.dark_intake, mats.chrome, mats.titanium],
         smooth=True,
     )
+
+    if "lowered_nose_gear" in feats:
+        # The A330-200F nose gear bay projects below the forward fuselage.
+        bm_fairing = bmesh.new()
+        bm_add_ellipsoid(
+            bm_fairing,
+            (0.0, nose_gear_y, z_belly + fus_r * 0.11),
+            (fus_r * 0.54, L * 0.055, fus_r * 0.31),
+            u_segs=20, v_rings=10,
+        )
+        finalize_mesh_object("Nose_Gear_Fairing", bm_fairing, [mats.primary], smooth=True)
 
     # --- 2. COCKPIT WINDSHIELD (`Windshield_Glass`) ---
     bm_win = bmesh.new()
@@ -2858,15 +3267,32 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
                 )
                 eng_idx += 1
     else:
+        fan_diameter_inches, blade_count, sweep = TURBOFAN_REFERENCES.get(ac_id, (0.0, 20, 0.0))
         nac_r = max(0.80, fus_r * (0.42 if wing_eng_count == 4 else 0.54))
+        if fan_diameter_inches:
+            nac_r = (fan_diameter_inches * 0.0254 / 2.0) / 0.79
         nac_len = nac_r * 3.15
+        published_length = NACELLE_LENGTHS_M.get(spec["id"])
+        if published_length is not None:
+            nac_len = published_length / (NACELLE_EXHAUST_END_RATIO * spec.get("airframe_length_fit", 1.0))
+        radial_fit = spec.get("turbofan_radial_fit", (1.0, 1.0))
+        published_width = NACELLE_WIDTHS_M.get(spec["id"])
+        if published_width is not None:
+            # Correct the cowl horizontally without scaling the rotating fan.
+            width_ratio = 2.0 * nac_r * NACELLE_MAX_RADIUS_RATIO / published_width
+            radial_fit = (radial_fit[0] * width_ratio, radial_fit[1])
         for frac in eng_fracs:
             for sx in (-1, 1):
                 ex = sx * half_s * frac
                 w_le_here = le_root - (half_s * frac) * sweep_tan
                 w_z_here = wing_z + dihedral * frac
                 ez = max(nac_r * 1.18, w_z_here - nac_r * 1.15)
+                ez = turbofan_center_height(spec, ez, nac_r)
                 ey_front = w_le_here + nac_len * 0.42
+                inlet_station = NACELLE_INLET_FROM_NOSE_M.get(spec["id"])
+                if inlet_station is not None:
+                    nose_y = max(vertex.co.y for vertex in bpy.data.objects["Fuselage"].data.vertices)
+                    ey_front = nose_y - inlet_station / spec.get("airframe_length_fit", 1.0)
                 cy_fan = build_turbofan_nacelle(
                     bm_wing,
                     cx=ex,
@@ -2880,9 +3306,14 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
                     mat_lip=4,
                     mat_dark=5,
                     mat_hot=6,
-                    mat_pylon=1,
+                    mat_pylon=0 if sweep else 1,
+                    detailed=bool(sweep),
+                    radial_fit=radial_fit,
                 )
-                create_fan_blades_object(eng_idx, ex, cy_fan, ez, nac_r, mats, blade_count=20)
+                create_fan_blades_object(
+                    eng_idx, ex, cy_fan, ez, nac_r, mats,
+                    blade_count=blade_count, sweep=sweep, midspan_shroud=(ac_id == "b752f"),
+                )
                 eng_idx += 1
 
     finalize_mesh_object(
@@ -2898,7 +3329,7 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         z_belly=z_belly,
         fus_r=fus_r,
         mats=mats,
-        nose_y=L * 0.37,
+        nose_y=nose_gear_y,
         main_y=-L * 0.04,
         main_track=min(half_s * 0.32, fus_r * 1.90),
     )
@@ -2949,6 +3380,29 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             for k in range(n_win):
                 wy = L * 0.24 - k * (L * 0.44 / n_win)
                 bm_add_ellipsoid(bm_fus, (sx * fus_r * 0.99, wy, z_fus + fus_r * 0.16), (0.04, 0.36, 0.24), u_segs=12, v_rings=6, mat_idx=5)
+    elif is_otwem:
+        # Elite II has three individually framed passenger windows on each side.
+        # Project the oval perimeter onto the loft so the glass follows its curved skin.
+        for side in (-1, 1):
+            for station in (0.18, 0.09, 0.0):
+                rim = []
+                for j in range(16):
+                    angle = 2 * math.pi * j / 16
+                    y = station * L + 0.21 * math.cos(angle)
+                    z = z_fus + 0.14 + 0.25 * math.sin(angle)
+                    fore, aft = next((f, a) for f, a in zip(fus_stations, fus_stations[1:]) if f[0] >= y >= a[0])
+                    t = (fore[0] - y) / (fore[0] - aft[0])
+                    width = (1 - t) * fore[1] + t * aft[1]
+                    height = (1 - t) * fore[2] + t * aft[2]
+                    x = width * math.sqrt(max(0.0, 1 - ((z - z_fus) / height) ** 2))
+                    rim.append(bm_fus.verts.new((side * (x + 0.009), y, z)))
+                center = bm_fus.verts.new(sum((v.co for v in rim), Vector()) / len(rim))
+                center.co.x += side * 0.014
+                if side < 0:
+                    rim.reverse()
+                for j, vertex in enumerate(rim):
+                    face = bm_fus.faces.new((center, vertex, rim[(j + 1) % len(rim)]))
+                    face.material_index = 5
     else:
         for sx in (-1, 1):
             bm_add_box(bm_fus, (sx * fus_r * 0.985, L * 0.04, z_fus + fus_r * 0.16), (0.04, L * 0.46, max(0.18, fus_r * 0.18)), mat_idx=5)
@@ -3145,6 +3599,10 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 # 10. CLASS 5 BUILDER — GENERAL AVIATION & TURBOPROP TRAINERS (17 AIRCRAFT)
 # =============================================================================
 
+# Manufacturer dimensions for the horizontal stabilizer, including tip caps.
+GA_TAIL_SPANS = {"pc21": 4.00, "tbm930": 4.988, "g58": 4.85, "bonanza": 3.70, "p2006t": 3.30}
+
+
 def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     ac_id = spec["id"]
     L = spec["length"]
@@ -3185,7 +3643,8 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     build_airfoil_wing(bm_fus, v_st, side=1, vertical=True, mat_idx=1)
 
     is_ttail = spec["tail_type"] == "t_tail"
-    h_span = half_s * 0.32
+    tail_mesh = bmesh.new() if ac_id in GA_TAIL_SPANS else bm_fus
+    h_span = GA_TAIL_SPANS.get(ac_id, span * 0.32) * 0.5
     h_z = (fin_base_z + fin_h * 0.92) if is_ttail else (z_fus + fus_r * 0.26)
     h_le = -L * (0.41 if is_ttail else 0.37)
     for sx in (-1, 1):
@@ -3193,7 +3652,10 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             (0.05 if is_ttail else fus_r * 0.20, L * 0.11, h_le, h_z, 0.075, 0.0),
             (h_span, L * 0.055, h_le - h_span * 0.16, h_z, 0.06, 0.0),
         ]
-        build_airfoil_wing(bm_fus, ht_st, side=sx, naca_camber=0.0, mat_idx=1)
+        build_airfoil_wing(tail_mesh, ht_st, side=sx, naca_camber=0.0,
+                           mat_idx=1 if tail_mesh is bm_fus else 0)
+    if tail_mesh is not bm_fus:
+        finalize_mesh_object("Horizontal_Stabilizer", tail_mesh, [mats.secondary], smooth=True)
 
     # Ventral strakes (PC-21, PC-12)
     if "ventral_fins" in feats:
@@ -3301,6 +3763,14 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     rotor_r = rotor_d * 0.5
     feats = spec["features"]
     engines = spec["engines"]
+    is_fen = "fenestron" in feats
+    tail_rotor_diameter = {
+        "r44": 58 * 0.0254,  # Robinson R44 II POH
+        "bell206": 5.4 * 0.3048,  # FAA 206B-3 dimensions
+        "s92": 3.35,  # EASA S-92A type certificate
+        "uh60": 3.35,  # UH-60 tail rotor, 11 ft
+    }.get(ac_id, rotor_d * (0.115 if is_fen else 0.19))
+    tr_r = tail_rotor_diameter * 0.5
 
     fus_r = spec["fuselage_radius"] or (L * 0.068)
     z_belly = max(0.55, fus_r * (0.72 if spec["gear_type"] == "skids" else 0.64))
@@ -3326,7 +3796,8 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     # Dorsal transmission & turbine engine housing (1, 2, or 3 engines for AW101 Merlin!)
     dog_z = z_fus + fus_r * 1.24
-    bm_add_ellipsoid(bm_fus, (0.0, L * 0.04, dog_z), (fus_r * 0.64, L * 0.16, fus_r * 0.44), mat_idx=1)
+    mast_y = L * (0.084 if is_fen else (0.05 if ac_id == "s92" else 0.04))
+    bm_add_ellipsoid(bm_fus, (0.0, mast_y, dog_z), (fus_r * 0.64, L * 0.16, fus_r * 0.44), mat_idx=1)
     if engines == 3:
         # AW101 Merlin 3-engine dorsal intake scoops & triple exhaust nozzles
         for ex in (-fus_r * 0.56, 0.0, fus_r * 0.56):
@@ -3361,13 +3832,26 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     tb_z = z_fus + fus_r * 0.56
     fin_h = max(1.05, H - tb_z - 0.35)
     tr_y = -L * 0.46
-    tr_z = tb_z + fin_h * 0.55
+    tr_z = tb_z + fin_h * (0.65 if ac_id == "s92" else 0.55)
 
-    if "fenestron" in feats:
+    if is_fen:
         # Airbus H145 Fenestron shrouded tail duct + twin horizontal endplate fins
-        shroud_r = rotor_r * 0.135
-        bm_add_cylinder(bm_fus, (-0.16, tr_y, tr_z), (0.16, tr_y, tr_z), shroud_r * 1.28, shroud_r * 1.28, segments=20, cap_ends=False, mat_idx=1)
-        bm_add_box(bm_fus, (0.0, tr_y - shroud_r * 0.25, tr_z + shroud_r * 1.25), (0.14, shroud_r * 1.4, shroud_r * 0.9), mat_idx=1)
+        shroud_r = tr_r * 1.26
+        duct_profile = [(-0.16, tr_r * 1.04), (-0.16, shroud_r), (0.16, shroud_r), (0.16, tr_r * 1.04)]
+        duct_rings = []
+        for shaft_x, radius in duct_profile:
+            ring = []
+            for index in range(24):
+                angle = math.tau * index / 24
+                ring.append(bm_fus.verts.new((shaft_x, tr_y + radius * math.cos(angle), tr_z + radius * math.sin(angle))))
+            duct_rings.append(ring)
+        for index, ring in enumerate(duct_rings):
+            next_ring = duct_rings[(index + 1) % len(duct_rings)]
+            for segment in range(24):
+                following = (segment + 1) % 24
+                face = bm_fus.faces.new((ring[segment], ring[following], next_ring[following], next_ring[segment]))
+                face.material_index = 5 if index == len(duct_rings) - 1 else 1
+        bm_add_box(bm_fus, (0.0, tr_y - shroud_r * 0.25, tr_z + shroud_r * 0.83), (0.14, shroud_r * 1.4, shroud_r * 0.9), mat_idx=1)
         # Horizontal stabilizer with twin endplates
         for sx in (-1, 1):
             ht_st = [
@@ -3440,8 +3924,8 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         finalize_mesh_object("Wings", bm_w, [mats.primary, mats.secondary, mats.weapon, mats.nav_red, mats.nav_green], smooth=True)
 
     # --- 4. MAIN ROTOR HUB (`Main_Rotor_Hub`, pivoted at mast top center!) ---
-    mast_y = L * 0.04
-    mast_z = max(dog_z + fus_r * 0.82, H - (0.72 if "longbow_radar" in feats else 0.24))
+    mast_clearance = 0.72 if "longbow_radar" in feats else (0.14 if ac_id == "r44" else 0.24)
+    mast_z = max(dog_z + fus_r * 0.82, H - mast_clearance)
     bm_mr = bmesh.new()
 
     # Rotor mast shaft + swashplate + rotor head hub (local coords around 0,0,0)
@@ -3450,40 +3934,29 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     n_blades = spec["rotor_blades"]
     blade_chord = max(0.24, rotor_r * 0.068)
-    blade_thick = blade_chord * 0.12
+    # Section widths describe the visible blade planform. R44 II POH section 1
+    # specifies 10.0 inches inboard and 10.6 inches outboard.
+    inboard = 0.254 if ac_id == "r44" else blade_chord
+    outboard = 0.26924 if ac_id == "r44" else blade_chord
     for i in range(n_blades):
-        ang = 2.0 * math.pi * i / n_blades
-        rot_m = Matrix.Rotation(ang, 4, "Z")
-        # Blade root grip + airfoil blade extending to rotor_r with slight natural droop
-        b_len = rotor_r - 0.25
-        mat = (
-            rot_m
-            @ Matrix.Translation(Vector((0.25 + b_len * 0.5, 0.0, -0.05)))
-            @ Matrix.Rotation(math.radians(6.0), 4, "X")
-            @ Matrix.Diagonal((b_len, blade_chord, blade_thick, 1.0))
-        )
-        res = bmesh.ops.create_cube(bm_mr, size=1.0, matrix=mat)
-        vset = set(res["verts"])
-        for f in bm_mr.faces:
-            if all(v in vset for v in f.verts):
-                f.material_index = 2
-        # High-visibility blade tip band
-        mat_tip = (
-            rot_m
-            @ Matrix.Translation(Vector((rotor_r - 0.22, 0.0, -0.05)))
-            @ Matrix.Rotation(math.radians(6.0), 4, "X")
-            @ Matrix.Diagonal((0.44, blade_chord * 1.02, blade_thick * 1.06, 1.0))
-        )
-        res_t = bmesh.ops.create_cube(bm_mr, size=1.0, matrix=mat_tip)
-        vset_t = set(res_t["verts"])
-        for f in bm_mr.faces:
-            if all(v in vset_t for v in f.verts):
-                f.material_index = 3
-
-    # AH-64E Longbow AN/APG-78 mast-mounted fire control radar dome atop rotor mast!
-    if "longbow_radar" in feats:
-        bm_add_cylinder(bm_mr, (0.0, 0.0, 0.12), (0.0, 0.0, 0.44), 0.14, 0.16, segments=12, mat_idx=1)
-        bm_add_ellipsoid(bm_mr, (0.0, 0.0, 0.62), (0.64, 0.64, 0.30), u_segs=20, v_rings=10, mat_idx=1)
+        stations = [
+            (0.25, inboard * 0.42, inboard * 0.21, 0.00, 0.14, 4.0),
+            (rotor_r * 0.17, inboard, inboard * 0.45, 0.00, 0.12, 4.0),
+            (rotor_r * 0.70, outboard, outboard * 0.45, -0.015, 0.11, 2.0),
+            (rotor_r * 0.94, outboard, outboard * 0.45, -0.035, 0.10, 0.0),
+            (rotor_r, outboard, outboard * 0.45, -0.045, 0.10, 0.0),
+        ]
+        rings = build_airfoil_wing(bm_mr, stations, naca_camber=0.0, n_half=6, mat_idx=2)
+        tip_vertices = set(rings[-2] + rings[-1])
+        for face in {face for vertex in rings[-1] for face in vertex.link_faces}:
+            if all(vertex in tip_vertices for vertex in face.verts):
+                face.material_index = 3
+        vertices = [vertex for ring in rings for vertex in ring]
+        extent = max(math.hypot(v.co.x, v.co.y) for v in vertices)
+        rotation = Matrix.Rotation(2.0 * math.pi * i / n_blades, 3, "Z")
+        for vertex in vertices:
+            vertex.co.x *= rotor_r / extent
+            vertex.co = rotation @ vertex.co
 
     finalize_mesh_object(
         "Main_Rotor_Hub",
@@ -3493,10 +3966,14 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         smooth=True,
     )
 
+    if "longbow_radar" in feats:
+        bm_fairing = bmesh.new()
+        bm_add_cylinder(bm_fairing, (0.0, 0.0, 0.12), (0.0, 0.0, 0.44), 0.14, 0.16, segments=12)
+        bm_add_ellipsoid(bm_fairing, (0.0, 0.0, 0.62), (0.64, 0.64, 0.30), u_segs=20, v_rings=10)
+        finalize_mesh_object("Mast_Fairing", bm_fairing, [mats.secondary], location=(0.0, mast_y, mast_z), smooth=True)
+
     # --- 5. TAIL ROTOR (`Tail_Rotor`, pivoted at tail rotor hub!) ---
     bm_tr = bmesh.new()
-    is_fen = "fenestron" in feats
-    tr_r = rotor_r * (0.115 if is_fen else 0.19)
     tr_x = 0.0 if is_fen else (0.34 if ac_id in ("uh60", "ah64", "aw101", "s92") else 0.22)
     tr_cant = math.radians(20.0) if "canted_tail_rotor" in feats else 0.0
 
@@ -3512,12 +3989,14 @@ def build_helicopter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     else:
         tr_angles = [0.0, math.pi]
 
-    tb_c = max(0.11, tr_r * 0.15)
+    tb_c = 5.1 * 0.0254 if ac_id == "r44" else max(0.11, tr_r * 0.15)
+    tip_radius = math.sqrt(tr_r ** 2 - (tb_c * 0.5) ** 2)
+    blade_root = tr_r * 0.06
     for ang in tr_angles:
         mat = (
             Matrix.Rotation(ang, 4, "X")
-            @ Matrix.Translation(Vector((0.0, 0.0, tr_r * 0.52)))
-            @ Matrix.Diagonal((0.025, tb_c, tr_r * 0.92, 1.0))
+            @ Matrix.Translation(Vector((0.0, 0.0, (tip_radius + blade_root) * 0.5)))
+            @ Matrix.Diagonal((0.025, tb_c, tip_radius - blade_root, 1.0))
         )
         res = bmesh.ops.create_cube(bm_tr, size=1.0, matrix=mat)
         vset = set(res["verts"])
@@ -3600,6 +4079,32 @@ def build_and_export_aircraft(spec: Dict[str, Any], out_dir: Path) -> Path:
     builder(spec, mats)
 
     dim_l, dim_w, dim_h = ground_align_scene()
+    if spec["preset_class"] != "helicopter":
+        # Match the complete fixed-wing envelope after attaching gear and wingtips.
+        # Helicopter span denotes a swept rotor diameter, independent of blade azimuth.
+        fit_x, fit_y, fit_z = spec["span"] / dim_w, spec["length"] / dim_l, spec["height"] / dim_h
+        calibrated_turbofan = spec["id"] in TURBOFAN_REFERENCES
+        if calibrated_turbofan or spec["id"] in GEAR_FOOTPRINTS:
+            # First-pass wing and tail extents set the scale independently of the engines.
+            ground_z = -bpy.data.objects["Tires"].location.z
+            clear_scene()
+            builder({
+                **spec,
+                "turbofan_radial_fit": (fit_x, fit_z),
+                "airframe_length_fit": fit_y,
+                "turbofan_ground_z": ground_z,
+            }, MaterialLibrary(spec))
+            ground_align_scene()
+        fit = Matrix.Diagonal(Vector((fit_x, fit_y, fit_z, 1.0)))
+        for obj in bpy.context.scene.objects:
+            if obj.parent is None:
+                obj.matrix_world = fit @ obj.matrix_world
+                if calibrated_turbofan and obj.name.startswith("Fan_Blades_"):
+                    obj.scale = (1.0, fit_y, 1.0)
+        dim_l, dim_w, dim_h = ground_align_scene()
+        if spec["id"] in GA_TAIL_SPANS:
+            tail = bpy.data.objects["Horizontal_Stabilizer"]
+            tail.scale.x *= GA_TAIL_SPANS[spec["id"]] / tail.dimensions.x
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{spec['id']}.glb"
 

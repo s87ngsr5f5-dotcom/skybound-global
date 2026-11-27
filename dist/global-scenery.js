@@ -22,6 +22,12 @@ function createGlobalScenery(scene, ground, airports = []) {
     if (typeof globalThis !== 'undefined' && globalThis.WorldCitiesCatalog) return globalThis.WorldCitiesCatalog;
     return null;
   }
+  function getMapAI() {
+    if (typeof SkyboundMapAI !== 'undefined' && SkyboundMapAI) return SkyboundMapAI;
+    if (typeof window !== 'undefined' && window.SkyboundMapAI) return window.SkyboundMapAI;
+    if (typeof globalThis !== 'undefined' && globalThis.SkyboundMapAI) return globalThis.SkyboundMapAI;
+    return null;
+  }
 
   function resolveCityRecord(raw, refX, refZ) {
     if (!raw || typeof raw !== 'object') return null;
@@ -872,18 +878,56 @@ function createGlobalScenery(scene, ground, airports = []) {
     return lat >= 21.8 && lat <= 25.4 && lon >= 119.3 && lon <= 122.1;
   }
 
+  function isNearMappedRoad(x, z, n1Margin = 28, twMargin = 18) {
+    if (typeof window === 'undefined') return false;
+    if (window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(x, z, 18)) return true;
+    if (window.SkyboundTaiwanN1Freeway?.isNearRoad?.(x, z, Math.max(26, n1Margin))) return true;
+    if (window.SkyboundTaiwanRoads?.isNearRoad?.(x, z, Math.max(18, twMargin))) return true;
+    return false;
+  }
+
+  function isAlpineMountainNoUrban(x, z, gH, slopeHint) {
+    if (!Number.isFinite(gH) || gH <= 1100) return false;
+    const llPt = typeof latLon === 'function' ? latLon(x, z) : null;
+    const inTaiwanMount = llPt && llPt.lat >= 21.5 && llPt.lat <= 25.8 && llPt.lon >= 119.0 && llPt.lon <= 122.5;
+    if (inTaiwanMount) return true;
+    const sl = Number.isFinite(slopeHint)
+      ? slopeHint
+      : (Math.hypot(ground(x + 55, z) - gH, ground(x, z + 55) - gH) / 55);
+    return sl > 0.14 || gH > 2200;
+  }
+
   function inAirportClearance(x, z, pad = 160) {
+    if (typeof window !== 'undefined' && window.SkyboundAirportInterior?.isInside?.(x, z, 36)) return true;
+    if (typeof inMappedAirportPavement === 'function' && inMappedAirportPavement(x, z)) return true;
+    const addPad = Math.max(100, pad);
+    if (typeof onAdditionalRunway === 'function' && onAdditionalRunway(x, z, addPad)) return true;
     for (let i = 0; i < airports.length; i++) {
       const a = airports[i];
       const reach = a.length / 2 + pad + 260;
-      if (Math.abs(x - a.x) > reach || Math.abs(z - a.z) > reach) continue;
-      const dx = x - a.x, dz = z - a.z;
-      const s = Math.sin(a.heading), c = Math.cos(a.heading);
-      const along = dx * s - dz * c, cross = dx * c + dz * s;
-      const sideReach = Math.max(a.width / 2 + 85, Math.abs(a.apron || 175) + 115) + pad * 0.55;
-      if (Math.abs(along) < a.length / 2 + pad && Math.abs(cross) < sideReach) return true;
-      // Keep narrow approach/departure flight path clear beyond runway ends
-      if (Math.abs(along) < reach && Math.abs(cross) < Math.max(a.width * 1.5, 110)) return true;
+      if (Math.abs(x - a.x) <= reach && Math.abs(z - a.z) <= reach) {
+        const dx = x - a.x, dz = z - a.z;
+        const s = Math.sin(a.heading), c = Math.cos(a.heading);
+        const along = dx * s - dz * c, cross = dx * c + dz * s;
+        const sideReach = Math.max(a.width / 2 + 85, Math.abs(a.apron || 175) + 115) + pad * 0.55;
+        if (Math.abs(along) < a.length / 2 + pad && Math.abs(cross) < sideReach) return true;
+        // Keep narrow approach/departure flight path clear beyond runway ends
+        if (Math.abs(along) < reach && Math.abs(cross) < Math.max(a.width * 1.5, 110)) return true;
+      }
+      // Keep approach/departure corridors clear beyond secondary runways too
+      if (Array.isArray(a.additionalRunways) && a.additionalRunways.length) {
+        for (let r = 0; r < a.additionalRunways.length; r++) {
+          const rw = a.additionalRunways[r];
+          if (!rw || !Number.isFinite(rw.x) || !Number.isFinite(rw.z)) continue;
+          const rReach = (rw.length || 2400) * 0.5 + pad + 240;
+          if (Math.abs(x - rw.x) > rReach || Math.abs(z - rw.z) > rReach) continue;
+          const rdx = x - rw.x, rdz = z - rw.z;
+          const rs = Math.sin(rw.heading || 0), rc = Math.cos(rw.heading || 0);
+          const rAlong = rdx * rs - rdz * rc, rCross = rdx * rc + rdz * rs;
+          if (Math.abs(rAlong) < (rw.length || 2400) * 0.5 + addPad && Math.abs(rCross) < (rw.width || 45) * 0.5 + addPad) return true;
+          if (Math.abs(rAlong) < rReach && Math.abs(rCross) < Math.max((rw.width || 45) * 1.5, 110)) return true;
+        }
+      }
     }
     return false;
   }
@@ -955,7 +999,7 @@ function createGlobalScenery(scene, ground, airports = []) {
 
   function addRoadStrip(posArr, linePosArr, x0, z0, x1, z1, width) {
     const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
-    if (inAirportClearance(mx, mz, 220)) return;
+    if (inAirportClearance(mx, mz, 220) || inAirportClearance(x0, z0, 180) || inAirportClearance(x1, z1, 180)) return;
     const h0 = ground(x0, z0), h1 = ground(x1, z1), hm = ground(mx, mz);
     if (h0 < 0.8 || h1 < 0.8 || hm < 0.8) return;
     const len = Math.hypot(x1 - x0, z1 - z0);
@@ -1221,6 +1265,7 @@ function createGlobalScenery(scene, ground, airports = []) {
   function classifyLandUse(x, z, gH) {
     if (gH < 1.1) return 'water';
     const slope = Math.hypot(ground(x + 55, z) - gH, ground(x, z + 55) - gH) / 55;
+    if (isAlpineMountainNoUrban(x, z, gH, slope)) return 'mountain';
     const sampler = typeof window !== 'undefined' ? window.__SKYBOUND_SAT_SAMPLER : null;
     const sat = sampler ? sampler(x, z) : null;
     if (sat && sat.a > 120) {
@@ -1305,24 +1350,27 @@ function createGlobalScenery(scene, ground, airports = []) {
           const rB = hash2(col * 17 + k * 29, row * 31 + bc + br);
           const lx = bx0 + 55 + rA * (blockSize - 110);
           const lz = bz0 + 55 + rB * (blockSize - 110);
-          if (inAirportClearance(lx, lz, 180)) continue;
+          if (inAirportClearance(lx, lz, 180) || isNearMappedRoad(lx, lz, 18, 14)) continue;
           const lg = ground(lx, lz);
-          if (lg < 1.2 || lg > maxBuildElev) continue;
+          if (lg < 1.2 || lg > maxBuildElev || isAlpineMountainNoUrban(lx, lz, lg)) continue;
 
           const bSeed = col * 131 + row * 97 + bc * 29 + br * 17 + k * 7;
           const rot = districtAngle + ((k & 1) ? 0 : Math.PI * 0.5);
 
           if (allowUrban && (blockCbdDist < (hubInfo.cbdRadius || 2800) || (isMetroCore && blockSeed > 0.45))) {
-            const w = 32 + hash2(k, bc + col) * 26;
-            const d = 30 + hash2(br + row, k) * 24;
+            const ai = getMapAI();
+            const aiPred = ai ? ai.predictParcel(geo.lat, geo.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
+            const w = (32 + hash2(k, bc + col) * 26) * (aiPred ? (0.75 + aiPred.footprintScale * 0.25) : 1);
+            const d = (30 + hash2(br + row, k) * 24) * (aiPred ? (0.75 + aiPred.footprintScale * 0.25) : 1);
             const maxH = isEuropean ? 40 : isMiddleEast ? 128 : 104;
-            const h = (isEuropean ? 18 : 24) + Math.pow(hash2(col + k, row - k + bc), 1.55) * (blockCbdDist < 1900 ? maxH : maxH * 0.55);
-            if (h > 44 && (!isEuropean || k === 0)) {
+            const baseH = (isEuropean ? 18 : 24) + Math.pow(hash2(col + k, row - k + bc), 1.55) * (blockCbdDist < 1900 ? maxH : maxH * 0.55);
+            const h = aiPred ? (baseH * 0.45 + aiPred.heightM * 0.55) : baseH;
+            if ((h > 44 && (!isEuropean || k === 0)) || (aiPred && aiPred.archetype === 0 && h > 34)) {
               glassBlocks.push({ x: lx, y: lg + h * 0.5 - 0.8, z: lz, w, h, d, rot: districtAngle, tone: pickJitter(pal.glass, bSeed + 3, k + bc) });
             } else {
-              const srcArr = hash2(bSeed, 13.7) < pal.brickBias ? pal.brick : pal.condo;
+              const srcArr = aiPred ? (aiPred.archetype === 1 ? pal.brick : pal.condo) : (hash2(bSeed, 13.7) < pal.brickBias ? pal.brick : pal.condo);
               mainBlocks.push({ x: lx, y: lg + h * 0.5 - 0.8, z: lz, w, h, d, rot, tone: pickJitter(srcArr, bSeed, k + bc + br) });
-              if (isEuropean && hash2(bSeed, 53.3) < 0.72) {
+              if ((isEuropean && hash2(bSeed, 53.3) < 0.72) || (aiPred && hash2(bSeed, 53.3) < aiPred.roofPitch * 0.7)) {
                 roofCaps.push({ x: lx, y: lg + h * 0.5 - 0.8, z: lz, w, h, d, rot, tone: pickJitter(pal.pitchedRoof, bSeed + 5, k + br) });
               }
             }
@@ -1470,7 +1518,7 @@ function createGlobalScenery(scene, ground, airports = []) {
           for (let t = 0; t < treeCount; t++) {
             const tx = bx0 + 16 + hash2(bc * 43 + t * 5, br * 19 + col) * (blockSize - 32);
             const tz = bz0 + 16 + hash2(bc * 29 + row, br * 37 + t * 7) * (blockSize - 32);
-            if (inAirportClearance(tx, tz, 240)) continue;
+            if (inAirportClearance(tx, tz, 240) || isNearMappedRoad(tx, tz, 18, 14)) continue;
             const tg = ground(tx, tz);
             if (tg >= 1.5 && tg < maxBuildElev) {
               const tr = (biome === 'tropical' ? 5.8 : biome === 'boreal' ? 4.8 : 5.2) + hash2(t * 7, col + row) * 6.5;
@@ -1486,7 +1534,7 @@ function createGlobalScenery(scene, ground, airports = []) {
             for (let t = 0; t < 4; t++) {
               const tx = bx0 + 20 + hash2(bc * 13 + t, br * 29) * (blockSize - 40);
               const tz = bz0 + 20 + hash2(br * 17 + t, bc * 31) * (blockSize - 40);
-              if (inAirportClearance(tx, tz, 220)) continue;
+              if (inAirportClearance(tx, tz, 220) || isNearMappedRoad(tx, tz, 18, 14)) continue;
               const tg = ground(tx, tz);
               if (tg >= 1.5) trees.push({ x: tx, y: tg + 4.5, z: tz, r: 5.2, color: getTreeTone(biome, hash2(t, col)) });
             }
@@ -1505,16 +1553,19 @@ function createGlobalScenery(scene, ground, airports = []) {
             const rB = hash2(col * 17 + k * 29, row * 31 + bc + br);
             const lx = bx0 + 26 + rA * (blockSize - 52);
             const lz = bz0 + 26 + rB * (blockSize - 52);
-            if (inAirportClearance(lx, lz, 160)) continue;
+            if (inAirportClearance(lx, lz, 160) || isNearMappedRoad(lx, lz, 18, 14)) continue;
             const lg = ground(lx, lz);
-            if (lg < 1.2 || classifyLandUse(lx, lz, lg) === 'water') continue;
+            if (lg < 1.2 || isAlpineMountainNoUrban(lx, lz, lg) || classifyLandUse(lx, lz, lg) === 'water') continue;
             const w = 18 + hash2(k, bc + col) * 20;
             const d = 18 + hash2(br + row, k) * 20;
             const bSeed = col * 131 + row * 97 + bc * 29 + br * 17 + k * 7;
+            const ai = getMapAI();
+            const aiPred = ai ? ai.predictParcel(geo.lat, geo.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
             const maxH = isEuropean ? 42 : isMiddleEast ? 135 : 110;
-            const h = (isEuropean ? 18 : 22) + Math.pow(hash2(col + k, row - k + bc), 1.6) * (blockCbdDist < 1800 ? maxH : maxH * 0.55);
+            const baseH = (isEuropean ? 18 : 22) + Math.pow(hash2(col + k, row - k + bc), 1.6) * (blockCbdDist < 1800 ? maxH : maxH * 0.55);
+            const h = aiPred ? (baseH * 0.45 + aiPred.heightM * 0.55) : baseH;
             const rot = districtAngle + ((k & 1) ? 0 : Math.PI * 0.5);
-            const useBrick = hash2(bSeed, 13.7) < pal.brickBias;
+            const useBrick = aiPred ? (aiPred.archetype === 1) : (hash2(bSeed, 13.7) < pal.brickBias);
             const podList = useBrick ? brickApts : condoApts;
             const podTone = pickJitter(useBrick ? pal.brick : pal.condo, bSeed, k + bc + br);
             if (h > 44 && (!isEuropean || (k === 0 && h > 48))) {
@@ -1543,9 +1594,9 @@ function createGlobalScenery(scene, ground, airports = []) {
           for (let wIdx = 0; wIdx < 3; wIdx++) {
             const wx = bx0 + 44 + (wIdx % 2) * (blockSize * 0.44);
             const wz = bz0 + 44 + Math.floor(wIdx / 2) * (blockSize * 0.44);
-            if (inAirportClearance(wx, wz, 150)) continue;
+            if (inAirportClearance(wx, wz, 150) || isNearMappedRoad(wx, wz, 18, 14)) continue;
             const wg = ground(wx, wz);
-            if (wg < 1.2 || classifyLandUse(wx, wz, wg) === 'water') continue;
+            if (wg < 1.2 || isAlpineMountainNoUrban(wx, wz, wg) || classifyLandUse(wx, wz, wg) === 'water') continue;
             const ww = 34 + hash2(wIdx, col) * 24;
             const wd = 24 + hash2(row, wIdx) * 18;
             const wh = 9.5 + (wIdx % 2) * 3.5;
@@ -1562,10 +1613,10 @@ function createGlobalScenery(scene, ground, airports = []) {
               const jitterZ = (hash2(bc * 31 + rr, br * 13 + cc) - 0.5) * 18;
               const hx = bx0 + 26 + ((cc + 0.5) / colsPerRow) * (blockSize - 52) + jitterX;
               const hz = bz0 + 26 + ((rr + 0.5) / rows) * (blockSize - 52) + jitterZ;
-              if (inAirportClearance(hx, hz, 140)) continue;
+              if (inAirportClearance(hx, hz, 140) || isNearMappedRoad(hx, hz, 18, 14)) continue;
               const hg = ground(hx, hz);
               const ptUse = classifyLandUse(hx, hz, hg);
-              if (hg < 1.2 || ptUse === 'water' || ptUse === 'forest' || ptUse === 'mountain') continue;
+              if (hg < 1.2 || isAlpineMountainNoUrban(hx, hz, hg) || ptUse === 'water' || ptUse === 'forest' || ptUse === 'mountain') continue;
               const lotSeed = col * 113 + row * 89 + bc * 31 + br * 23 + rr * 11 + cc * 5;
               const rot = districtAngle + (((cc + rr) & 1) ? 0 : Math.PI * 0.5);
               const isMidRiseLot = allowUrban && ((rr + cc + bc) % 3 === 0);
@@ -1602,7 +1653,9 @@ function createGlobalScenery(scene, ground, airports = []) {
               }
             }
           }
-          lamps.push({ x: bx0 + 18, y: bGround + 6.2, z: bz0 + 18 });
+          if (!inAirportClearance(bx0 + 18, bz0 + 18, 130)) {
+            lamps.push({ x: bx0 + 18, y: bGround + 6.2, z: bz0 + 18 });
+          }
         }
 
         // Natural neighborhood trees
@@ -1610,7 +1663,7 @@ function createGlobalScenery(scene, ground, airports = []) {
         for (let t = 0; t < treePerBlock; t++) {
           const tx = bx0 + 18 + hash2(bc * 43 + t, br * 19 + col) * (blockSize - 36);
           const tz = bz0 + 18 + hash2(bc * 29 + row, br * 37 + t) * (blockSize - 36);
-          if (inAirportClearance(tx, tz, 240)) continue;
+          if (inAirportClearance(tx, tz, 240) || isNearMappedRoad(tx, tz, 18, 14)) continue;
           const tg = ground(tx, tz);
           if (tg >= 1.5 && tg < 2300 && classifyLandUse(tx, tz, tg) !== 'water') {
             const tr = 4.5 + hash2(t * 7, col + row) * 5.2;
@@ -2366,6 +2419,10 @@ function createGlobalScenery(scene, ground, airports = []) {
     for (let i = 0; i < REAL_WORLD_LANDMARKS.length; i++) {
       const lm = REAL_WORLD_LANDMARKS[i];
       if (realLandmarksBuilt.has(lm.id)) continue;
+      if (lm.id === 'taipei_cks' && typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks) {
+        realLandmarksBuilt.add(lm.id);
+        continue;
+      }
       const pt = geoPoint(lm.lat, lm.lon);
       if (!pt) continue;
       if (Math.hypot(px - pt.x, pz - pt.z) > 105000) continue;
@@ -2749,9 +2806,13 @@ function createGlobalScenery(scene, ground, airports = []) {
         if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
       }
       cx /= pts.length; cz /= pts.length;
-      if (inAirportClearance(cx, cz, 140)) continue;
+      if (inAirportClearance(cx, cz, 140) || isNearMappedRoad(cx, cz, 18, 14)) continue;
+      if ((maxX - minX > 22 || maxZ - minZ > 22) && (
+        inAirportClearance(minX, minZ, 80) || inAirportClearance(maxX, minZ, 80) ||
+        inAirportClearance(maxX, maxZ, 80) || inAirportClearance(minX, maxZ, 80)
+      )) continue;
       const gy = ground(cx, cz);
-      if (gy < 0.5) continue;
+      if (gy < 0.5 || isAlpineMountainNoUrban(cx, cz, gy)) continue;
 
       // Signed area to ensure consistent outward wall normals (sArea > 0 => CW in XZ, outward normal = (dz, 0, -dx))
       let sArea = 0;
@@ -3037,7 +3098,11 @@ function createGlobalScenery(scene, ground, airports = []) {
       for (let i = 0; i < subPts.length - 1; i++) {
         const pA = subPts[i], pB = subPts[i + 1];
         const mx = (pA.x + pB.x) * 0.5, mz = (pA.z + pB.z) * 0.5;
-        if (inAirportClearance(mx, mz, 130)) {
+        const n1Dedup = (hwType === 'motorway' || hwType === 'trunk' || isBridge) ? 360 : 75;
+        if (
+          inAirportClearance(mx, mz, 130) || inAirportClearance(pA.x, pA.z, 100) || inAirportClearance(pB.x, pB.z, 100) ||
+          isNearMappedRoad(mx, mz, n1Dedup, 85)
+        ) {
           flushRun();
           continue;
         }
@@ -3142,7 +3207,7 @@ function createGlobalScenery(scene, ground, airports = []) {
           const tx = minX + (cxIdx + jx) * stepX;
           const tz = minZ + (rz + jz) * stepZ;
           if (!pointInPolyXZ(tx, tz, pts)) continue;
-          if (inAirportClearance(tx, tz, 160)) continue;
+          if (inAirportClearance(tx, tz, 160) || isNearMappedRoad(tx, tz, 18, 14)) continue;
           const tg = ground(tx, tz);
           if (tg < 0.8 || tg > 2400) continue;
           const tr = (isForest ? 5.4 : 4.6) + hash2(cxIdx * 13 + pi, rz * 23) * 5.2;
@@ -3445,7 +3510,9 @@ function createGlobalScenery(scene, ground, airports = []) {
       const condoPodiums = [];
       const bcnPts = [];
 
-      buildBespokeLandmark(g, a.code, basePt.x, gy, basePt.z, bcnPts);
+      if (!inAirportClearance(basePt.x, basePt.z, 260)) {
+        buildBespokeLandmark(g, a.code, basePt.x, gy, basePt.z, bcnPts);
+      }
 
       // 36-Building Multi-Tier Downtown CBD Cluster around the hub skyline center
       const totalTowers = 36;
@@ -3456,9 +3523,9 @@ function createGlobalScenery(scene, ground, airports = []) {
         const ox = Math.cos(angle) * radius;
         const oz = Math.sin(angle) * radius;
         const tx = basePt.x + ox, tz = basePt.z + oz;
-        if (inAirportClearance(tx, tz, 360)) continue;
+        if (inAirportClearance(tx, tz, 360) || isNearMappedRoad(tx, tz, 18, 14)) continue;
         const tGround = ground(tx, tz);
-        if (tGround < 0.8) continue;
+        if (tGround < 0.8 || isAlpineMountainNoUrban(tx, tz, tGround)) continue;
         const distDecay = Math.max(0.28, 1 - ring * 0.21);
         const h = Math.max(48, flagshipH * distDecay * (0.45 + hash2(k * 11, i * 7) * 0.55));
         const w = 22 + (k % 4) * 5;
@@ -3611,10 +3678,10 @@ function createGlobalScenery(scene, ground, airports = []) {
         const radius = (k === 0 ? 18 : 78 + ring * 125 + (k % 3) * 34);
         const tx = rec.x + Math.cos(angle) * radius;
         const tz = rec.z + Math.sin(angle) * radius;
-        if (inAirportClearance(tx, tz, 360)) continue;
+        if (inAirportClearance(tx, tz, 360) || isNearMappedRoad(tx, tz, 18, 14)) continue;
         if (osmCity && typeof osmCity.blocked === 'function' && osmCity.blocked(tx, tz)) continue;
         const tGround = ground(tx, tz);
-        if (tGround < 0.8) continue;
+        if (tGround < 0.8 || isAlpineMountainNoUrban(tx, tz, tGround)) continue;
 
         const distDecay = Math.max(0.32, 1 - ring * 0.22);
         const tSeed = idHash * 13 + k * 29 + 7;

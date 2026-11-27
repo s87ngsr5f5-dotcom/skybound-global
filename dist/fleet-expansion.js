@@ -4391,7 +4391,9 @@ for(const plane of fleet){
  plane.missionStatus ||= '共用任務流程';
  plane.unlock=specialAircraft[plane.id]||null;
 }
+const SKYBOUND_FREE_ALL_FLEET=(typeof window!=='undefined'&&typeof document!=='undefined');
 function aircraftUnlocked(plane){
+ if(SKYBOUND_FREE_ALL_FLEET)return Boolean(plane);
  try{if(JSON.parse(localStorage.getItem('skybound.career.v1')||'{}').owned?.[plane?.id])return true;}catch{}
  if(plane?.purchasePrice){try{const c=JSON.parse(localStorage.getItem('skybound.career.v1')||'{}');if(!c.owned?.[plane.id])return false;}catch{return false;}}
  if(!plane?.unlock)return true;
@@ -4409,7 +4411,7 @@ function fleetMatches(plane,category){
  if(category==='fighter_multi')return plane.category==='fighter'&&!(STEALTH_HEAVY_SET.has(plane.id)||plane.mass>=16000);
  return plane.category===category;
 }
-function aircraftLockText(plane){if(aircraftUnlocked(plane))return plane.purchasePrice?'已購買':'已開放';if(plane.purchasePrice)return '購買 '+plane.purchasePrice.toLocaleString()+' 遊戲金幣 · 任務可試飛';return '完成 '+plane.unlock.label+' 解鎖';}
+function aircraftLockText(plane){if(SKYBOUND_FREE_ALL_FLEET)return '全機型免費解鎖 · 不限資格直接起飛';if(aircraftUnlocked(plane))return plane.purchasePrice?'已購買':'已開放';if(plane.purchasePrice)return '購買 '+plane.purchasePrice.toLocaleString()+' 遊戲金幣 · 任務可試飛';return '完成 '+plane.unlock.label+' 解鎖';}
 if(typeof module!=='undefined')Object.assign(globalThis,{fleetCategories,expansionFleet,aircraftUnlocked,fleetMatches});
 
 Object.assign(fleet.find(p=>p.id==='sa380'),{fullDoubleDeck:true});

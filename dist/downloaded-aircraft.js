@@ -1,7 +1,22 @@
 const downloadedAirframes={
   sf15:{file:'f15.glb',length:19.46,yaw:Math.PI,integratedGear:true},
-  sa380:{file:'ac_a380-c4bd029f.glb',centerHeight:6.1},
+  sa380:{
+    file:'ac_a380-c4bd029f.glb',length:72.57,span:79.75,
+    // Airbus A380 Aircraft Characteristics, sections 2-2 and 2-9.
+    // Longitudinal stations are approximated to fit this airframe mesh.
+    gearStations:[
+      [0,5.6,[0],.53],
+      [-6.23,37.5,[-.85,.85],.67],[6.23,37.5,[-.85,.85],.67],
+      [-2.63,42,[-1.65,0,1.65],.67],[2.63,42,[-1.65,0,1.65],.67]
+    ]
+  },
   a223:{file:'ac_a220-22f0e703.glb',centerHeight:3.5}
+};
+
+const calibratedTurbofanAirframes = {
+  sa380:{file:'aircraft/sa380.glb?materials=123&widebody=124&footprint=138',generated:true,integratedGear:true},
+  sf748:{file:'aircraft/sf748.glb?materials=123&widebody=124&footprint=140',generated:true,integratedGear:true},
+  a223:{file:'aircraft/a223.glb?materials=123&a223=174&cargo=175',generated:true,integratedGear:true}
 };
 
 function addAirframeDetails(object){
@@ -30,10 +45,39 @@ function addAirframeDetails(object){
   object.add(details);
 }
 
-function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
-  const asset=downloadedAirframes[profile.id];
-  if(!asset) return;
+function updateDownloadedCarrierParts(model){
   const data=model.userData;
+  const parts=data.downloadCarrierParts;
+  if(!parts||!data.downloaded.visible)return;
+  if(data.f14HighDef){
+    const angle=THREE.MathUtils.degToRad((data.currentSweepDeg??20)-20);
+    parts.left.rotation.y=angle;
+    parts.right.rotation.y=-angle;
+  }else if(data.fa18HighDef){
+    const angle=THREE.MathUtils.degToRad(data.wingFoldAngleDeg??0);
+    parts.left.rotation.z=-angle;
+    parts.right.rotation.z=angle;
+  }
+  if(parts.hook&&parts.legacyHook)parts.hook.rotation.x=parts.legacyHook.rotation.x;
+}
+
+function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspection='orbit',showCloseExterior=true,dt=0,rotorsPaused=false){
+  const data=model.userData;
+  const referenceAsset=data.referenceAssetFailed?null:downloadedAirframes[profile.id];
+  const calibratedAsset=data.calibratedAssetFailed?null:calibratedTurbofanAirframes[profile.id];
+  const asset=calibratedAsset||referenceAsset||data.blenderAsset;
+  if(!asset){
+    if(showCloseExterior && !data.checkedBlenderAsset && typeof getSkyboundGlbManifest==='function'){
+      data.checkedBlenderAsset=true;
+      getSkyboundGlbManifest().then(manifest=>{
+        if(manifest.aircraft?.includes(profile.id)){
+          data.blenderAsset={file:'aircraft/'+profile.id+'.glb?materials=123&widebody=124&neo=128&cfm56=129&cf6=130&a340=132&footprint=145&a330=149&bcf=150&pf=152&rb211=153&e2=156&trent800=168&n1=169&nacelle=173&a223=174&cargo=175',generated:true,integratedGear:true};
+        }
+      });
+    }
+    return;
+  }
+  if(asset.generated && !showCloseExterior && !data.downloadStarted)return;
   if(!data.downloadStarted){
     data.downloadStarted=true;
     new THREE.GLTFLoader().load('models/'+asset.file,gltf=>{
@@ -42,23 +86,31 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
         legacy.add(child);
       }
       model.add(legacy);
-      const object=gltf.scene;
+      const object=new THREE.Group();
+      const airframe=new THREE.Group();
+      airframe.add(gltf.scene);
+      object.add(airframe);
       // Measure & position GLB strictly in local space BEFORE model.add(object) so airport elevation / altitude never corrupts Box3!
       if(asset.integratedGear){
-        object.rotation.y=asset.yaw;
+        object.rotation.y=asset.yaw ?? 0;
         object.updateMatrixWorld(true);
         const bounds=new THREE.Box3().setFromObject(object);
         const size=bounds.getSize(new THREE.Vector3());
-        const scale=asset.length/Math.max(.1,size.z);
+        const scale=asset.generated?1:asset.length/Math.max(.1,size.z);
         object.scale.setScalar(scale);
         object.updateMatrixWorld(true);
         const sb=new THREE.Box3().setFromObject(object);
         object.position.y=-profile.gearHeight-sb.min.y;
       }else{
         object.updateMatrixWorld(true);
-        const b=new THREE.Box3().setFromObject(object);
-        const clearance=0.52;
-        if(Number.isFinite(b.min.y)) object.position.y=-profile.gearHeight+clearance-b.min.y;
+        if(asset.span){
+          const size=new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+          airframe.scale.set(asset.span/size.x,1,asset.length/size.z);
+          object.updateMatrixWorld(true);
+        }
+        const bounds=new THREE.Box3().setFromObject(object);
+        const clearance=asset.gearStations?1.15:.52;
+        if(Number.isFinite(bounds.min.y)) object.position.y=-profile.gearHeight+clearance-bounds.min.y;
         object.updateMatrixWorld(true);
         addAirframeDetails(object);
       }
@@ -66,6 +118,14 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
       data.downloadLegacy=legacy;
       data.downloaded=object;
       data.downloadGear=[];
+      data.downloadRotors=[];
+      if(asset.generated&&(data.f14HighDef||data.fa18HighDef)){
+        const left=airframe.getObjectByName('Wing_Fold_Outer_L');
+        const right=airframe.getObjectByName('Wing_Fold_Outer_R');
+        const hook=airframe.getObjectByName('Tailhook');
+        const legacyHook=legacy.getObjectByName(data.f14HighDef?'f14 tailhook':'fa18ArrestorHook');
+        if(left&&right)data.downloadCarrierParts={left,right,hook,legacyHook};
+      }
       object.traverse(part=>{
         if(part.isMesh){
           part.castShadow=part.receiveShadow=true;
@@ -76,6 +136,13 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
           }
         }
         if(/Landing_Gear|Tires/.test(part.name)) data.downloadGear.push(part);
+        if(asset.generated){
+          const engine=/^(?:Fan_Blades|Propeller_Hub)_(\d+)$/.exec(part.name);
+          if(engine)data.downloadRotors.push({part,axis:'z',engine:Number(engine[1])-1});
+          if(part.name==='Main_Rotor_Hub'||part.name==='Tail_Rotor'){
+            data.downloadRotors.push({part,axis:part.name==='Main_Rotor_Hub'?'y':'x',engine:null});
+          }
+        }
       });
       if(!asset.integratedGear&&THREE.Raycaster){
         // Attach clean gear struts & tires strictly between -profile.gearHeight and GLB underside
@@ -87,36 +154,60 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
         const metal=new THREE.MeshStandardMaterial({color:0x8a959d,roughness:.35,metalness:.68});
         const tireMat=new THREE.MeshStandardMaterial({color:0x1b2026,roughness:.82});
         const tireR=Math.min(.52,Math.max(.34,radius*.22));
-        const attachStrut=(gx,gz,pair)=>{
+        const attachStrut=(gx,gz,axles,radius=tireR,pair=true)=>{
           ray.set(new THREE.Vector3(gx,-profile.gearHeight-1,gz),up);
-          const hit=ray.intersectObject(object,true)[0];
+          const hit=ray.intersectObject(airframe,true)[0];
           if(!hit) return;
           const localTop=object.worldToLocal(hit.point.clone());
-          const localBot=object.worldToLocal(new THREE.Vector3(gx,-profile.gearHeight+tireR,gz));
+          const localBot=object.worldToLocal(new THREE.Vector3(gx,-profile.gearHeight+radius,gz));
           const gap=localTop.y-localBot.y;
           if(gap<0.15) return;
           const strutG=new THREE.Group();
-          const sGeo=new THREE.CylinderGeometry(tireR*.20,tireR*.17,gap+0.12,10);
+          const sGeo=new THREE.CylinderGeometry(radius*.20,radius*.17,gap+0.12,10);
           const sMesh=new THREE.Mesh(sGeo,metal);
           sMesh.position.set(localTop.x,(localTop.y+localBot.y)*.5+.04,localTop.z);
           strutG.add(sMesh);
-          const tireGeo=new THREE.CylinderGeometry(tireR,tireR,tireR*.52,18);
+          const tireGeo=new THREE.CylinderGeometry(radius,radius,radius*.52,20);
           tireGeo.rotateZ(Math.PI/2);
-          for(const ox of (pair?[-tireR*.52,tireR*.52]:[-tireR*.32,tireR*.32])){
-            const tMesh=new THREE.Mesh(tireGeo,tireMat);
-            tMesh.position.set(localBot.x+ox,localBot.y,localBot.z);
-            strutG.add(tMesh);
+          if(axles.length>1){
+            const beam=new THREE.Mesh(new THREE.BoxGeometry(radius*.6,radius*.33,axles.at(-1)-axles[0]+radius*.65),metal);
+            beam.position.copy(localBot);
+            strutG.add(beam);
+          }
+          const wheelOffset=radius*(pair?.52:.32);
+          for(const axle of axles){
+            for(const ox of [-wheelOffset,wheelOffset]){
+              const wheel=new THREE.Mesh(tireGeo,tireMat);
+              wheel.position.set(localBot.x+ox,localBot.y,localBot.z+axle);
+              strutG.add(wheel);
+            }
           }
           object.add(strutG);
           data.downloadGear.push(strutG);
         };
-        attachStrut(0,cz-len*.36,false);
-        const mainX=Math.min(hs*.26,radius*1.45);
-        attachStrut(-mainX,cz+len*.05,true);
-        attachStrut(mainX,cz+len*.05,true);
+        if(asset.gearStations){
+          for(const [x,fromNose,axles,tireRadius] of asset.gearStations){
+            attachStrut(x,wb.min.z+fromNose,axles,tireRadius);
+          }
+        }else{
+          const mainX=Math.min(hs*.26,radius*1.45);
+          attachStrut(0,cz-len*.36,[0],tireR,false);
+          attachStrut(-mainX,cz+len*.05,[0]);
+          attachStrut(mainX,cz+len*.05,[0]);
+        }
       }
       model.add(object);
-    },undefined,()=>{data.downloadFailed=true;});
+    },undefined,()=>{
+      if(calibratedAsset===asset&&referenceAsset){
+        data.calibratedAssetFailed=true;
+        data.downloadStarted=false;
+      }else if(asset.generated){
+        data.downloadFailed=true;
+      }else{
+        data.referenceAssetFailed=true;
+        data.downloadStarted=false;
+      }
+    });
   }
   if(data.downloaded){
     // Keep any re-applied skin decals inside legacy so external GLB has zero overlapping decal slabs.
@@ -124,9 +215,26 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy){
       data.downloadLegacy.add(data.decalGroup);
     }
     // The traffic models have no moving flaps or boarding door geometry.
-    const useExternal=asset.integratedGear||(!livery&&!flight?.flaps&&!(flight?.ground&&flight.service));
+    const exteriorView=!['cockpit','panel','night','cabin','cargoDoor','mechanism'].includes(inspection);
+    const movingSurfaces=flight&&(flight.flaps||flight.airBrake||flight.spoilers||flight.noseOpen||flight.sideOpen||flight.service);
+    const useExternal=asset.generated
+      ? showCloseExterior && exteriorView && !livery && !movingSurfaces
+      : asset.integratedGear||(!livery&&!flight?.flaps&&!(flight?.ground&&flight.service));
     data.downloaded.visible=useExternal;
     data.downloadLegacy.visible=!useExternal;
-    for(const part of data.downloadGear) part.visible=flight?Boolean(flight.gear):true;
+    for(const part of data.downloadGear)part.visible=!flight||profile.retract===false||flight.gear!==false;
+    if(asset.generated&&useExternal&&flight&&!rotorsPaused){
+      for(const {part,axis,engine} of data.downloadRotors){
+        if(engine===null){
+          const rpm=flight.rotorRPM??0;
+          // Rotate around the rotor shaft without changing the tilt of its disc.
+          if(axis==='x')part.rotateX(dt*150*rpm);
+          else part.rotateY(dt*39*rpm);
+        }else{
+          const speed=flight.engines?.[engine]===false?0:12+Math.max(0,flight.power||0)*95;
+          part.rotation[axis]=(part.rotation[axis]+dt*speed)%(Math.PI*2);
+        }
+      }
+    }
   }
 }

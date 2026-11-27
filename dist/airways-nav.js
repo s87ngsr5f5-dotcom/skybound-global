@@ -140,6 +140,7 @@
     const heading = airport.heading;
     const sinH = Math.sin(heading), cosH = Math.cos(heading);
 
+    palsGroup.position.set(airport.x,airport.elevation,airport.z);
     // Materials
     const whiteLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const redLightMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
@@ -149,6 +150,12 @@
 
     const lightGeo = new THREE.BoxGeometry(0.35, 0.15, 0.35);
 
+    const positionsByMaterial=new Map();
+    function light(material,x,y,z){
+      if(!positionsByMaterial.has(material))positionsByMaterial.set(material,[]);
+      positionsByMaterial.get(material).push([x,y,z]);
+    }
+    const flashGeo=new THREE.BoxGeometry(0.6,0.25,0.6);
     // 1. Approach Light Bars (ALSF-2: 720m extending backwards from threshold)
     const rabbitFlasherMeshes = [];
     for (let d = 30; d <= 720; d += 30) {
@@ -157,25 +164,22 @@
       for (let offset = -4; offset <= 4; offset += 2) {
         const lx = offset * cosH + along * sinH;
         const lz = offset * sinH - along * cosH;
-        const m = new THREE.Mesh(lightGeo, whiteLightMat);
-        m.position.set(airport.x + lx, airport.elevation + 0.3, airport.z + lz);
-        palsGroup.add(m);
+        light(whiteLightMat,lx,0.3,lz);
       }
       // Red side barrettes for first 300m
       if (d <= 300) {
         for (const side of [-1, 1]) {
           const sx = (side * 12) * cosH + along * sinH;
           const sz = (side * 12) * sinH - along * cosH;
-          const rm = new THREE.Mesh(lightGeo, redLightMat);
-          rm.position.set(airport.x + sx, airport.elevation + 0.3, airport.z + sz);
-          palsGroup.add(rm);
+          light(redLightMat,sx,0.3,sz);
         }
       }
       // Sequenced Flasher (Rabbit) single center light
       const rx = along * sinH;
       const rz = -along * cosH;
-      const rabbitMesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.25, 0.6), rabbitMat.clone());
-      rabbitMesh.position.set(airport.x + rx, airport.elevation + 0.5, airport.z + rz);
+      const rabbitMesh = new THREE.Mesh(flashGeo, rabbitMat.clone());
+      rabbitMesh.position.set(rx,0.5,rz);
+      rabbitMesh.visible=false;
       palsGroup.add(rabbitMesh);
       rabbitFlasherMeshes.push({ mesh: rabbitMesh, dist: d });
     }
@@ -191,9 +195,7 @@
       }
       const cx = d * sinH;
       const cz = -d * cosH;
-      const m = new THREE.Mesh(lightGeo, mat);
-      m.position.set(airport.x + cx, airport.elevation + 0.12, airport.z + cz);
-      palsGroup.add(m);
+      light(mat,cx,0.12,cz);
     }
 
     // 3. Touchdown Zone Lights (TDZ: first 900m white barrettes)
@@ -203,9 +205,7 @@
           const latOffset = side * (airport.width * 0.28 + b * 1.5);
           const tx = latOffset * cosH + d * sinH;
           const tz = latOffset * sinH - d * cosH;
-          const tm = new THREE.Mesh(lightGeo, whiteLightMat);
-          tm.position.set(airport.x + tx, airport.elevation + 0.14, airport.z + tz);
-          palsGroup.add(tm);
+          light(whiteLightMat,tx,0.14,tz);
         }
       }
     }
@@ -216,19 +216,22 @@
       // Taxiway green centerline
       const gx = (apronOffset * 0.7) * cosH + d * sinH;
       const gz = (apronOffset * 0.7) * sinH - d * cosH;
-      const gm = new THREE.Mesh(lightGeo, greenLightMat);
-      gm.position.set(airport.x + gx, airport.elevation + 0.12, airport.z + gz);
-      palsGroup.add(gm);
+      light(greenLightMat,gx,0.12,gz);
       // Taxiway edge blue
       for (const edge of [-15, 15]) {
         const bx = (apronOffset * 0.7 + edge) * cosH + d * sinH;
         const bz = (apronOffset * 0.7 + edge) * sinH - d * cosH;
-        const bm = new THREE.Mesh(lightGeo, blueLightMat);
-        bm.position.set(airport.x + bx, airport.elevation + 0.12, airport.z + bz);
-        palsGroup.add(bm);
+        light(blueLightMat,bx,0.12,bz);
       }
     }
 
+    const matrix=new THREE.Matrix4();
+    for(const [material,positions] of positionsByMaterial){
+      const batch=new THREE.InstancedMesh(lightGeo,material,positions.length);
+      positions.forEach(([x,y,z],index)=>batch.setMatrixAt(index,matrix.makeTranslation(x,y,z)));
+      batch.computeBoundingSphere();
+      palsGroup.add(batch);
+    }
     return {
       palsGroup,
       updateRabbit: function(elapsedTime) {
@@ -237,6 +240,7 @@
         const activeIdx = Math.floor(cycle * rabbitFlasherMeshes.length);
         rabbitFlasherMeshes.forEach((item, idx) => {
           const distFromWave = Math.abs(idx - activeIdx);
+          item.mesh.visible=distFromWave<=1;
           if (distFromWave === 0) {
             item.mesh.material.opacity = 1.0;
           } else if (distFromWave === 1) {

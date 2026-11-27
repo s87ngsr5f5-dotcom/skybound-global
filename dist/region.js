@@ -40,11 +40,18 @@ function greatCircleWaypoints(from,to,steps=3){
   }
   return out;
 }
+// Taiwan CAA AIP RCTP AD 2.12/2.13. Center at the midpoint of the physical runway ends.
+const taoyuanSouthRunway={
+  ...airport('RCTP','桃園南跑道',25+(4+19.39/60)/60,121+(14+15.885/60)/60,
+    49.07,3800,60,31,'05R','23L'),
+  displacedThresholds:[100,350]
+};
 const taiwanAirports=[
   {...airport('RCSS','松山',regionalOrigin.lat,regionalOrigin.lon,92.22,4000,90,4.11,'10','28',260),
     referenceLength:2605,referenceWidth:60,gameExpanded:true},
   airport('RCYU','花蓮',24+(1+25.335/60)/60,121+(37+.955/60)/60,206.29,2751,45,14.48,'21','03',-170),
-  airport('RCTP','桃園',25+5.02175/60,121+13.78283/60,49.08,3660,60,20.88,'05L','23R'),
+  {...airport('RCTP','桃園',25+5.02175/60,121+13.78283/60,49.08,3660,60,20.88,'05L','23R'),
+    additionalRunways:[taoyuanSouthRunway]},
   airport('RCMQ','臺中',24+15.90367/60,120+37.24308/60,176.69,3659,61,200.56,'18','36'),
   airport('RCKH','高雄',22+34.62258/60,120+21.05717/60,91.90,3150,60,7.93,'09','27'),
   airport('RCFN','臺東',22+45.29233/60,121+6.099/60,38.64,2438,45,41.61,'04','22'),
@@ -57,67 +64,216 @@ const taiwanAirports=[
   {...airport('CVN78','福特號航空母艦',24+(21/60),122+(9/60),0,333,78,18.5,'01','19',-40),
     carrier:true,shortField:true,catapult:true,arrestor:true,parkingAlong:20},
 ];
+// International primary runways use midpoint and true axis from the surveyed ends.
+// See docs/airport-runway-comparison.csv for the endpoint coordinates and sources.
 const internationalAirports=[
-  airport('RJAA','東京成田',35+(45+31.88/60)/60,140+(22+46.255/60)/60,329.51,4000,60,41,'34L','16R',-205,'ea'),
-  airport('RJTT','東京羽田',35.5494,139.7798,337.0,3360,60,6.4,'34R','16L',-195,'ea'),
-  airport('RJBB','大阪關西',34.4347,135.2440,59.0,4000,60,5.2,'06R','24L',-190,'ea'),
-  airport('VHHH','香港赤鱲角',22+(18+29/60)/60,113+(55+6/60)/60,71.0,3800,60,9,'07L','25R',185,'ea'),
-  airport('ROAH','沖繩那霸',26+(11+45/60)/60,127+(38+45/60)/60,183.0,3000,45,3.5,'18R','36L',-170,'ea'),
-  airport('RKSI','首爾仁川',37.4602,126.4407,333.0,4000,60,7.0,'33L','15R',-200,'ea'),
-  airport('WSSS','新加坡樟宜',1.3592,103.9893,23.0,4000,60,6.7,'02L','20R',190,'sea'),
-  airport('RPLL','馬尼拉尼諾伊',14.5086,121.0194,61.0,3737,60,22.9,'06','24',-185,'sea'),
-  airport('VTBS','曼谷蘇凡納布',13.6900,100.7501,15.0,4000,60,2.1,'01R','19L',-195,'sea'),
-  airport('WMKK','吉隆坡國際',2.762835,101.7120015,146.0,4124,60,21.0,'14L','32R',175,'sea'),
-  airport('WIII','雅加達蘇加諾哈達',-6.13646,106.659,68.0,3660,60,10.4,'07R','25L',175,'sea'),
+  airport('RJAA','東京成田',35.75885010,140.37950134,328.89247,4000,60,41,'34L','16R',-205,'ea'),
+  airport('RJTT','東京羽田',35.55279350,139.79584600,329.88499,3360,60,6.4,'34R','16L',-195,'ea'),
+  airport('RJBB','大阪關西',34.42729950,135.24400330,51.47393,3500,60,5.2,'06R','24L',-190,'ea'),
+  airport('VHHH','香港赤鱲角',22.32669000,113.89812500,70.88662,3800,60,9,'07L','25R',185,'ea'),
+  airport('ROAH','沖繩那霸',26.19089985,127.63300323,175.77510,2700,60,3.5,'18R','36L',-170,'ea'),
+  airport('RKSI','首爾仁川',37.46800041,126.44849777,324.15039,3750,60,7.0,'33L','15R',-200,'ea'),
+  airport('WSSS','新加坡樟宜',1.36569000,103.98499700,22.81211,4000,60,6.7,'02L','20R',190,'sea'),
+  airport('RPLL','馬尼拉尼諾伊',14.50614977,121.01499939,60.22244,3737,60,22.9,'06','24',-185,'sea'),
+  airport('VTBS','曼谷蘇凡納布',13.67420550,100.75643150,14.39010,4000,60,2.1,'01','19',-195,'sea'),
+  airport('WMKK','吉隆坡國際',2.76283500,101.71200150,146.98399,4124,60,21.0,'14L','32R',175,'sea'),
+  airport('WIII','雅加達蘇加諾哈達',-6.13646000,106.65900050,67.72737,3660,60,10.4,'07R','25L',175,'sea'),
   // East Asia expansion
-  airport('ZSPD','上海浦東',31.1434,121.8052,167.0,4000,60,4.0,'17L','35R',-190,'ea'),
-  airport('ZBAA','北京首都',40.0799,116.6031,359.0,3800,60,35.4,'36R','18L',185,'ea'),
-  airport('ZGGG','廣州白雲',23.3924,113.2988,19.0,3800,60,15.2,'02R','20L',185,'ea'),
-  airport('ZGSZ','深圳寶安',22.6393,113.8107,153.0,3800,60,4.0,'15','33',-180,'ea'),
-  airport('VMMC','澳門國際',22.1496,113.5915,160.0,3360,45,6.1,'16','34',-160,'ea'),
-  airport('RJCC','札幌新千歲',42.7752,141.6923,5.0,3000,60,25.0,'01L','19R',175,'ea'),
-  airport('RJFF','福岡機場',33.5859,130.4507,157.0,2800,60,9.4,'16','34',-175,'ea'),
-  airport('RJOO','大阪伊丹',34.7855,135.4382,135.0,3000,60,15.2,'14L','32R',175,'ea'),
-  airport('RKPC','濟州國際',33.5113,126.4930,68.0,3180,45,36.0,'07','25',175,'ea'),
+  airport('ZSPD','上海浦東',31.14415073,121.79250336,161.94410,4000,60,4.0,'17L','35R',-190,'ea'),
+  airport('ZBAA','北京首都',40.07244300,116.59749950,353.08827,3800,60,35.4,'36R','18L',185,'ea'),
+  airport('ZGGG','廣州白雲',23.38614941,113.31250000,14.00201,3800,60,15.2,'02R','20L',185,'ea'),
+  airport('ZGSZ','深圳寶安',22.63930035,113.81050110,153.08052,3400,45,4.0,'15','33',-180,'ea'),
+  airport('VMMC','澳門國際',22.14865017,113.59149933,159.43903,3360,45,6.1,'16','34',-160,'ea'),
+  airport('RJCC','札幌新千歲',42.77499950,141.69049850,352.18080,3000,60,25.0,'01L','19R',175,'ea'),
+  airport('RJFF','福岡機場',33.58595100,130.45049300,150.16974,2800,60,9.4,'16L','34R',-175,'ea'),
+  airport('RJOO','大阪伊丹',34.78944969,135.43599701,135.37372,1828,45,15.2,'14L','32R',175,'ea'),
+  airport('RKPC','濟州國際',33.50745010,126.48300171,58.99699,3180,45,36.0,'07','25',175,'ea'),
   // South & Southeast Asia
-  airport('VVNB','河內內排',21.2212,105.8072,110.0,3800,45,12.2,'11R','29L',-175,'sea'),
-  airport('VVTS','胡志明新山一',10.8188,106.6519,70.0,3800,45,10.1,'07R','25L',175,'sea'),
-  airport('VIDP','新德里英迪拉甘地',28.5562,77.1000,104.0,4430,60,237.1,'11R','29L',-195,'sea'),
-  airport('VABB','孟買賈特拉帕蒂',19.0887,72.8679,88.0,3448,60,11.9,'09','27',175,'sea'),
+  airport('VVNB','河內內排',21.21964000,105.80382550,107.14772,3800,45,12.2,'11R','29L',-175,'sea'),
+  airport('VVTS','胡志明新山一',10.81759977,106.65349960,69.46516,3800,45,10.1,'07R','25L',175,'sea'),
+  airport('VIDP','新德里英迪拉甘地',28.54245000,77.08750950,103.65134,4430,60,237.1,'11R','29L',-195,'sea'),
+  airport('VABB','孟買賈特拉帕蒂',19.08865000,72.86455200,89.08884,3488,60,11.9,'09','27',175,'sea'),
   // Middle East
-  airport('OMDB','杜拜國際',25.2528,55.3644,121.0,4000,60,19.0,'12R','30L',-195,'me'),
-  airport('OTHH','杜哈哈馬德',25.2731,51.6081,160.0,4850,60,4.0,'16L','34R',190,'me'),
-  airport('LTFM','伊斯坦堡新機場',41.2753,28.7519,170.0,4100,60,99.1,'17L','35R',190,'me'),
+  airport('OMDB','杜拜國際',25.24437809,55.37962914,121.38550,4447,60,19.0,'12R','30L',-195,'me'),
+  airport('OTHH','杜哈哈馬德',25.27575016,51.61779976,158.10371,4850,60,4.0,'16L','34R',190,'me'),
+  airport('LTFM','伊斯坦堡新機場',41.28037453,28.72739983,179.15479,4100,60,99.1,'17L','35R',190,'me'),
   // Europe
-  airport('EGLL','倫敦希斯洛',51.4700,-0.4543,270.0,3902,50,25.3,'27R','09L',195,'eu'),
-  airport('LFPG','巴黎戴高樂',49.0097,2.5479,86.0,4200,60,119.5,'09R','27L',-195,'eu'),
-  airport('EDDF','法蘭克福',50.0379,8.5622,68.0,4000,60,110.9,'07C','25C',195,'eu'),
-  airport('EHAM','阿姆斯特丹史基浦',52.3105,4.7683,183.0,3800,60,-3.4,'18R','36L',185,'eu'),
-  airport('LSZH','蘇黎世國際',47.4647,8.5492,155.0,3700,60,431.6,'16','34',-175,'eu'),
-  airport('LIRF','羅馬費米奇諾',41.8003,12.2389,163.0,3900,60,4.6,'16R','34L',185,'eu'),
-  airport('LEMD','馬德里巴拉哈斯',40.4983,-3.5676,143.0,4179,60,609.0,'14R','32L',-190,'eu'),
+  airport('EGLL','倫敦希斯洛',51.47758550,-0.46133300,269.68896,3902,50,25.3,'27R','09L',195,'eu'),
+  airport('LFPG','巴黎戴高樂',49.02215004,2.54167509,85.29908,4200,45,119.5,'09R','27L',-195,'eu'),
+  airport('EDDF','法蘭克福',50.03885078,8.56080484,69.69723,4000,60,110.9,'07C','25C',195,'eu'),
+  airport('EHAM','阿姆斯特丹史基浦',52.34565163,4.71038485,183.18405,3800,60,-3.4,'18R','36L',185,'eu'),
+  airport('LSZH','蘇黎世國際',47.46050050,8.54634000,154.94423,3700,60,431.6,'16','34',-175,'eu'),
+  airport('LIRF','羅馬費米奇諾',41.79874950,12.23340000,162.61382,3900,60,4.6,'16R','34L',185,'eu'),
+  airport('LEMD','馬德里巴拉哈斯',40.47030067,-3.56119502,142.19858,3988,60,609.0,'14R','32L',-190,'eu'),
   // North America
-  airport('KJFK','紐約甘迺迪',40.6413,-73.7781,134.0,4423,61,4.0,'13R','31L',195,'na'),
-  airport('KLAX','洛杉磯國際',33.9416,-118.4085,70.0,3685,61,38.4,'07R','25L',195,'na'),
-  airport('KSFO','舊金山國際',37.6213,-122.3790,104.0,3618,61,4.0,'10L','28R',-185,'na'),
-  airport('KORD','芝加哥歐海爾',41.9742,-87.9073,90.0,3963,61,206.7,'09C','27C',195,'na'),
-  airport('KSEA','西雅圖塔科馬',47.4502,-122.3088,164.0,3627,46,132.0,'16L','34R',185,'na'),
-  airport('PANC','安克拉治泰德史蒂文斯',61.1743,-149.9964,71.0,3531,46,46.0,'07R','25L',-175,'na'),
-  airport('PHNL','檀香山丹尼爾井上',21.3187,-157.9225,79.0,3753,46,4.0,'08L','26R',185,'na'),
-  airport('CYVR','溫哥華國際',49.1967,-123.1815,83.0,3505,61,4.3,'08R','26L',-180,'na'),
-  airport('CYYZ','多倫多皮爾遜',43.6777,-79.6248,57.0,3389,61,173.4,'05','23',185,'na'),
+  airport('KJFK','紐約甘迺迪',40.63814900,-73.79415150,120.79452,4423,61,4.0,'13R','31L',195,'na'),
+  airport('KLAX','洛杉磯國際',33.93551500,-118.40088700,83.02185,3381.756,60.96,38.4,'07R','25L',195,'na'),
+  airport('KSFO','舊金山國際',37.62114000,-122.37528500,117.78583,3618,61,4.0,'10L','28R',-185,'na'),
+  airport('KORD','芝加哥歐海爾',41.98831800,-87.91089750,89.97034,3427.5,60.96,206.7,'09C','27C',195,'na'),
+  airport('KSEA','西雅圖塔科馬',47.44749850,-122.30799900,180.00000,3627,46,132.0,'16L','34R',185,'na'),
+  airport('PANC','安克拉治泰德史蒂文斯',61.16784650,-150.00776000,89.88383,3779.52,60.96,46.0,'07R','25L',-175,'na'),
+  airport('PHNL','檀香山丹尼爾井上',21.32519913,-157.92499545,90.00000,3767.328,60.96,4.0,'08L','26R',185,'na'),
+  airport('CYVR','溫哥華國際',49.18725014,-123.18450165,100.46737,3505,61,4.3,'08R','26L',-180,'na'),
+  airport('CYYZ','多倫多皮爾遜',43.68429947,-79.64860153,46.91814,3389,61,173.4,'05','23',185,'na'),
   // Oceania
-  airport('YSSY','雪梨金斯福德史密斯',-33.9399,151.1753,168.0,3962,45,6.4,'16R','34L',-185,'oc'),
-  airport('YMML','墨爾本圖拉馬林',-37.6690,144.8410,160.0,3657,45,132.3,'16','34',180,'oc'),
-  airport('NZAA','奧克蘭國際',-37.0082,174.7850,51.0,3635,45,7.0,'05R','23L',-180,'oc'),
+  airport('YSSY','雪梨金斯福德史密斯',-33.94684982,151.17649841,167.86248,3962,45,6.4,'16R','34L',-185,'oc'),
+  airport('YMML','墨爾本圖拉馬林',-37.66949844,144.83800507,171.67546,3657,60,132.3,'16','34',180,'oc'),
+  airport('NZAA','奧克蘭國際',-37.01190000,174.78599550,71.16199,3635,45,7.0,'05R','23L',-180,'oc'),
   // South America & Africa
-  airport('SBGR','聖保羅瓜魯柳斯',-23.4356,-46.4731,90.0,3700,45,750.0,'09R','27L',185,'sa'),
-  airport('MMMX','墨西哥城貝尼托華雷斯',19.4363,-99.0721,52.0,3985,45,2230.0,'05R','23L',-180,'sa'),
-  airport('SCEL','聖地牙哥阿圖羅梅里諾',-33.3930,-70.7858,173.0,3800,45,474.0,'17R','35L',180,'sa'),
-  airport('HECA','開羅國際',30.1219,31.4056,50.0,4000,60,116.4,'05C','23C',185,'sa'),
-  airport('FAOR','約翰尼斯堡奧利弗坦博',-26.1367,28.2411,33.0,4418,60,1694.0,'03L','21R',190,'sa')
+  airport('SBGR','聖保羅瓜魯柳斯',-23.42955100,-46.46587550,73.65714,3700,45,750.0,'10L','28R',185,'sa'),
+  airport('MMMX','墨西哥城貝尼托華雷斯',19.43595028,-99.06985092,59.36793,3900,45,2230.0,'05R','23L',-180,'sa'),
+  airport('SCEL','聖地牙哥阿圖羅梅里諾',-33.38939857,-70.80280304,177.52833,3800,45,474.0,'17R','35L',180,'sa'),
+  airport('HECA','開羅國際',30.11150100,31.41389950,49.15523,4000,60,116.4,'05C','23C',185,'sa'),
+  airport('FAOR','約翰尼斯堡奧利弗坦博',-26.12714958,28.24030018,15.78422,4418,60,1694.0,'03L','21R',190,'sa')
 ];
 var allAirports=[...taiwanAirports,...internationalAirports];
+// Runway survey from github.com/davidmegginson/ourairports-data (public domain).
+// Offset metres and heading differences
+// are relative to the selected runway, preserving the existing airport origin.
+// Columns are ends, along/cross offsets, heading delta, dimensions, displaced
+// thresholds and concrete paving. The Taoyuan south runway uses the local AIP.
+const additionalRunwayLayouts={
+  CYVR:[["08L","26R",79.5,-1746.8,-1.182,3029.7,61.0,0.0,0.0,1],["13","31",-490.9,-430.5,41.062,2225.0,61.0,0.0,0.0,1]],
+  CYYZ:[["06L","24R",1142.5,3256.5,-0.347,2955.6,61.0,0.0,60.0,0],["06R","24L",916.9,3562.1,-0.358,2743.2,61.0,0.0,0.0,0],["15L","33R",901.8,1401.4,89.877,3368.0,61.0,0.0,0.0,0],["15R","33L",-126.5,1091.8,90.175,2770.0,61.0,179.2,179.2,0]],
+  EDDF:[["07L","25R",-2944.8,-1396.5,0.111,2799.9,45.1,0.0,0.0,1],["07R","25L",-224.6,513.4,-0.144,3999.9,45.1,0.0,0.0,1],["18","36",-3191.6,1479.9,109.936,3999.9,45.1,0.0,0.0,1]],
+  EGLL:[["09R","27L",-54.2,-1409.0,-179.996,3657.9,50.0,308.8,0.0,0]],
+  EHAM:[["04","22",4074.4,-5867.8,-141.749,2019.9,45.1,0.0,0.0,0],["06","24",5499.3,-3286.2,-125.187,3439.1,45.1,249.9,0.0,0],["09","27",3021.9,-4290.0,-96.505,3453.1,45.1,89.6,0.0,0],["18C","36C",3465.6,-2108.1,-0.181,3299.8,45.1,0.0,449.9,0],["18L","36R",3969.2,-4882.2,-0.177,3400.0,45.1,575.2,0.0,0]],
+  FAOR:[["03R","21L",-2092.0,1884.2,-0.231,3400.0,60.0,0.0,0.0,0]],
+  HECA:[["05L","23R",-207.3,-2800.2,0.315,3300.1,60.0,0.0,0.0,0],["05R","23L",1331.4,1529.7,0.209,4000.2,60.0,0.0,0.0,0]],
+  KJFK:[["04L","22R",1348.3,-900.6,-90.058,3681.7,61.0,141.1,821.7,1],["04R","22L",2265.0,-1093.4,-90.115,2560.3,61.0,0.0,0.0,0],["13L","31R",526.3,-2038.0,0.1,3048.0,61.0,275.8,313.9,1]],
+  KLAX:[["06L","24R",-1234.4,-1836.3,-0.023,2720.6,45.7,0.0,0.0,1],["06R","24L",-1248.0,-1623.1,-0.026,3309.8,45.7,161.5,243.8,1],["07L","25R",42.9,-242.9,-0.014,3930.1,45.7,253.0,289.6,1]],
+  KORD:[["04L","22R",475.6,-141.9,-50.36,2286.0,45.7,0.0,0.0,0],["04R","22L",1761.1,2960.6,-48.55,2461.3,45.7,0.0,0.0,0],["09L","27R",-163.2,-1607.7,0.03,2286.0,45.7,0.0,0.0,0],["09R","27L",595.3,489.9,0.03,3432.0,45.7,0.0,0.0,0],["10C","28C",-63.7,2505.6,0.03,3291.8,61.0,0.0,0.0,1],["10L","28R",271.8,2134.3,-0.129,3962.4,45.7,0.0,0.0,1],["10R","28L",-266.6,3444.4,-0.097,2286.0,45.7,0.0,0.0,1]],
+  KSEA:[["16C","34C",-376.7,225.7,0.0,2873.0,45.7,0.0,0.0,1],["16R","34L",-515.1,752.9,0.0,2590.8,45.7,0.0,0.0,1]],
+  KSFO:[["10R","28L",74.1,227.8,0.0,3468.9,61.0,0.0,91.4,0],["01L","19R",40.9,547.6,-89.958,2331.7,61.0,196.6,0.0,0],["01R","19L",269.3,457.8,-89.955,2639.6,61.0,170.7,0.0,0]],
+  LEMD:[["14L","32R",-510.3,-1893.2,-0.029,3500.0,60.0,0.0,499.9,0],["18L","36R",-4699.5,-3439.1,37.554,3500.0,60.0,499.9,0.0,0],["18R","36L",-5285.9,-2238.0,37.544,4349.8,60.0,985.1,0.0,0]],
+  LFPG:[["08L","26R",2669.2,2987.1,0.023,4215.1,45.1,0.0,600.2,0],["08R","26L",2526.9,3372.2,-0.015,2699.9,60.0,0.0,0.0,1],["09L","27R",-150.3,-382.2,-0.011,2699.9,60.0,0.0,0.0,0]],
+  LIRF:[["07","25",-164.0,-1363.6,-92.827,3299.8,44.8,410.9,0.0,0],["16L","34R",-2348.7,-3787.7,0.05,3901.7,59.7,0.0,0.0,0]],
+  LSZH:[["10","28",283.8,-390.5,-59.084,2500.0,60.0,0.0,0.0,1],["14","32",-1376.8,-747.9,-17.76,3300.1,60.0,150.0,0.0,1]],
+  LTFM:[["09","27",3003.6,-4619.9,-89.986,2819.4,45.1,0.0,0.0,1],["16L","34R",-174.3,1491.0,-0.054,3750.0,44.8,0.0,0.0,0],["16R","34L",-174.0,1697.5,-0.001,3750.0,59.7,0.0,0.0,0],["17R","35L",-0.5,209.1,-0.092,4099.9,44.8,0.0,0.0,0],["18","36",520.5,-2423.0,0.062,3059.9,45.1,0.0,0.0,1]],
+  MMMX:[["05L","23R",-46.7,-307.2,0.04,3952.0,45.1,315.2,500.2,0]],
+  OMDB:[["12L","30R",-1663.0,-383.3,-0.0,4351.0,60.0,449.9,299.9,0]],
+  OTHH:[["16R","34L",-493.0,1998.8,0.111,4250.1,60.0,0.0,0.0,0]],
+  PANC:[["07L","25R",1580.7,-211.9,0.026,3230.9,45.7,0.0,0.0,0],["15","33",86.0,-1889.1,74.939,3311.7,61.0,61.0,172.2,0]],
+  PHNL:[["04L","22R",1036.5,127.3,-37.503,2119.9,45.7,0.0,0.0,0],["04R","22L",880.6,426.4,-37.164,2743.8,45.7,0.0,0.0,0],["08R","26L",-363.2,2038.0,0.0,3657.6,61.0,0.0,0.0,0]],
+  RCYU:[["03R","21L",103.1,-253.8,179.693,2744.7,22.9,199.9,100.0,0]],
+  RJAA:[["16L","34R",3429.0,2528.7,-178.953,2500.0,59.7,57.9,57.9,0]],
+  RJBB:[["06L","24R",-632.0,-2289.8,-0.613,3999.9,59.7,0.0,0.0,0]],
+  RJCC:[["01R","19L",5.0,289.5,1.539,3000.1,61.0,0.0,0.0,0]],
+  RJFF:[["16R","34L",-142.0,195.0,0.062,2500.0,60.0,0.0,0.0,0]],
+  RJOO:[["14R","32L",896.0,306.2,-0.19,2999.2,61.0,0.0,0.0,1]],
+  RJTT:[["04","22",1717.0,-1785.7,65.184,2500.0,61.0,0.0,0.0,0],["05","23",-2749.3,189.2,72.704,2500.0,61.0,0.0,0.0,0],["16R","34L",633.1,-1698.0,179.975,3000.1,61.0,480.7,0.0,0]],
+  RKPC:[["13","31",1251.7,496.0,66.073,1910.5,45.1,0.0,411.5,0]],
+  RKSI:[["15L","33R",-14.1,426.1,179.907,3750.0,60.0,0.0,0.0,0],["16L","34R",136.3,-2063.7,-179.502,3999.9,60.0,0.0,0.0,0],["16R","34L",15.3,-2478.2,-179.503,3750.0,60.0,0.0,0.0,0]],
+  ROAH:[["18L","36R",-470.4,-1285.7,2.298,2999.2,45.7,42.1,0.0,0]],
+  RPLL:[["13","31",193.5,-1270.2,74.398,2258.0,45.1,202.7,231.6,1]],
+  SBGR:[["10R","28L",-863.2,375.9,-0.006,3000.1,45.1,0.0,0.0,0]],
+  SCEL:[["17L","35R",740.4,-1546.1,0.346,3750.0,54.9,0.0,548.6,0]],
+  VABB:[["14","32",73.3,-109.0,45.149,2870.9,45.1,377.3,260.0,0]],
+  VHHH:[["07C","25C",1110.9,1637.4,0.116,3799.9,60.0,172.2,176.8,0],["07R","25L",700.0,3186.4,-0.024,3799.9,60.0,160.0,0.0,0]],
+  VIDP:[["09","27",771.6,-3343.4,-12.087,2816.0,45.1,0.0,152.1,0],["10","28",997.5,-2568.4,0.999,3813.0,45.1,0.0,0.0,0],["11L","29R",158.5,-379.5,0.011,4170.0,45.1,0.0,0.0,0]],
+  VTBS:[["02L","20R",300.5,-2599.6,0.009,3999.9,60.0,0.0,0.0,0],["02R","20L",953.0,-2199.6,0.005,3700.0,60.0,0.0,0.0,0]],
+  VVNB:[["11L","29R",319.9,-256.3,0.074,3200.1,45.1,0.0,0.0,1]],
+  VVTS:[["07L","25R",103.6,-378.0,-0.559,3050.1,45.1,0.0,0.0,1]],
+  WIII:[["06","24",972.2,-2905.1,0.508,3000.1,60.0,0.0,0.0,1],["07L","25R",387.7,-2407.0,0.339,3600.0,60.0,0.0,0.0,1]],
+  WMKK:[["14R","32L",2883.0,2456.5,-0.446,4050.2,60.0,56.1,0.0,1],["15","33",2126.9,4676.4,-0.841,3960.3,60.0,0.0,0.0,1]],
+  WSSS:[["02C","20C",-2133.1,1587.1,0.068,3999.9,60.0,0.0,0.0,1],["02R","20L",-2142.5,3401.9,0.092,3999.9,60.0,0.0,0.0,0]],
+  YMML:[["09","27",-909.4,134.0,-77.53,2286.0,45.1,0.0,0.0,0]],
+  YSSY:[["07","25",-627.9,-240.3,-93.82,2529.8,45.1,0.0,98.8,0],["16L","34R",1689.7,-993.4,-0.953,2438.1,45.1,231.0,38.1,0]],
+  ZBAA:[["01","19",198.5,1521.1,0.057,3799.9,60.0,0.0,0.0,1],["18R","36L",1950.3,-1957.4,-179.934,3200.1,50.0,0.0,0.0,1]],
+  ZGGG:[["01L","19R",193.9,-3543.0,-0.019,3400.0,45.1,0.0,0.0,1],["01R","19L",87.8,-2604.3,-0.931,3600.0,45.1,0.0,0.0,1],["02L","20R",693.6,-462.0,0.041,3799.9,60.0,0.0,213.4,0],["03","21",-1407.4,1499.3,-0.007,3600.0,45.1,0.0,0.0,1]],
+  ZGSZ:[["16L","34R",-790.3,1588.2,-0.038,3799.9,60.0,0.0,0.0,1],["16R","34L",-1740.2,2137.9,-0.033,3600.0,45.1,0.0,0.0,1]],
+  ZSPD:[["16L","34R",909.3,-2690.7,0.079,3799.9,60.0,0.0,0.0,1],["16R","34L",905.6,-2259.5,0.487,3799.9,60.0,0.0,0.0,1],["17R","35L",297.6,481.6,0.082,3399.7,60.0,0.0,0.0,1]]
+};
+// Displaced landing thresholds in metres, ordered by the primary runway designators.
+const primaryRunwayDisplacements={
+  RJAA:[749.8,0],
+  RJTT:[359.7,390.1],
+  WSSS:[0,740.4],
+  RPLL:[176.8,149.4],
+  WMKK:[0,104.9],
+  VMMC:[360,370],
+  VVTS:[741,0],
+  VIDP:[645,650.1],
+  VABB:[141.7,481.9],
+  OMDB:[715,132],
+  EGLL:[0,306.9],
+  LFPG:[0,600],
+  EHAM:[270.1,0],
+  LSZH:[0,470],
+  LEMD:[0,928],
+  KJFK:[622.7,994.6],
+  KSFO:[0,91.4],
+  CYVR:[212.4,0],
+  CYYZ:[41.1,147.8],
+  YSSY:[85,0],
+  NZAA:[342.9,0],
+  MMMX:[455.1,0],
+};
+const runwayTerrainCell=6000;
+const mainRunwaysByCell=new Map();
+const additionalRunwaysByCell=new Map();
+const airportBasinsByCell=new Map();
+const airportBasinRadius=22000;
+const emptyAirportCell=Object.freeze([]);
+function indexAirportTerrain(index,field,radius){
+  const minX=Math.floor((field.x-radius)/runwayTerrainCell);
+  const maxX=Math.floor((field.x+radius)/runwayTerrainCell);
+  const minZ=Math.floor((field.z-radius)/runwayTerrainCell);
+  const maxZ=Math.floor((field.z+radius)/runwayTerrainCell);
+  for(let x=minX;x<=maxX;x++){
+    for(let z=minZ;z<=maxZ;z++){
+      const key=x+':'+z;
+      if(!index.has(key))index.set(key,[]);
+      index.get(key).push(field);
+    }
+  }
+}
+function airportTerrainCell(index,x,z){
+  const key=Math.floor(x/runwayTerrainCell)+':'+Math.floor(z/runwayTerrainCell);
+  return index.get(key)??emptyAirportCell;
+}
+function nearbyRunwayAirports(x,z){
+  return airportTerrainCell(mainRunwaysByCell,x,z);
+}
+for(const field of allAirports){
+  // Keep catalogue order inside a cell so overlapping airfields keep the same precedence.
+  indexAirportTerrain(mainRunwaysByCell,field,field.length/2+1150);
+  if(!field.carrier&&field.region!=='tw')indexAirportTerrain(airportBasinsByCell,field,airportBasinRadius);
+  const displacement=primaryRunwayDisplacements[field.code];
+  if(displacement)field.displacedThresholds=displacement;
+  const layout=additionalRunwayLayouts[field.code];
+  if(layout){
+    field.additionalRunways=layout.map(([designator,reciprocal,along,cross,angle,length,width,near,far,paved])=>{
+      const point=airportPoint(field,along,cross);
+      return {
+        ...point,designator,reciprocal,heading:field.heading+angle*Math.PI/180,
+        length,width,elevation:field.elevation,displacedThresholds:[near,far],concrete:Boolean(paved)
+      };
+    });
+  }
+  for(const runway of field.additionalRunways||[])indexAirportTerrain(additionalRunwaysByCell,runway,runway.length/2+650);
+}
+function onAdditionalRunway(x,z,padding=0){
+  for(const runway of airportTerrainCell(additionalRunwaysByCell,x,z)){
+    const {along,cross}=runwayCoordinates(x,z,runway);
+    if(Math.abs(along)<=runway.length/2+padding && Math.abs(cross)<=runway.width/2+padding)return true;
+  }
+  return false;
+}
+function additionalRunwayTerrain(x,z,height){
+  let strongest=0, elevation=height;
+  for(const runway of airportTerrainCell(additionalRunwaysByCell,x,z)){
+    const {along,cross}=runwayCoordinates(x,z,runway);
+    const blend=1-Math.max(0,(Math.abs(along)-runway.length/2-125)/230,
+      (Math.abs(cross)-runway.width/2-130)/220);
+    if(blend>strongest){
+      strongest=blend;
+      elevation=runway.elevation;
+    }
+  }
+  return strongest>0?height+(elevation-height)*strongest:null;
+}
+
 function runwayCoordinates(x,z,r){
   const dx=x-r.x,dz=z-r.z,s=Math.sin(r.heading),c=Math.cos(r.heading);
   return {along:dx*s-dz*c,cross:dx*c+dz*s};
@@ -125,6 +281,10 @@ function runwayCoordinates(x,z,r){
 function airportPoint(r,along,cross){
   const s=Math.sin(r.heading),c=Math.cos(r.heading);
   return {x:r.x+along*s+cross*c,z:r.z-along*c+cross*s};
+}
+function runwayThresholdAlong(runway,direction=1){
+  const displacement=runway.displacedThresholds?.[direction===1?0:1]??0;
+  return direction*(displacement-runway.length/2);
 }
 const parkingPoint=r=>airportPoint(r,r.parkingAlong??65,r.apron);
 const regionalWaypoints=[
@@ -134,7 +294,7 @@ const regionalWaypoints=[
 ];
 function regionalRoute(from,to){
   const finish=[{name:'進場定位點',...airportPoint(to,-6600,0)},
-    {name:to.name+' '+to.designator+' 跑道',...airportPoint(to,-to.length/2+200,0)}];
+    {name:to.name+' '+to.designator+' 跑道',...airportPoint(to,runwayThresholdAlong(to)+200,0)}];
   if(from.code==='RCSS'&&to.code==='RCYU') return [...regionalWaypoints,...finish];
   if(from.code==='RJTT'&&to.code==='RJAA') return [
     {name:'東京灣彩虹大橋航點',...geoPoint(35.6366,139.7633)},
@@ -639,10 +799,9 @@ function regionalHeight(x,z){
       if(glH>height){
         height=glH;
         // Smooth metropolitan basin around global airports so cities & approach corridors sit on realistic plains
-        for(const r of internationalAirports){
-          if(r.carrier||r.region==='tw') continue;
+        for(const r of airportTerrainCell(airportBasinsByCell,x,z)){
           const d=Math.hypot(x-r.x,z-r.z);
-          if(d<22000){
+          if(d<airportBasinRadius){
             const t=Math.max(0,Math.min(1,(d-5200)/16800));
             const smooth=t*t*(3-2*t);
             const basinElev=Math.max(1.8,r.elevation);
@@ -653,7 +812,7 @@ function regionalHeight(x,z){
       }
     }
   }
-  for(const r of allAirports){
+  for(const r of nearbyRunwayAirports(x,z)){
     const reach=r.length/2+550;
     if(Math.abs(x-r.x)>reach||Math.abs(z-r.z)>reach) continue;
     const {along,cross}=runwayCoordinates(x,z,r);
@@ -665,16 +824,20 @@ function regionalHeight(x,z){
     }
     const blend=r.shortField?shortFieldBlend(r,along,cross):
       Math.max(0,1-Math.max((Math.abs(along)-r.length/2-60)/270,(Math.abs(cross)-(r.gameExpanded?Math.max(265,Math.abs(r.apron)+190):265))/165));
-    if(blend>0) return height+(r.elevation-height)*Math.min(1,blend);
+    if(blend>0){
+      height+=(r.elevation-height)*Math.min(1,blend);
+      break;
+    }
   }
-  return height;
+  return additionalRunwayTerrain(x,z,height)??height;
 }
-if(typeof module!=='undefined') Object.assign(globalThis,{geoPoint,latLon,taiwanAirports,internationalAirports,allAirports,AIRPORT_REGIONS,haversineKm,greatCircleWaypoints,internationalRegions,internationalTerrainHeight,airportPoint,parkingPoint,runwayCoordinates,regionalRoute,regionalHeight});
+if(typeof module!=='undefined') Object.assign(globalThis,{geoPoint,latLon,taiwanAirports,internationalAirports,allAirports,AIRPORT_REGIONS,haversineKm,greatCircleWaypoints,internationalRegions,internationalTerrainHeight,airportPoint,parkingPoint,runwayCoordinates,runwayThresholdAlong,regionalRoute,regionalHeight});
 
 
 
 // Reserve the enlarged game airport pavement from data-generated city objects.
 function expandedAirportFootprint(x,z,padding=0){
+ if(onAdditionalRunway(x,z,80+padding))return true;
  for(const a of allAirports){if(!a.gameExpanded)continue;const p=runwayCoordinates(x,z,a),side=Math.sign(a.apron)||1;
   if(Math.abs(p.along)<=a.length/2+80+padding&&p.cross*side>=-a.width/2-30-padding&&p.cross*side<=Math.abs(a.apron)+130+padding)return true;
  }

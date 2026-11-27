@@ -101,24 +101,22 @@ console.log('Testing 14 NM ILS Feather Approach Geometry...');
 // 5. Precision Approach Lighting (PALS: ALSF-2 & Rabbit Flasher)
 console.log('Testing ALSF-2 Precision Runway Lighting & Rabbit Flasher...');
 {
-  // Mock Three.js environment
-  const mockThree = {
-    Group: function() { this.children = []; this.add = function(m) { this.children.push(m); }; },
-    Mesh: function(geo, mat) { this.geometry = geo; this.material = mat; this.position = { set: () => {} }; },
-    BoxGeometry: function() {},
-    MeshBasicMaterial: function(opt) { this.color = opt?.color; this.opacity = opt?.opacity ?? 1; this.clone = () => new mockThree.MeshBasicMaterial(opt); }
-  };
-  const rootGroup = new mockThree.Group();
+  const three = require('./dist/three.js');
+  const rootGroup = new three.Group();
   const rcss = taiwanAirports.find(a => a.code === 'RCSS');
-  const pals = airwaysNav.buildPrecisionLighting(mockThree, rootGroup, rcss);
+  const pals = airwaysNav.buildPrecisionLighting(three, rootGroup, rcss);
   assert.ok(pals, 'buildPrecisionLighting must return PALS controller');
   assert.ok(rootGroup.children.length > 0, 'Must attach PALS group to scene');
-  assert.ok(pals.palsGroup.children.length > 60, `PALS must generate rich light elements, got ${pals.palsGroup.children.length}`);
-
-  // Test Rabbit flasher update
+  const lamps = pals.palsGroup.children.filter(child => child.isInstancedMesh);
+  assert.equal(lamps.length, 4);
+  assert.ok(lamps.reduce((total, batch) => total + batch.count, 0) > 600);
+  const flashers = pals.palsGroup.children.filter(child => !child.isInstancedMesh);
+  assert.equal(flashers.length, 24);
   pals.updateRabbit(0.1);
-  pals.updateRabbit(0.6);
-  console.log(`PASS: ALSF-2 Precision Lighting & Rabbit Flasher verified with ${pals.palsGroup.children.length} light nodes`);
+  assert.equal(flashers.filter(light => light.visible).length, 3);
+  const active = flashers.findIndex(light => light.material.opacity === 1);
+  pals.updateRabbit(0.2);
+  assert.notEqual(flashers.findIndex(light => light.material.opacity === 1), active);
 }
 
 console.log('ALL AIRWAYS & VOR NAVIGATION TESTS PASSED 100%!\n');

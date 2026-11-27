@@ -7,9 +7,10 @@ const FlightLicensing=(()=>{
   {id:'instrument',name:'儀表飛行資格',exam:22,requires:'commercial',desc:'低能見度航點導航與精準落地。'},
   {id:'tactical',name:'戰術飛行資格',exam:23,requires:'private',desc:'戰機限速轉彎、導航與返場。'}
  ];
+ const freeBrowser=(typeof window!=='undefined'&&typeof document!=='undefined');
  const has=id=>!id||Boolean(readCareer().licenses?.[id]);
  const name=id=>ratings.find(r=>r.id===id)?.name||'無駕照要求';
- const access=ch=>has(ch.requiredLicense);
+ const access=ch=>freeBrowser||has(ch.requiredLicense);
  const rewardLabel=ch=>ch.grantLicense?'通過取得 '+name(ch.grantLicense):ch.rewardAircraft?'首通解鎖 '+(fleet.find(p=>p.id===ch.rewardAircraft)?.name||ch.rewardAircraft):'金幣 '+ch.rewardMoney.toLocaleString();
  function skillOk(ch,f){
   const speed=(typeof flightSpeeds==='function'?flightSpeeds(f).ias:(f.speed||0))*3.6;

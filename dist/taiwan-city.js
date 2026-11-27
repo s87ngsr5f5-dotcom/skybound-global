@@ -595,9 +595,17 @@ function createTaiwanCity(scene,ground,airports){
     return false;
   }
 
+  const isNearMappedRoad=(x,z)=>{
+    if(typeof window==='undefined')return false;
+    if(window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(x,z,14))return true;
+    if(window.SkyboundTaiwanN1Freeway?.isNearRoad?.(x,z,18))return true;
+    if(window.SkyboundTaiwanRoads?.isNearRoad?.(x,z,14))return true;
+    return false;
+  };
+
   function placeGroundedBuilding(g,baseY,siteX,siteZ,bx,bz,bw,bh,bd,matPick,withCrown=false,groupId='intl:city'){
     const wx=siteX+bx,wz=siteZ+bz;
-    if(isInAirportSafetyZone(wx,wz)) return false;
+    if(isInAirportSafetyZone(wx,wz)||isNearMappedRoad(wx,wz)) return false;
     const gy=ground(wx,wz);
     if(!Number.isFinite(gy)||gy<1.35) return false; // Never place land buildings in the sea
     const ly=gy-baseY;
@@ -619,6 +627,9 @@ function createTaiwanCity(scene,ground,airports){
     BuildingCollision.add(groupId,wx-w*.5,wz-d*.5,wx+w*.5,wz+d*.5,gy+h,gy-2);
   }
 
+  if(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks?.ensureCoords){
+    window.SkyboundInteractiveLandmarks.ensureCoords((lon,lat)=>geoPoint(lat,lon));
+  }
   const hasWorldOsmCities=typeof createWorldCity==='function';
   for(const site of landmarkSites){
     const p=geoPoint(site.lat,site.lon);site.x=p.x;site.z=p.z;
@@ -656,13 +667,15 @@ function createTaiwanCity(scene,ground,airports){
       cyl(g,metal,.6,1.8,16,8,0,236,0);
       box(g,beaconMat,1.8,1.8,1.8,0,245,0);
     }else if(site.type==='kmc'){
-      for(const [ox,oz,h,r] of [[-48,8,58,15],[-24,-10,36,18],[46,-6,42,14]]){
-        cyl(g,whiteFrame,r,r*1.12,h,6,ox,h/2,oz);
-        cyl(g,officeGlass,r*.88,r*.98,h-4,6,ox,h/2,oz);
+      if(!(typeof window!=='undefined'&&window.SkyboundInteractiveLandmarks?.LANDMARKS?.some(l=>l&&((l.id&&/kaohsiung|kmc|music/i.test(l.id))||(l.name&&/高雄流行音樂中心/.test(l.name)))))){
+        for(const [ox,oz,h,r] of [[-48,8,58,15],[-24,-10,36,18],[46,-6,42,14]]){
+          cyl(g,whiteFrame,r,r*1.12,h,6,ox,h/2,oz);
+          cyl(g,officeGlass,r*.88,r*.98,h-4,6,ox,h/2,oz);
+        }
+        const hall=cyl(g,whiteFrame,44,58,24,6,8,12,18);hall.scale.set(1.3,1,.9);
+        const cap=cyl(g,officeGlass,30,42,8,6,8,26,18);cap.scale.set(1.25,1,.85);
+        box(g,beaconMat,1.6,1.6,1.6,-48,60,8);
       }
-      const hall=cyl(g,whiteFrame,44,58,24,6,8,12,18);hall.scale.set(1.3,1,.9);
-      const cap=cyl(g,officeGlass,30,42,8,6,8,26,18);cap.scale.set(1.25,1,.85);
-      box(g,beaconMat,1.6,1.6,1.6,-48,60,8);
     }else if(site.type==='hilai'){
       box(g,stone,72,38,52,0,19,0);
       box(g,graniteRed,52,110,38,0,93,0);
@@ -1054,6 +1067,7 @@ function createTaiwanCity(scene,ground,airports){
     const ll=latLon(x,z);
     if(ll.lat>=taipeiBox.s&&ll.lat<=taipeiBox.n&&ll.lon>=taipeiBox.w&&ll.lon<=taipeiBox.e)return true;
     if(landmarkSites.some(s=>Math.abs(x-s.x)<s.radius&&Math.abs(z-s.z)<s.radius))return true;
+    if(isNearMappedRoad(x,z))return true;
     return isInAirportSafetyZone(x,z);
   };
 
@@ -1137,7 +1151,7 @@ function createTaiwanCity(scene,ground,airports){
     for(const [x,z,h,tone,kind,coords] of data.b){
       if(skipBuilding(x,z))continue;
       const center=ground(x,z);
-      if(center<0.35)continue;
+      if(center<0.35||center>1100)continue;
       const points=[];
       let minX=1e9,minZ=1e9,maxX=-1e9,maxZ=-1e9,sumX=0,sumZ=0;
       for(let i=0;i<coords.length;i+=2){
@@ -1297,6 +1311,7 @@ function createTaiwanCity(scene,ground,airports){
   let settlementsMeta=null,settlementRequest=false;
   const loadedChunks=new Map(),pendingChunks=new Set();
   let lastInfillX=1e9,lastInfillZ=1e9,lastInfillRev=-1,lastInfillRange=0,chunkRevision=0,lastChunkRev=-1;
+  let infillBuild=null;
   function createInfillBoxGeometry(){
     const g=new THREE.BufferGeometry();
     // 4 walls (+x, -x, +z, -z) [0..23] + 1 roof (+y) [24..29]
@@ -1395,7 +1410,7 @@ function createTaiwanCity(scene,ground,airports){
       }
     }
   }
-  function refreshInfill(x,z,range){
+  function* refreshInfill(x,z,range){
     if(!settlementsMeta)return;
     const cellSz=settlementsMeta.cellSize||120,tileSz=settlementsMeta.tileSize||4800,chunkSz=settlementsMeta.chunkSize||24000;
     const maxR=Math.min(range,9000),maxR2=maxR*maxR;
@@ -1403,61 +1418,77 @@ function createTaiwanCity(scene,ground,airports){
     const tz0=Math.floor((z-maxR)/tileSz),tz1=Math.floor((z+maxR)/tileSz);
     let nRes=0,nResAlt=0,nOff=0,nTech=0;
     const BC=typeof BuildingCollision!=='undefined'?BuildingCollision:null;
-    if(BC)BC.clearGroup('tw:infill');
+    const collisions=[];
+    const tiles=[];
     for(let tx=tx0;tx<=tx1;tx++){
       for(let tz=tz0;tz<=tz1;tz++){
-        const k=tx+'_'+tz;
-        const sx=Math.floor(((tx+0.5)*tileSz)/chunkSz),sz=Math.floor(((tz+0.5)*tileSz)/chunkSz);
-        const chunk=loadedChunks.get(sx+'_'+sz)||settlementsMeta.tiles;
-        const rows=chunk?.[k];
-        if(!rows)continue;
-        for(let i=0;i<rows.length;i+=3){
-          const gx=rows[i],gz=rows[i+1],flags=rows[i+2];
-          const cellCx=(gx+0.5)*cellSz,cellCz=(gz+0.5)*cellSz;
-          const ddx=cellCx-x,ddz=cellCz-z;
-          const d2=ddx*ddx+ddz*ddz;
-          if(d2>maxR2)continue;
-          const kind=flags&3,dens=(flags>>2)&3,angIdx=(flags>>4)&31,hTier=(flags>>9)&7,slots=(flags>>12)&31;
-          const ang=(angIdx/31)*Math.PI;
-          const cosA=Math.cos(ang),sinA=Math.sin(ang);
-          const count=d2<(3600*3600)?slots:Math.min(slots,dens>=2?8:4);
-          let seed=(Math.imul(gx,73856093)^Math.imul(gz,19349663))>>>0;
-          for(let s=0;s<count;s++){
-            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-            const u=((seed&0xffff)/65536-0.5)*(cellSz*0.84);
-            const v=(((seed>>>16)&0xffff)/65536-0.5)*(cellSz*0.84);
-            const bx=cellCx+u*cosA-v*sinA,bz=cellCz+u*sinA+v*cosA;
-            if(blocked(bx,bz)||skipBuilding(bx,bz))continue;
-            const gy=ground(bx,bz);
-            if(gy<0.9)continue;
-            if(Math.abs(ground(bx+8,bz)-gy)>4.2||Math.abs(ground(bx,bz+8)-gy)>4.2)continue;
-            seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-            const r1=(seed&255)/255,r2=((seed>>>8)&255)/255,r3=((seed>>>16)&255)/255;
-            const bh=(kind===2?(8.5+r1*8.5):(hTier>=5?(18+r1*26):(dens>=2?(11+r1*13):(8.5+r1*6.5))));
-            const bw=kind===2?(16+r2*18):(dens>=3?(12+r2*12):(8.5+r2*7.5));
-            const bd=kind===2?(14+r3*14):(dens>=3?(11+r3*10):(8.0+r3*6.5));
-            const ih=hashBuilding(bx,bz,seed>>>24);
-            dummyObj.position.set(bx,gy-1.8,bz);
-            dummyObj.rotation.set(0,-ang+((seed&1)?0:Math.PI*0.5),0);
-            dummyObj.scale.set(bw,bh+1.8,bd);
-            dummyObj.updateMatrix();
-            if(BC&&d2<2500*2500){const hr=Math.max(bw,bd)*.42;BC.add('tw:infill',bx-hr,bz-hr,bx+hr,bz+hr,gy+bh,gy-2);}
-            if(kind===2&&nTech<MAX_TECH_INST){
-              pickJitteredColor(PAL_TECH,ih,tmpWallCol,1);
-              infillTech.setMatrixAt(nTech,dummyObj.matrix);infillTech.setColorAt(nTech,tmpWallCol);nTech++;
-            }else if((kind===1||bh>=28)&&nOff<MAX_OFF_INST){
-              pickJitteredColor((ih&1)?PAL_GLASS:PAL_CONDO,ih,tmpWallCol,1);
-              infillOffice.setMatrixAt(nOff,dummyObj.matrix);infillOffice.setColorAt(nOff,tmpWallCol);nOff++;
-            }else if(((ih>>>4)%10)<4&&nResAlt<MAX_RES_ALT_INST){
-              pickJitteredColor(INFILL_COOL_PAL,ih,tmpWallCol,1);
-              infillResAlt.setMatrixAt(nResAlt,dummyObj.matrix);infillResAlt.setColorAt(nResAlt,tmpWallCol);nResAlt++;
-            }else if(nRes<MAX_RES_INST){
-              pickJitteredColor(INFILL_WARM_PAL,ih,tmpWallCol,1);
-              infillRes.setMatrixAt(nRes,dummyObj.matrix);infillRes.setColorAt(nRes,tmpWallCol);nRes++;
-            }
+        const distance=((tx+.5)*tileSz-x)**2+((tz+.5)*tileSz-z)**2;
+        tiles.push({tx,tz,distance});
+      }
+    }
+    tiles.sort((a,b)=>a.distance-b.distance);
+    for(const {tx,tz} of tiles){
+      const k=tx+'_'+tz;
+      const sx=Math.floor(((tx+0.5)*tileSz)/chunkSz),sz=Math.floor(((tz+0.5)*tileSz)/chunkSz);
+      const chunk=loadedChunks.get(sx+'_'+sz)||settlementsMeta.tiles;
+      const rows=chunk?.[k];
+      if(!rows)continue;
+      for(let i=0;i<rows.length;i+=3){
+        if(i%36===0)yield;
+        const gx=rows[i],gz=rows[i+1],flags=rows[i+2];
+        const cellCx=(gx+0.5)*cellSz,cellCz=(gz+0.5)*cellSz;
+        const ddx=cellCx-x,ddz=cellCz-z;
+        const d2=ddx*ddx+ddz*ddz;
+        if(d2>maxR2)continue;
+        const kind=flags&3,dens=(flags>>2)&3,angIdx=(flags>>4)&31,hTier=(flags>>9)&7,slots=(flags>>12)&31;
+        const ang=(angIdx/31)*Math.PI;
+        const cosA=Math.cos(ang),sinA=Math.sin(ang);
+        const count=d2<(3600*3600)?slots:Math.min(slots,dens>=2?8:4);
+        let seed=(Math.imul(gx,73856093)^Math.imul(gz,19349663))>>>0;
+        for(let s=0;s<count;s++){
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          const u=((seed&0xffff)/65536-0.5)*(cellSz*0.84);
+          const v=(((seed>>>16)&0xffff)/65536-0.5)*(cellSz*0.84);
+          const bx=cellCx+u*cosA-v*sinA,bz=cellCz+u*sinA+v*cosA;
+          if(blocked(bx,bz)||skipBuilding(bx,bz))continue;
+          const gy=ground(bx,bz);
+          if(gy<0.9||gy>1100)continue;
+          if(Math.abs(ground(bx+8,bz)-gy)>4.2||Math.abs(ground(bx,bz+8)-gy)>4.2)continue;
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          const r1=(seed&255)/255,r2=((seed>>>8)&255)/255,r3=((seed>>>16)&255)/255;
+          const bh=(kind===2?(8.5+r1*8.5):(hTier>=5?(18+r1*26):(dens>=2?(11+r1*13):(8.5+r1*6.5))));
+          const bw=kind===2?(16+r2*18):(dens>=3?(12+r2*12):(8.5+r2*7.5));
+          const bd=kind===2?(14+r3*14):(dens>=3?(11+r3*10):(8.0+r3*6.5));
+          const ih=hashBuilding(bx,bz,seed>>>24);
+          dummyObj.position.set(bx,gy-1.8,bz);
+          dummyObj.rotation.set(0,-ang+((seed&1)?0:Math.PI*0.5),0);
+          dummyObj.scale.set(bw,bh+1.8,bd);
+          dummyObj.updateMatrix();
+          const priorCount=nRes+nResAlt+nOff+nTech;
+          if(kind===2&&nTech<MAX_TECH_INST){
+            pickJitteredColor(PAL_TECH,ih,tmpWallCol,1);
+            infillTech.setMatrixAt(nTech,dummyObj.matrix);infillTech.setColorAt(nTech,tmpWallCol);nTech++;
+          }else if((kind===1||bh>=28)&&nOff<MAX_OFF_INST){
+            pickJitteredColor((ih&1)?PAL_GLASS:PAL_CONDO,ih,tmpWallCol,1);
+            infillOffice.setMatrixAt(nOff,dummyObj.matrix);infillOffice.setColorAt(nOff,tmpWallCol);nOff++;
+          }else if(((ih>>>4)%10)<4&&nResAlt<MAX_RES_ALT_INST){
+            pickJitteredColor(INFILL_COOL_PAL,ih,tmpWallCol,1);
+            infillResAlt.setMatrixAt(nResAlt,dummyObj.matrix);infillResAlt.setColorAt(nResAlt,tmpWallCol);nResAlt++;
+          }else if(nRes<MAX_RES_INST){
+            pickJitteredColor(INFILL_WARM_PAL,ih,tmpWallCol,1);
+            infillRes.setMatrixAt(nRes,dummyObj.matrix);infillRes.setColorAt(nRes,tmpWallCol);nRes++;
+          }
+          if(BC&&d2<2500*2500&&nRes+nResAlt+nOff+nTech>priorCount){
+            const hr=Math.max(bw,bd)*.42;
+            collisions.push([bx-hr,bz-hr,bx+hr,bz+hr,gy+bh,gy-2]);
           }
         }
       }
+    }
+    // Keep the previous visible meshes and colliders until the next batch is complete.
+    if(BC){
+      BC.clearGroup('tw:infill');
+      for(const bounds of collisions)BC.add('tw:infill',...bounds);
     }
     infillRes.count=nRes;infillRes.instanceMatrix.needsUpdate=true;if(infillRes.instanceColor)infillRes.instanceColor.needsUpdate=true;
     infillResAlt.count=nResAlt;infillResAlt.instanceMatrix.needsUpdate=true;if(infillResAlt.instanceColor)infillResAlt.instanceColor.needsUpdate=true;
@@ -1475,7 +1506,7 @@ function createTaiwanCity(scene,ground,airports){
     for(let r=0;r<arr.length;r++){
       const [width,bridge,coords]=arr[r];
       let cumDist=0;
-      const half=width*.5,liftBridge=bridge?8:0;
+      const half=width*.5;
       for(let i=2;i<coords.length;i+=2){
         const ax=coords[i-2],az=coords[i-1],bx=coords[i],bz=coords[i+1],dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
         if(length<.2)continue;
@@ -1487,25 +1518,20 @@ function createTaiwanCity(scene,ground,airports){
           const segLen=length/sections,v0=cumDist/32,v1=(cumDist+segLen)/32;
           cumDist+=segLen;
           if(airports.some(a=>Math.hypot(x-a.x,z-a.z)<a.length/2+110&&Math.abs(runwayCoordinates(x,z,a).cross)<260))continue;
+          const rmx=(x+x2)*0.5,rmz=(z+z2)*0.5;
+          if(typeof window!=='undefined'&&(
+            window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(rmx,rmz,6)||
+            window.SkyboundTaiwanN1Freeway?.isNearRoad?.(rmx,rmz,18)||
+            window.SkyboundTaiwanRoads?.isNearScenicRoute?.(rmx,rmz,26)
+          ))continue;
           const g1=ground(x,z),g2=ground(x2,z2);
           if(!bridge&&g1<.2&&g2<.2)continue;
-          const y1=Math.max(.35,g1)+.24+liftBridge,y2=Math.max(.35,g2)+.24+liftBridge;
+          // Always render local city OSM roads cleanly flush with terrain (+0.18m) — never lift +8m or spawn giant piers!
+          const y1=Math.max(.35,g1)+.18,y2=Math.max(.35,g2)+.18;
           const lx1=x+nx*half,lz1=z+nz*half,rx1=x-nx*half,rz1=z-nz*half;
           const lx2=x2+nx*half,lz2=z2+nz*half,rx2=x2-nx*half,rz2=z2-nz*half;
           triFlat(roads,lx1,y1,lz1,rx1,y1,rz1,rx2,y2,rz2,1,1,1,0,1,0,0,v0,1,v0,1,v1);
           triFlat(roads,lx1,y1,lz1,rx2,y2,rz2,lx2,y2,lz2,1,1,1,0,1,0,0,v0,1,v1,0,v1);
-          if(bridge){
-            for(const s of [-1,1]){
-              const outOff=half+.5,inOff=half-.1;
-              triFlat(curbs,x+nx*s*outOff,y1+1.0,z+nz*s*outOff,x+nx*s*inOff,y1+1.0,z+nz*s*inOff,x2+nx*s*inOff,y2+1.0,z2+nz*s*inOff,bridgeColor.r,bridgeColor.g,bridgeColor.b,0,1,0,0,0,1,0,1,1);
-              triFlat(curbs,x+nx*s*outOff,y1+1.0,z+nz*s*outOff,x2+nx*s*inOff,y2+1.0,z2+nz*s*inOff,x2+nx*s*outOff,y2+1.0,z2+nz*s*outOff,bridgeColor.r,bridgeColor.g,bridgeColor.b,0,1,0,0,0,1,1,0,1);
-            }
-            if(part===0&&length>20){
-              const mx=(x+x2)*.5,mz=(z+z2)*.5,gm=ground(mx,mz),pw=1.6;
-              triFlat(curbs,mx-pw,gm-.5,mz-pw,mx+pw,gm-.5,mz-pw,mx+pw,y1,mz-pw,pierColor.r,pierColor.g,pierColor.b,0,0,-1,0,0,1,0,1,1);
-              triFlat(curbs,mx-pw,gm-.5,mz-pw,mx+pw,y1,mz-pw,mx-pw,y1,mz-pw,pierColor.r,pierColor.g,pierColor.b,0,0,-1,0,0,1,1,0,1);
-            }
-          }
         }
       }
       if(r%90===0)yield;
@@ -1608,11 +1634,17 @@ function createTaiwanCity(scene,ground,airports){
       ensureSettlementChunks(x,z,range);
       ensureRoadChunks(x,z,range);
     }
-    if(settlementsMeta&&(Math.hypot(x-lastInfillX,z-lastInfillZ)>280||stats.maskRevision!==lastInfillRev||chunkRevision!==lastChunkRev||range!==lastInfillRange)){
+    const infillDistance=Math.hypot(x-lastInfillX,z-lastInfillZ);
+    if(infillBuild&&(infillDistance>range*.5||range!==lastInfillRange))infillBuild=null;
+    if(!infillBuild&&settlementsMeta&&(infillDistance>280||stats.maskRevision!==lastInfillRev||chunkRevision!==lastChunkRev||range!==lastInfillRange)){
       lastInfillX=x;lastInfillZ=z;lastInfillRev=stats.maskRevision;lastChunkRev=chunkRevision;lastInfillRange=range;
-      refreshInfill(x,z,range);
+      infillBuild=refreshInfill(x,z,range);
     }
     const end=performance.now()+(mobile?4.0:8.0);
+    const infillEnd=jobs.length?end-(mobile?2:4):end;
+    while(infillBuild&&performance.now()<infillEnd){
+      if(infillBuild.next().done)infillBuild=null;
+    }
     while(jobs.length&&performance.now()<end){
       const job=jobs[0];
       try{

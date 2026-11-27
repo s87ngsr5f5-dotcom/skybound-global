@@ -9,6 +9,149 @@ function getSkyboundGlbManifest(){
     .catch(()=>({airports:[],landmarks:[],aircraft:[]}));
   return skyboundGlbManifestPromise;
 }
+function placeAirportTowerShell(item,x,z,height){
+  const shell=item.towerShell;
+  if(!shell)return;
+  shell.position.set(x,0,z);
+  shell.scale.y=height/item.towerShellHeight;
+  if(typeof BuildingCollision!=='undefined'){
+    const {airport}=item;
+    const point=airportPoint(airport,-z,x);
+    const key='airport-tower:'+airport.code;
+    BuildingCollision.clearGroup(key);
+    BuildingCollision.addCircle(key,point.x,point.z,item.local?4.6:7.5,airport.elevation+height,airport.elevation);
+  }
+}
+function attachMappedTerminals(item,mapped,landmark){
+  item.group.add(mapped);
+  if(landmark)item.group.add(landmark);
+  item.mappedTerminals=mapped;
+  const windowMaterials=new Set();
+  mapped.traverse(node=>{
+    if(node.isMesh&&node.material?.name==='Terminal_Facade_Glass')windowMaterials.add(node.material);
+  });
+  item.terminalWindowMaterials=windowMaterials;
+  mapped.updateWorldMatrix(true,true);
+  item.mappedTerminalBounds=new THREE.Box3().setFromObject(mapped);
+  if(landmark)item.mappedTerminalBounds.expandByObject(landmark);
+  if(typeof BuildingCollision==='undefined')return;
+  const {airport}=item;
+  const key='airport-mapped:'+airport.code;
+  if(mapped.userData.replaceApronShell)BuildingCollision.clearGroup('airport:'+airport.code);
+  BuildingCollision.clearGroup(key);
+  const buildings=landmark?[...mapped.children,landmark]:mapped.children;
+  const toWorld=(x,z)=>{
+    const point=airportPoint(airport,-z,x);
+    return [point.x,point.z];
+  };
+  for(const building of buildings){
+    const {footprintXZ,footprintHoles,footprintHeightM}=building.userData;
+    if(!Array.isArray(footprintXZ)||!Number.isFinite(footprintHeightM))continue;
+    const outline=[];
+    for(let index=0;index<footprintXZ.length;index+=2){
+      outline.push(toWorld(footprintXZ[index],footprintXZ[index+1]));
+    }
+    const holes=footprintHoles?JSON.parse(footprintHoles).map(ring=>ring.map(([x,z])=>toWorld(x,z))):[];
+    BuildingCollision.addPolygon(key,outline,airport.elevation+footprintHeightM,airport.elevation,holes);
+  }
+}
+// Use the playable apron coordinate frame for both the distant shell and the close model.
+function updateAirportModel(item,distance,quality,viewPosition,day=1){
+  if(item.airport.carrier || typeof THREE.GLTFLoader!=='function') return;
+  const range=quality==='ultra'?5500:quality==='high'?4200:2400;
+  const preloadRange=Math.max(7000,range+900);
+  if(!item.modelPending && !item.closeModel && distance<preloadRange && performance.now()>=(item.retryModelAt||0)){
+    item.modelPending=true;
+    getSkyboundGlbManifest().then(manifest=>{
+      if(!manifest.airports?.includes(item.airport.code))return;
+      const path='models/airports/'+item.airport.code+'.glb?airfield=121&tower=166';
+      return new THREE.GLTFLoader().loadAsync(path).then(({scene})=>{
+        const terminal=scene.getObjectByName('Terminal_Main');
+        if(!terminal)throw new Error('Missing terminal in '+path);
+        const mapped=scene.getObjectByName('Mapped_Terminals');
+        if(mapped){
+          const landmark=scene.getObjectByName('Mapped_Jewel')||scene.getObjectByName('Mapped_Theme_Building');
+          attachMappedTerminals(item,mapped,landmark);
+          const distant=scene.getObjectByName('Mapped_Terminals_Far');
+          if(distant){
+            distant.visible=false;
+            item.group.add(distant);
+            item.mappedTerminalsFar=distant;
+          }
+          terminal.visible=false;
+        }
+        const {gateWall,apronZ,terminalWidth,buildingLength}=item.layout;
+        const side=Math.sign(item.airport.apron)||1;
+        scene.rotation.y=-side*Math.PI/2;
+        scene.updateMatrixWorld(true);
+        const bounds=new THREE.Box3().setFromObject(terminal,true);
+        const size=bounds.getSize(new THREE.Vector3());
+        const scale=Math.min(1,buildingLength/size.z,terminalWidth/size.x);
+        scene.scale.setScalar(scale);
+        scene.position.set(gateWall-scale*(side>0?bounds.min.x:bounds.max.x),0,
+          apronZ-scale*(bounds.min.z+bounds.max.z)/2);
+        scene.traverse(node=>{
+          // The playable apron and articulated boarding bridges are separate scene objects.
+          if(node.name==='Apron_Ground'||node.name.startsWith('Jetway_'))node.visible=false;
+        });
+        const closeModel=new THREE.Group();
+        const tower=scene.getObjectByName('Control_Tower');
+        if(tower&&(Number.isFinite(tower.userData.publishedHeightM)||Number.isFinite(tower.userData.siteX))){
+          // Match close and distant tower placement when the height or site has a reference.
+          const landmark=new THREE.Group();
+          landmark.rotation.y=scene.rotation.y;
+          landmark.add(tower);
+          const beacon=scene.getObjectByName('Tower_Beacon_Light');
+          if(beacon)landmark.add(beacon);
+          landmark.updateMatrixWorld(true);
+          const base=new THREE.Box3().setFromObject(tower,true);
+          const center=base.getCenter(new THREE.Vector3());
+          let x=tower.userData.siteX??item.layout.towerX;
+          let z=tower.userData.siteZ??item.layout.towerZ;
+          if(!Number.isFinite(tower.userData.siteX)&&typeof onAdditionalRunway==='function'){
+            for(let tries=0;tries<6;tries++){
+              const pt=airportPoint(item.airport,-z,x);
+              if(!onAdditionalRunway(pt.x,pt.z,45))break;
+              x+=(x>=0?1:-1)*110;
+            }
+          }
+          landmark.position.set(x-center.x,-base.min.y,z-center.z);
+          const height=tower.userData.publishedHeightM??(base.max.y-base.min.y);
+          placeAirportTowerShell(item,x,z,height);
+          item.towerReferenced=true;
+          closeModel.add(landmark);
+        }
+        closeModel.add(scene);
+        closeModel.visible=false;
+        item.group.add(closeModel);
+        item.closeModel=closeModel;
+      });
+    }).catch(()=>{item.retryModelAt=performance.now()+15000;})
+      .finally(()=>{item.modelPending=false;if(!item.closeModel&&!item.retryModelAt)item.retryModelAt=Infinity;});
+  }
+  const terminalDistance=viewPosition&&item.mappedTerminalBounds
+    ? item.mappedTerminalBounds.distanceToPoint(viewPosition) : distance;
+  const close=Boolean(item.closeModel)&&Math.min(distance,terminalDistance)<range+(item.closeModel.visible?300:0);
+  if(item.closeModel)item.closeModel.visible=close;
+  if(item.mappedTerminalsFar){
+    item.mappedTerminals.visible=close;
+    item.mappedTerminalsFar.visible=!close;
+  }
+  if(close&&item.terminalWindowMaterials?.size){
+    const dusk=Math.max(0,Math.min(1,1-day*2));
+    const lightLevel=Math.round((.03+dusk*dusk*1.17)*100)/100;
+    if(item.windowLightLevel!==lightLevel){
+      for(const material of item.terminalWindowMaterials)material.emissiveIntensity=lightLevel;
+      item.windowLightLevel=lightLevel;
+    }
+  }
+  item.shell.visible=!item.mappedTerminals?.userData.replaceApronShell&&(!close||Boolean(item.mappedTerminals));
+  if(item.towerShell)item.towerShell.visible=!close;
+  if(item.surroundings){
+    item.surroundings.terminalDetails.visible=!close&&!item.mappedTerminals;
+    item.surroundings.towerDetails.visible=!close&&!item.towerReferenced;
+  }
+}
 function airportSurroundingsContains(airport,frame){
   const b=airportEnvironmentBounds.get(airport.code);
   return b&&frame.cross>b[0]&&frame.cross<b[1]&&Math.abs(-frame.along-b[2])<b[3];
@@ -39,12 +182,17 @@ function createAirportSurroundings(parent,airport,layout){
   const darkMetal=mat('#36464b',{metalness:.55,roughness:.42});
   const litGlass=mat('#456b79',{metalness:.48,roughness:.22,emissive:0xffdba0,emissiveIntensity:.02});
   const drain=mat('#343c3c'),blue=mat('#396c8b'),yellow=mat('#d1ad52');
-  const batches=new Map(),transform=new THREE.Object3D();
+  const batches=new Map(),terminalBatches=new Map(),towerBatches=new Map(),transform=new THREE.Object3D();
+  const terminalDetails=new THREE.Group();
+  const towerDetails=new THREE.Group();
+  root.add(terminalDetails,towerDetails);
+  let targetBatches=batches;
   function add(geometry,material,x,y,z,sx=1,sy=1,sz=1,angle=0){
     transform.position.set(x,y,z);transform.rotation.set(0,angle,0);transform.scale.set(sx,sy,sz);transform.updateMatrix();
     const flat=geometry.index?geometry.toNonIndexed():geometry;
     if(flat!==geometry)geometry.dispose();flat.applyMatrix4(transform.matrix);
-    if(!batches.has(material))batches.set(material,[]);batches.get(material).push(flat);
+    if(!targetBatches.has(material))targetBatches.set(material,[]);
+    targetBatches.get(material).push(flat);
   }
   function box(material,w,h,d,x,y,z){add(new THREE.BoxGeometry(w,h,d),material,x,y,z);}
   function pole(x,z,h=7){
@@ -71,6 +219,7 @@ function createAirportSurroundings(parent,airport,layout){
     add(new THREE.CylinderGeometry(.12,.12,4.5,8),frame,back+side*6.8,2.25,apronZ+z);
     box(glazing,.16,3.8,4,back+side*.2,2,apronZ+z);
   }
+  targetBatches=terminalBatches;
   // Roof seams, HVAC cabinets and ducts make the existing terminal readable close up.
   for(let z=-buildingLength/2+7;z<buildingLength/2;z+=12)box(frame,terminalWidth+2,.035,.09,terminalX,height+.80,apronZ+z);
   for(let z=-buildingLength/2+24;z<buildingLength/2-12;z+=40){
@@ -83,6 +232,11 @@ function createAirportSurroundings(parent,airport,layout){
     const code=airport.code;
     const tZ=apronZ-buildingLength/2-56;
     const tX=terminalX+side*15;
+    function addTower(...args){
+      targetBatches=towerBatches;
+      add(...args);
+      targetBatches=terminalBatches;
+    }
     if(code==='RCTP'){
       // Taiwan Taoyuan International: T1 Saarinen-inspired sweeping catenary wing eaves + 65m red/white cylindrical dual-cab ATCT
       for(let k=-4;k<=4;k++){
@@ -92,17 +246,17 @@ function createAirportSurroundings(parent,airport,layout){
         box(frame,1.4,4.2+sag,1.4,gateWall-side*3,height*0.75,z);
         box(frame,1.4,4.2+sag,1.4,back+side*3,height*0.75,z);
       }
-      add(new THREE.CylinderGeometry(4.8,5.6,54,16),white,tX,27,tZ);
-      add(new THREE.CylinderGeometry(9.2,7.8,5.2,16),litGlass,tX,52,tZ);
-      add(new THREE.CylinderGeometry(9.8,9.8,1.1,16),red,tX,55.2,tZ);
-      add(new THREE.CylinderGeometry(6.8,6.2,3.6,16),litGlass,tX,57.5,tZ);
-      add(new THREE.CylinderGeometry(7.2,7.2,0.9,16),red,tX,59.8,tZ);
+      addTower(new THREE.CylinderGeometry(4.8,5.6,54,16),white,tX,27,tZ);
+      addTower(new THREE.CylinderGeometry(9.2,7.8,5.2,16),litGlass,tX,52,tZ);
+      addTower(new THREE.CylinderGeometry(9.8,9.8,1.1,16),red,tX,55.2,tZ);
+      addTower(new THREE.CylinderGeometry(6.8,6.2,3.6,16),litGlass,tX,57.5,tZ);
+      addTower(new THREE.CylinderGeometry(7.2,7.2,0.9,16),red,tX,59.8,tZ);
       stats.landmark='Taoyuan Catenary Wing Terminal & Dual-Cab Red/White ATCT';
     }else if(code==='RCSS'){
       // Taipei Songshan: T1/T2 orange-and-silver dual roofline + green-glass octagonal ATCT
       box(yellow,terminalWidth+6,1.15,buildingLength+4,terminalX,height+1.1,apronZ);
       box(litGlass,28,4.6,44,terminalX,height+2.8,apronZ);
-      add(new THREE.CylinderGeometry(6.5,5.8,5.5,8),litGlass,tX,34,tZ);
+      addTower(new THREE.CylinderGeometry(6.5,5.8,5.5,8),litGlass,tX,34,tZ);
       stats.landmark='Songshan Orange/Silver Fascia & Octagonal ATCT';
     }else if(code==='RCKH'){
       // Kaohsiung International: Central elevated pyramidal glass skylight atrium + octagonal ATCT
@@ -125,14 +279,10 @@ function createAirportSurroundings(parent,airport,layout){
       }
       stats.landmark='Kinmen Minnan Swallowtail Ridge Terminal';
     }else if(code==='WSSS'){
-      // Singapore Changi: Moshe Safdie Jewel Changi 130m toroidal diamond-glass vortex dome + 81m double-goblet ATCT
-      const jX=back+side*46, jZ=apronZ;
-      add(new THREE.SphereGeometry(56,24,14),litGlass,jX,12,jZ,1.0,0.46,1.25);
-      add(new THREE.TorusGeometry(42,1.6,8,24),frame,jX,24,jZ,1.0,1.2,0.35);
-      add(new THREE.CylinderGeometry(8,11,28,16),litGlass,jX,14,jZ);
-      add(new THREE.CylinderGeometry(4.5,6.2,72,16),white,tX,36,tZ);
-      add(new THREE.CylinderGeometry(15,9,6.5,20),litGlass,tX,68,tZ);
-      add(new THREE.CylinderGeometry(16,16,1.4,20),white,tX,72,tZ);
+      // The airport asset places Jewel at its mapped site.
+      addTower(new THREE.CylinderGeometry(4.5,6.2,72,16),white,tX,36,tZ);
+      addTower(new THREE.CylinderGeometry(15,9,6.5,20),litGlass,tX,68,tZ);
+      addTower(new THREE.CylinderGeometry(16,16,1.4,20),white,tX,72,tZ);
       stats.landmark='Changi Jewel Vortex Glass Dome & 81m Goblet ATCT';
     }else if(code==='KJFK'){
       // New York JFK: Eero Saarinen TWA Flight Center 4 soaring thin-shell white concrete bird wings + 98m ATCT
@@ -141,9 +291,9 @@ function createAirportSurroundings(parent,airport,layout){
         add(new THREE.ConeGeometry(28,14,12),white,back+side*14,height*0.65,wingZ,1.1,0.55,1.8,s*0.32);
         add(new THREE.ConeGeometry(22,11,12),white,gateWall-side*4,height*0.72,wingZ*0.8,0.9,0.48,1.5,-s*0.25);
       }
-      add(new THREE.CylinderGeometry(5.2,7.2,86,12),white,tX,43,tZ);
-      add(new THREE.CylinderGeometry(12.5,9.2,7.5,12),litGlass,tX,88,tZ);
-      add(new THREE.SphereGeometry(4.2,12,10),white,tX,96,tZ);
+      addTower(new THREE.CylinderGeometry(5.2,7.2,86,12),white,tX,43,tZ);
+      addTower(new THREE.CylinderGeometry(12.5,9.2,7.5,12),litGlass,tX,88,tZ);
+      addTower(new THREE.SphereGeometry(4.2,12,10),white,tX,96,tZ);
       stats.landmark='JFK Saarinen TWA Flight Center Bird-Wing Shells & 98m ATCT';
     }else if(code==='KLAX'){
       // Los Angeles LAX: Iconic Googie parabolic-arch Theme Building spider legs & flying saucer + 15 Illuminated Gateway Pylons
@@ -165,8 +315,8 @@ function createAirportSurroundings(parent,airport,layout){
       for(let z=-buildingLength*0.38;z<=buildingLength*0.38;z+=28){
         box(frame,terminalWidth+24,2.6,1.2,terminalX,height+2.1,apronZ+z);
       }
-      add(new THREE.CylinderGeometry(8.5,4.2,62,16),white,tX,31,tZ);
-      add(new THREE.CylinderGeometry(11.5,8.5,6.5,16),litGlass,tX,64,tZ);
+      addTower(new THREE.CylinderGeometry(8.5,4.2,62,16),white,tX,31,tZ);
+      addTower(new THREE.CylinderGeometry(11.5,8.5,6.5,16),litGlass,tX,64,tZ);
       stats.landmark='SFO Butterfly Inverted-Truss Roof & Flared Torch ATCT';
     }else if(code==='RJTT'||code==='RJAA'||code==='RJBB'){
       // Tokyo Haneda / Narita / Osaka Kansai: Sweeping airfoil / Edo-wave silver roof shells + Circular Satellites (RJAA) + 110m ATCT
@@ -181,8 +331,8 @@ function createAirportSurroundings(parent,airport,layout){
           add(new THREE.CylinderGeometry(34,34,1.2,20),white,gateWall-side*14,height+2.6,apronZ+end*(buildingLength*0.46));
         }
       }
-      add(new THREE.CylinderGeometry(5.5,6.8,88,16),frame,tX,44,tZ);
-      add(new THREE.CylinderGeometry(12,9.5,6.5,16),litGlass,tX,90,tZ);
+      addTower(new THREE.CylinderGeometry(5.5,6.8,88,16),frame,tX,44,tZ);
+      addTower(new THREE.CylinderGeometry(12,9.5,6.5,16),litGlass,tX,90,tZ);
       stats.landmark=code+' Sweeping Airfoil Wave Roof & High-Elevation ATCT';
     }else if(code==='VHHH'){
       // Hong Kong Chek Lap Kok: Norman Foster barrel-vaulted multi-bay Y-concourse skylight roof + SkyBridge over taxiway
@@ -202,8 +352,8 @@ function createAirportSurroundings(parent,airport,layout){
         box(roofMatUse,terminalWidth+16,1.3,buildingLength/8.5,terminalX,height+1.5+hLift,sz);
         box(litGlass,12,0.5,buildingLength/10,terminalX,height+2.3+hLift,sz);
       }
-      add(new THREE.CylinderGeometry(4.6,7.2,84,16),white,tX,42,tZ);
-      add(new THREE.CylinderGeometry(11,8,6,16),litGlass,tX,86,tZ);
+      addTower(new THREE.CylinderGeometry(4.6,7.2,84,16),white,tX,42,tZ);
+      addTower(new THREE.CylinderGeometry(11,8,6,16),litGlass,tX,86,tZ);
       stats.landmark=code+' Grand Mega-Hub Wave/Dragon Canopy & 95m ATCT';
     }else if(code==='VTBS'||code==='WMKK'||code==='VIDP'||code==='VABB'){
       // Bangkok Suvarnabhumi Super-Truss & 132m ATCT / KLIA Islamic Shells / Delhi & Mumbai
@@ -212,16 +362,17 @@ function createAirportSurroundings(parent,airport,layout){
         box(frame,terminalWidth+14,2.8,1.6,terminalX,height+3.4,bz);
         add(new THREE.ConeGeometry(20,6.5,12),white,terminalX,height+1.8,bz,1.3,0.6,1.1);
       }
-      const twH=code==='VTBS'||code==='WMKK'?112:82;
-      add(new THREE.CylinderGeometry(4.4,6.4,twH,16),white,tX,twH*0.5,tZ);
-      add(new THREE.CylinderGeometry(10.5,8.2,6.5,16),litGlass,tX,twH+2,tZ);
+      const twH=code==='VTBS'?125.5:(code==='WMKK'?124:82);
+      addTower(new THREE.CylinderGeometry(4.4,6.4,twH,16),white,tX,twH*0.5,tZ);
+      addTower(new THREE.CylinderGeometry(10.5,8.2,6.5,16),litGlass,tX,twH+2,tZ);
       stats.landmark=code+' Super-Truss Membrane Vaults & Ultra-Tall ATCT';
     }else if(code==='OMDB'||code==='OTHH'||code==='LTFM'){
       // Dubai Cigar Aerodynamic Shell / Doha Oasis Wave / Istanbul Ottoman Vaults & Tulip ATCT
       add(new THREE.CylinderGeometry(terminalWidth*0.52,terminalWidth*0.52,buildingLength*0.96,20),frame,terminalX,height*0.85,apronZ,1,0.42,1);
       add(new THREE.CylinderGeometry(terminalWidth*0.48,terminalWidth*0.48,buildingLength*0.92,20),litGlass,terminalX,height*0.92,apronZ,1,0.44,1);
-      add(new THREE.CylinderGeometry(7.8,4.6,74,16),white,tX,37,tZ);
-      add(new THREE.CylinderGeometry(12.5,7.8,8.5,16),litGlass,tX,76,tZ);
+      const twH=code==='LTFM'?83.8:(code==='OMDB'?82.8:78.8);
+      addTower(new THREE.CylinderGeometry(7.8,4.6,twH,16),white,tX,twH*0.5,tZ);
+      addTower(new THREE.CylinderGeometry(12.5,7.8,8.5,16),litGlass,tX,twH+2,tZ);
       stats.landmark=code+' Aerodynamic Teardrop Concourse & Crescent/Tulip ATCT';
     }else if(code==='EGLL'||code==='LFPG'||code==='EDDF'||code==='EHAM'||code==='LEMD'||code==='LIRF'||code==='LSZH'){
       // London Heathrow T5 / Paris CDG T1 Circular Drum + 7 Octopus Satellites / Frankfurt Squaire / Madrid T4 Bamboo Wave + Rainbow Y-struts
@@ -245,10 +396,11 @@ function createAirportSurroundings(parent,airport,layout){
         box(strutMat,1.4,height+2.4,1.4,gateWall-side*2.2,(height+2.4)*0.5,bz);
         box(strutMat,1.4,height+2.4,1.4,back+side*2.2,(height+2.4)*0.5,bz);
       }
-      add(new THREE.CylinderGeometry(3.8,4.2,78,16),frame,tX,39,tZ);
-      add(new THREE.CylinderGeometry(12.8,5.5,7.5,16),litGlass,tX,80,tZ);
-      add(new THREE.CylinderGeometry(0.6,0.9,14,8),yellow,tX,90,tZ);
-      stats.landmark=code+' European Mega-Hub Vaulted Terminal & 87m Cone-Cab ATCT';
+      const twH=code==='EDDF'?64.25:78;
+      addTower(new THREE.CylinderGeometry(3.8,4.2,twH,16),frame,tX,twH*0.5,tZ);
+      addTower(new THREE.CylinderGeometry(12.8,5.5,7.5,16),litGlass,tX,twH+2,tZ);
+      if(code!=='EDDF')addTower(new THREE.CylinderGeometry(0.6,0.9,14,8),yellow,tX,twH+12,tZ);
+      stats.landmark=code+' European Mega-Hub Vaulted Terminal & ATCT';
     }else if(code==='KORD'||code==='KSEA'||code==='CYYZ'||code==='YSSY'||code==='MMMX'){
       // O'Hare Barrel-Vault Concourses / Sea-Tac IAF Aerial Skybridge / Toronto Hammerhead Rotunda / Sydney Cable-Stayed ATCT
       if(code==='KSEA'){
@@ -268,10 +420,10 @@ function createAirportSurroundings(parent,airport,layout){
         const bz=apronZ+b*(buildingLength/7.2);
         box(white,terminalWidth+10,1.2,buildingLength/8,terminalX,height+1.8+(3-Math.abs(b))*0.55,bz);
       }
-      add(new THREE.CylinderGeometry(4.4,5.6,64,16),white,tX,32,tZ);
-      add(new THREE.CylinderGeometry(10.8,7.8,6.2,16),litGlass,tX,66,tZ);
+      addTower(new THREE.CylinderGeometry(4.4,5.6,64,16),white,tX,32,tZ);
+      addTower(new THREE.CylinderGeometry(10.8,7.8,6.2,16),litGlass,tX,66,tZ);
       if(code==='YSSY'){
-        add(new THREE.TorusGeometry(6.8,0.8,8,20),frame,tX,26,tZ,1,3.2,1);
+        addTower(new THREE.TorusGeometry(6.8,0.8,8,20),frame,tX,26,tZ,1,3.2,1);
       }
       stats.landmark=code+' Signature International Hub Architecture & ATCT';
     }else if(code==='RCYU'||code==='RCQC'||code==='RCFN'||code==='RCLY'||code==='RCGI'){
@@ -281,8 +433,8 @@ function createAirportSurroundings(parent,airport,layout){
       if(code==='RCLY'){
         for(const end of [-1,1])box(red,terminalWidth*0.6,4.8,4,terminalX,height+3.6,apronZ+end*(buildingLength*0.4));
       }
-      add(new THREE.CylinderGeometry(3.8,4.6,34,12),white,tX,17,tZ);
-      add(new THREE.CylinderGeometry(7.2,6.2,4.4,12),litGlass,tX,36,tZ);
+      addTower(new THREE.CylinderGeometry(3.8,4.6,34,12),white,tX,17,tZ);
+      addTower(new THREE.CylinderGeometry(7.2,6.2,4.4,12),litGlass,tX,36,tZ);
       stats.landmark=code+' Taiwan Cultural Coastal Terminal & ATCT';
     }else{
       // All other international & regional airports (CYVR, PHNL, PANC, YMML, NZAA, SBGR, SCEL, HECA, FAOR, etc.)
@@ -291,22 +443,9 @@ function createAirportSurroundings(parent,airport,layout){
         box(white,terminalWidth+8,1.1,buildingLength/6,terminalX,height+1.6+(2-Math.abs(b))*0.7,bz);
         box(litGlass,terminalWidth*0.6,1.4,buildingLength/7,terminalX,height+2.4+(2-Math.abs(b))*0.7,bz);
       }
-      add(new THREE.CylinderGeometry(4.2,5.4,48,14),white,tX,24,tZ);
-      add(new THREE.CylinderGeometry(9.6,7.2,5.4,14),litGlass,tX,50,tZ);
+      addTower(new THREE.CylinderGeometry(4.2,5.4,48,14),white,tX,24,tZ);
+      addTower(new THREE.CylinderGeometry(9.6,7.2,5.4,14),litGlass,tX,50,tZ);
       stats.landmark=code+' Custom Multi-Bay Skylight Terminal & Regional ATCT';
-    }
-    // Automatic Blender .glb Airport Loader when exported via blender-pipeline/run_all_blender_exports.py
-    if(typeof THREE.GLTFLoader==='function'){
-      getSkyboundGlbManifest().then(manifest=>{
-        if(manifest&&Array.isArray(manifest.airports)&&manifest.airports.includes(code)){
-          new THREE.GLTFLoader().load('models/airports/'+code+'.glb',gltf=>{
-            if(!gltf||!gltf.scene)return;
-            gltf.scene.name='BlenderAirport_'+code;
-            gltf.scene.position.set(terminalX,0,apronZ);
-            root.add(gltf.scene);
-          });
-        }
-      });
     }
   })();
   // Separate curtain-wall panes, mullions, recessed entrance doors and roof fascia.
@@ -320,6 +459,7 @@ function createAirportSurroundings(parent,airport,layout){
     }
     box(darkMetal,.23,.32,buildingLength,wall,height*.79,apronZ);
   }
+  targetBatches=batches;
   function sign(text,x,y,z,w=9,h=1.1){
     const c=document.createElement('canvas');c.width=512;c.height=64;
     const context=c.getContext('2d');context.fillStyle='#163e50';context.fillRect(0,0,512,64);
@@ -463,6 +603,8 @@ function createAirportSurroundings(parent,airport,layout){
   let treeNumber=0;
   for(let z=-parkLength/2+8;z<parkLength/2;z+=16){
     const x=parkingX+side*(parkWidth/2+6),cz=apronZ+z;
+    // Keep a generous 96m plaza clear in front of the terminal interior hall so NO exterior tree ever clips inside!
+    if(Math.abs(z)<48)continue;
     box(grass,6,.15,11,x,.08,cz);box(curb,6.3,.10,11.3,x,.035,cz);
     const variation=(treeNumber*7%11)/10,h=5.2+variation*1.8,m=leafy[treeNumber++%3];
     add(new THREE.CylinderGeometry(.13,.19,h*.65,7),trunk,x,h*.325,cz);
@@ -706,16 +848,18 @@ function createAirportSurroundings(parent,airport,layout){
     for(let i=0;i<positions.count;i++)uv.setXY(i,positions.getX(i)/7,positions.getZ(i)/7);
   }
   // Merge static geometry by material; hundreds of details cost only a few draws.
-  for(const [material,parts] of batches){
-    const geometry=new THREE.BufferGeometry();
-    for(const [name,width] of [['position',3],['normal',3],['uv',2],['color',3]]){
-      const array=new Float32Array(parts.reduce((n,g)=>n+g.attributes.position.count*width,0));let offset=0;
-      if(name==='color')array.fill(1);
-      for(const g of parts){if(g.attributes[name])array.set(g.attributes[name].array,offset);offset+=g.attributes.position.count*width;}
-      geometry.setAttribute(name,new THREE.BufferAttribute(array,width));
+  for(const [parent,target] of [[root,batches],[terminalDetails,terminalBatches],[towerDetails,towerBatches]]){
+    for(const [material,parts] of target){
+      const geometry=new THREE.BufferGeometry();
+      for(const [name,width] of [['position',3],['normal',3],['uv',2],['color',3]]){
+        const array=new Float32Array(parts.reduce((n,g)=>n+g.attributes.position.count*width,0));let offset=0;
+        if(name==='color')array.fill(1);
+        for(const g of parts){if(g.attributes[name])array.set(g.attributes[name].array,offset);offset+=g.attributes.position.count*width;}
+        geometry.setAttribute(name,new THREE.BufferAttribute(array,width));
+      }
+      geometry.computeBoundingSphere();const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;parent.add(mesh);
+      parts.forEach(g=>g.dispose());
     }
-    geometry.computeBoundingSphere();const mesh=new THREE.Mesh(geometry,material);mesh.receiveShadow=true;root.add(mesh);
-    parts.forEach(g=>g.dispose());
   }
   root.userData={...stats,roadX,parkingX,parkWidth,parkLength,source:'Original scenery fitted to existing layout'};
   let lastTime=performance.now();
@@ -748,5 +892,5 @@ function createAirportSurroundings(parent,airport,layout){
       for(const wheel of v.wheels)wheel.rotation.x-=dt*v.speed/.34;
     }
   }
-  return {root,update,stats};
+  return {root,update,stats,terminalDetails,towerDetails};
 }

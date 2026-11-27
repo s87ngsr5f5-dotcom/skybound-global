@@ -29,6 +29,7 @@ Scene Hierarchy per GLB (Y-Up, 1 unit = 1 meter):
       └── Jetway_01 .. Jetway_08
 """
 
+import json
 import math
 import os
 import sys
@@ -37,6 +38,7 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Euler, Matrix, Vector
+from mathutils.geometry import tessellate_polygon
 
 
 # =============================================================================
@@ -1583,7 +1585,7 @@ def build_RJBB(spec):
 
 
 def build_VHHH(spec):
-    """VHHH Hong Kong: Norman Foster barrel-vaulted Y-terminal + 28m-high SkyBridge over taxiway + 86m ATCT."""
+    """VHHH Hong Kong: Norman Foster barrel-vaulted Y-terminal + 28m-high SkyBridge over taxiway + 102m ATCT."""
     t = MeshBuilder()
     # Central spine + Y-shaped forked concourses with modular barrel-vaulted roof bays
     t.add_box((0.0, 22.0, 8.5), (260.0, 56.0, 17.0), mat="Terminal_Glass_Emissive")
@@ -1841,7 +1843,7 @@ def build_RJOO(spec):
     for x0, x1 in ((-110.0, -140.0), (-45.0, -60.0), (45.0, 60.0), (110.0, 140.0)):
         t.add_pier((x0, 0.0), (x1, -54.0), width=18.0, height=12.0)
     tower, beacon = build_tower_classic(
-        (0.0, 56.0), height=53.0, shaft_r=4.2, cab_r=7.6, segs=12,
+        (0.0, 145.0), height=38.0, shaft_r=4.2, cab_r=7.6, segs=12,
         shaft_mat="Terminal_Metal", band_mat="Accent_Green", dual_cab=True, radome=True,
     )
     apron = build_apron(width=400.0, depth=210.0, offset_y=-55.0)
@@ -2072,7 +2074,7 @@ def build_RPLL(spec):
 # --- MIDDLE EAST (3) ---
 
 def build_OMDB(spec):
-    """OMDB Dubai International: Paul Andreu 460m silver aerodynamic cigar/teardrop concourse + 87m dual crescent-fin ATCT."""
+    """OMDB Dubai International: Paul Andreu 460m silver aerodynamic cigar/teardrop concourse + 89m dual crescent-fin ATCT."""
     t = MeshBuilder()
     # Monumental aerodynamic cigar-shaped teardrop vaulted concourse shell
     t.add_box((0.0, 16.0, 8.5), (420.0, 56.0, 17.0), mat="Terminal_Glass_Emissive")
@@ -2087,7 +2089,7 @@ def build_OMDB(spec):
         scale_h = math.sin(((x + 230.0) / 460.0) * math.pi) ** 0.55
         t.add_parabolic_arch((x, -19.0, 0.0), (x, 51.0, 0.0), apex_z=12.0 + 17.5 * scale_h, radius=0.9, segs=12, mat="Terminal_Metal")
 
-    tower, beacon = build_tower_crescent_fins((0.0, -82.0), height=87.0)
+    tower, beacon = build_tower_crescent_fins((0.0, -82.0), height=89.0)
     apron = build_apron(width=520.0, depth=240.0, offset_y=-60.0, deck_mat="Sandstone_Beige")
     jetways = make_linear_jetways(-185.0, 185.0, -14.0, -math.pi * 0.5, length=34.0, count=8, accent_mat="Accent_Gold")
     return t, tower, beacon, apron, jetways
@@ -2377,6 +2379,19 @@ def build_KJFK(spec):
     return t, tower, beacon, apron, jetways
 
 
+def add_lax_theme_building(mesh, center_x, center_y, height):
+    # Two crossing parabolas support the round observation restaurant.
+    arch_span = 42.0
+    apex = height - 2.2
+    for dx, dy in ((arch_span, 0.0), (0.0, arch_span)):
+        mesh.add_parabolic_arch((center_x-dx, center_y-dy, 0.0), (center_x+dx, center_y+dy, 0.0),
+                                apex_z=apex, radius=2.2, segs=20, mat="Terminal_White")
+    mesh.add_cylinder((center_x, center_y, 11.0), 7.5, 6.5, 22.0, segs=16, mat="Terminal_White")
+    mesh.add_cylinder((center_x, center_y, 21.5), 22.0, 26.0, 2.8, segs=24, mat="Terminal_White")
+    mesh.add_cylinder((center_x, center_y, 24.4), 25.0, 25.0, 3.2, segs=24, mat="Terminal_Glass_Emissive")
+    mesh.add_cylinder((center_x, center_y, 27.2), 26.0, 16.0, 2.8, segs=24, mat="Terminal_White")
+
+
 def build_KLAX(spec):
     """KLAX Los Angeles: Googie Theme Building crossed parabolic arches + saucer + 15 illuminated 30m gateway pylons + TBIT wave roof + 84m sail ATCT."""
     t = MeshBuilder()
@@ -2389,14 +2404,7 @@ def build_KLAX(spec):
     )
 
     # 2) Iconic Googie Theme Building: two intersecting 41m white parabolic arches suspending flying saucer disc
-    gx, gy = 0.0, 62.0
-    t.add_parabolic_arch((gx - 42.0, gy, 0.0), (gx + 42.0, gy, 0.0), apex_z=41.0, radius=2.2, segs=18, mat="Terminal_White")
-    t.add_parabolic_arch((gx, gy - 42.0, 0.0), (gx, gy + 42.0, 0.0), apex_z=41.0, radius=2.2, segs=18, mat="Terminal_White")
-    # Central core & suspended flying-saucer observation restaurant disc
-    t.add_cylinder((gx, gy, 11.0), 7.5, 6.5, 22.0, segs=16, mat="Terminal_White")
-    t.add_cylinder((gx, gy, 21.5), 22.0, 26.0, 2.8, segs=24, mat="Terminal_White")
-    t.add_cylinder((gx, gy, 24.4), 25.0, 25.0, 3.2, segs=24, mat="Glass_Magenta_Emissive")
-    t.add_cylinder((gx, gy, 27.2), 26.0, 16.0, 2.8, segs=24, mat="Terminal_White")
+    add_lax_theme_building(t, 0.0, 62.0, 41.148)
 
     # 3) 15 illuminated 30m cylindrical translucent glass gateway light pylons
     pylon_mats = ("Glass_Cyan_Emissive", "Glass_Magenta_Emissive", "Terminal_Glass_Emissive")
@@ -2454,10 +2462,26 @@ def build_KORD(spec):
         for x in range(-150, 155, 30):
             t.add_parabolic_arch((float(x), cy - 20.0, 12.0), (float(x), cy + 20.0, 12.0), apex_z=21.5, radius=0.65, segs=10, mat="Accent_Charcoal")
 
-    tower, beacon = build_tower_classic(
-        (0.0, 96.0), height=77.0, shaft_r=5.0, cab_r=9.4, segs=6,
-        shaft_mat="Terminal_White", band_mat="Accent_Blue", radome=True,
+    # Central FAA tower. Its glazed shaft widens below two stacked control rooms.
+    tower = MeshBuilder()
+    tx, ty = 0.0, 96.0
+    glass = "Terminal_Glass_Emissive"
+    frame = "Accent_Charcoal"
+    profile = (
+        (0.0, 5.2, "Terminal_White"), (5.8, 5.2, glass),
+        (49.5, 5.2, glass), (56.8, 6.7, glass), (63.2, 10.3, glass),
+        (65.5, 10.9, glass), (69.3, 11.1, frame),
+        (70.8, 9.1, "Terminal_Metal"), (72.1, 6.3, glass),
+        (76.6, 7.3, "Terminal_Metal"), (78.5, 6.4, "Terminal_White"),
+        (79.3, 5.1, "Terminal_White"),
     )
+    for (bottom, lower_radius, material), (top, upper_radius, _) in zip(profile, profile[1:]):
+        tower.add_cylinder((tx, ty, (bottom + top) / 2), lower_radius, upper_radius, top - bottom,
+                           segs=8, mat=material)
+    # Narrow horizontal glazing seams are only present in the close model.
+    for level in range(8, 50, 2):
+        tower.add_cylinder((tx, ty, level), 5.23, 5.23, 0.09, segs=8, mat=frame)
+    beacon = (tx, ty, 79.55)
     apron = build_apron(width=460.0, depth=260.0, offset_y=-30.0)
     jetways = (
         make_linear_jetways(-145.0, 145.0, 16.0, -math.pi * 0.5, length=28.0, count=4, accent_mat="Accent_Blue")
@@ -2503,7 +2527,7 @@ def build_KSEA(spec):
 
 
 def build_CYYZ(spec):
-    """CYYZ Toronto Pearson: Moshe Safdie T1 18-bay stepped vaulted crescent + circular Hammerhead Pier F rotunda + 62m ATCT."""
+    """CYYZ Toronto Pearson: Moshe Safdie T1 18-bay stepped vaulted crescent + circular Hammerhead Pier F rotunda + 70m ATCT."""
     t = MeshBuilder()
     # Stepped vaulted crescent main hall
     t.add_curved_concourse_arc((0.0, 140.0), 130.0, math.radians(-135.0), math.radians(-45.0), width=42.0, height=17.0, segs=18)
@@ -2514,7 +2538,7 @@ def build_CYYZ(spec):
     t.add_cylinder((0.0, -92.0, 15.5), 44.0, 38.0, 2.8, segs=24, mat="Terminal_Metal")
 
     tower, beacon = build_tower_classic(
-        (118.0, 28.0), height=62.0, shaft_r=4.2, cab_r=8.0, segs=8,
+        (118.0, 28.0), height=70.0, shaft_r=4.2, cab_r=8.0, segs=8,
         shaft_mat="Terminal_White", band_mat="Accent_Red", dual_cab=True, radome=True,
     )
     apron = build_apron(width=440.0, depth=260.0, offset_y=-65.0)
@@ -2893,6 +2917,336 @@ def count_scene_triangles():
     return total
 
 
+# Service-provider or airport-published architectural heights, in metres.
+PUBLISHED_TOWER_HEIGHTS = {
+    "KORD": 79.3,
+    "KSEA": 263.0 * 0.3048,
+    "EHAM": 101.0,
+    "YSSY": 50.0,
+    "YMML": 75.0,
+    "RCTP": 65.0,
+    "RJTT": 115.7,
+    "RJAA": 87.3,
+    "RJBB": 86.4,
+    "RKSI": 100.4,
+    "VHHH": 102.0,
+    "WSSS": 81.0,
+    "VTBS": 132.2,
+    "EGLL": 87.0,
+    "KJFK": 321.0 * 0.3048,
+    "KLAX": 277.0 * 0.3048,
+    "KSFO": 221.0 * 0.3048,
+    "OMDB": 89.0,
+    "LTFM": 90.0,
+    "WMKK": 130.0,
+    "CYYZ": 70.0,
+    "EDDF": 70.0,
+    "OTHH": 85.0,
+    "LSZH": 41.0,
+    "PHNL": 150.0 * 0.3048,
+    "PANC": 198.0 * 0.3048,
+    "HECA": 110.0,
+    "ZGSZ": 98.0,
+    "RJCC": 71.37,
+    "VVTS": 70.0,
+    "WIII": 61.0,
+    "SCEL": 60.0,
+    "LFPG": 95.0,
+    "ZBAA": 98.3,
+    "ZSPD": 102.0,
+    "RJFF": 94.2,
+    "ROAH": 88.5,
+    "RPLL": 40.0,
+    "VVNB": 88.0,
+    "ZGGG": 110.0,
+    "NZAA": 45.0,
+    "LIRF": 60.0,
+    "LEMD": 71.0,
+    "VABB": 83.8,
+    "VIDP": 101.9,
+    "CYVR": 77.0,
+    "RJOO": 38.0,
+    "VMMC": 42.0,
+    "RKPC": 55.0,
+    "FAOR": 66.0,
+    "MMMX": 50.0,
+    "SBGR": 65.0,
+    "RCSS": 35.0,
+    "RCKH": 45.0,
+    "RCMQ": 40.0,
+    "RCYU": 30.0,
+    "RCFN": 25.0,
+    "RCQC": 28.0,
+    "RCBS": 28.0,
+    "RCGI": 16.0,
+    "RCLY": 16.0,
+}
+
+AIRPORT_FOOTPRINTS = json.loads(
+    (Path(__file__).resolve().parent.parent / "dist" / "models" / "airport-footprints.json").read_text(encoding="utf-8")
+)["airports"]
+
+PATTERNED_ROOFS = {
+    "beijing_terminal_3": ("Terminal_Roof_Beijing", (23, 29)),
+    "shenzhen_terminal_3": ("Terminal_Roof_Shenzhen", (12, 12)),
+}
+FACADE_GLASS = "Terminal_Facade_Glass"
+FACADE_TILE_METERS = (41.6, 8.4)
+
+
+def packed_texture(name, pixels):
+    existing = bpy.data.images.get(name)
+    if existing is not None:
+        return existing
+    height, width, _ = pixels.shape
+    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
+    image.pixels.foreach_set(pixels.ravel())
+    image.update()
+    image.pack()
+    return image
+
+
+def connect_material_image(material, image, input_name):
+    tree = material.node_tree
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    bsdf = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    tree.links.new(texture.outputs["Color"], bsdf.inputs[input_name])
+
+
+def terminal_facade_material():
+    import numpy as np
+
+    width, height = 512, 128
+    u, v = np.meshgrid((np.arange(width) + .5) / width, (np.arange(height) + .5) / height)
+    panel = np.floor(u * 16).astype(int)
+    story = np.floor(v * 2).astype(int)
+    x, y = (u * 16) % 1, (v * 2) % 1
+    mullion = (x < .065) | (x > .935) | (y < .085) | (y > .915) | (abs(y - .66) < .027)
+    spandrel = y < .24
+    interior_lit = (3 * panel + 7 * story) % 13 != 0
+    variation = ((panel * 5 + story * 9) % 17 / 17 - .5) * .09
+    gradient = .11 * np.sin(y * math.pi * .95) + variation
+
+    diffuse = np.ones((height, width, 4), dtype=np.float32)
+    diffuse[:, :, :3] = np.where(mullion[..., None], [.38, .42, .43],
+        np.where(spandrel[..., None], [.19, .23, .25],
+                 [.20, .34, .42] + gradient[..., None]))
+    luminous = np.ones_like(diffuse)
+    warm = np.clip(.64 + .17 * np.sin(y * math.pi) + variation, 0, 1)
+    luminous[:, :, :3] = np.where((~mullion & ~spandrel & interior_lit)[..., None],
+        warm[..., None] * np.array([1, .86, .60]), .006)
+
+    material = create_pbr_material(FACADE_GLASS, (1, 1, 1, 1), metallic=.2, roughness=.32,
+                                   emission_color=(1, 1, 1, 1), emission_strength=.03)
+    connect_material_image(material, packed_texture("Terminal_Facade_Panels", diffuse), "Base Color")
+    emission_input = "Emission Color" if bpy.app.version >= (4, 0, 0) else "Emission"
+    connect_material_image(material, packed_texture("Terminal_Facade_Interior_Lights", luminous), emission_input)
+    return material
+
+
+def patterned_roof_material(roof_type, name):
+    existing = bpy.data.materials.get(name)
+    if existing is not None:
+        return existing
+
+    import numpy as np
+
+    resolution = 256
+    sample = (np.arange(resolution, dtype=np.float32) + 0.5) / resolution
+    u, v = np.meshgrid(sample, sample)
+    if roof_type == "beijing_terminal_3":
+        # Paired warm-metal seams with south-east facing triangular clerestories.
+        slope = (v - 0.25) / 0.52
+        half_width = np.maximum(0, (1 - slope) * 0.26)
+        pane = (slope > 0) & (slope < 1) & (abs(u - 0.48 - slope * 0.14) < half_width)
+        seam = np.cos(u * math.tau * 8) * .022
+        color = np.where(pane[..., None], [.32, .28, .24], [.76, .66, .52])
+    else:
+        # Stagger the hexagonal glazed openings across the pale aluminium envelope.
+        row = np.floor(v * 2)
+        dx = (u * 2 + row * 0.5) % 1 - 0.5
+        dy = (v * 2) % 1 - 0.5
+        radius = np.maximum(abs(dx), 0.5 * abs(dx) + 0.866 * abs(dy))
+        pane = radius < np.where(((np.floor(u * 2) + row) % 2) == 0, .33, .27)
+        seam = np.where((radius > .355) & (radius < .373), -.035, 0)
+        color = np.where(pane[..., None], [.47, .54, .57], [.88, .90, .90])
+    pixels = np.ones((resolution, resolution, 4), dtype=np.float32)
+    pixels[:, :, :3] = color + seam[..., None]
+    material = create_pbr_material(name, (1, 1, 1, 1), metallic=.28, roughness=.52)
+    connect_material_image(material, packed_texture(name + "_Panels", pixels), "Base Color")
+    return material
+
+
+def curve_terminal_roof(mesh, points, height, profile):
+    roof_type = profile["type"]
+    angle = math.radians(profile.get("axisDegrees", 0))
+    along_axis = Vector((math.cos(angle), math.sin(angle), 0))
+    cross_axis = Vector((-along_axis.y, along_axis.x, 0))
+    along_values = [along_axis.x * x + along_axis.y * y for x, y in points]
+    cross_values = [cross_axis.x * x + cross_axis.y * y for x, y in points]
+    x0, x1 = min(along_values), max(along_values)
+    y0, y1 = min(cross_values), max(cross_values)
+    subdivisions = (5, 32) if roof_type == "kansai_terminal_1" else (14, 14)
+    if roof_type in PATTERNED_ROOFS:
+        subdivisions = (28, 44)
+    # Cut the skin so each roof profile can bend without moving its footprint.
+    for axis, start, end, cuts in ((along_axis, x0, x1, subdivisions[0]),
+                                   (cross_axis, y0, y1, subdivisions[1])):
+        for step in range(1, cuts):
+            station = start + (end - start) * step / cuts
+            bmesh.ops.bisect_plane(mesh.bm, geom=[*mesh.bm.verts, *mesh.bm.edges, *mesh.bm.faces],
+                                  dist=1e-5, plane_co=axis * station, plane_no=axis)
+    cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+    for vertex in mesh.bm.verts:
+        x = along_axis.dot(vertex.co)
+        y = cross_axis.dot(vertex.co)
+        if roof_type == "kansai_terminal_1":
+            offset = y - cy
+            wing_height, radius = profile["wingHeightM"], profile["radiusM"]
+            wing_drop = radius - math.sqrt(radius ** 2 - offset ** 2)
+            hall_rise = (height - wing_height) * math.exp(-(offset / 145) ** 4)
+            cross = (x - x0) / (x1 - x0)
+            cross_drop = 4.0 * ((cross - 0.62) / 0.62) ** 2
+            top = max(5.0, wing_height - wing_drop + hall_rise - cross_drop)
+        elif roof_type == "heathrow_terminal_5":
+            cross = abs(y - cy) * 2 / profile["spanM"]
+            along = abs(x - cx) * 2 / profile["lengthM"]
+            arch = math.sqrt(max(0.0, 1.0 - cross ** 2)) * math.exp(-0.55 * along ** 8)
+            top = height * (0.54 + 0.46 * arch)
+        elif roof_type == "sfo_international":
+            span = abs(x - cx) * 2 / (x1 - x0)
+            chord = (y - cy) * 2 / (y1 - y0)
+            wing = math.exp(-((span - 0.38) / 0.43) ** 2)
+            top = height * (0.62 + 0.38 * wing * (1.0 - 0.35 * chord ** 2))
+        elif roof_type == "lax_west_gates":
+            chord = (y - y0) / (y1 - y0)
+            wave = math.exp(-((chord - 0.68) / 0.34) ** 2)
+            top = height * (0.63 + 0.37 * wave)
+        elif roof_type == "beijing_terminal_3":
+            station = (y - y0) / (y1 - y0)
+            if profile.get("headEnd") == "max":
+                station = 1 - station
+            hall = math.exp(-((station - .16) / .27) ** 2)
+            across = abs(x - cx) / (68 + 315 * hall)
+            vault = math.exp(-across ** 2)
+            longitudinal = .78 + .22 * math.cos(math.pi * station) ** 2
+            top = height * (.43 + .57 * vault * longitudinal)
+        elif roof_type == "shenzhen_terminal_3":
+            station = (y - y0) / (y1 - y0)
+            hall = math.exp(-((station - .81) / .16) ** 2)
+            body = math.exp(-((x - cx) / (51 + 265 * hall)) ** 2)
+            wing = math.exp(-((station - .30) / .038) ** 2)
+            swell = .28 + .12 * math.cos(math.tau * (station - .33))
+            top = height * (.45 + body * (swell + .34 * hall) + .15 * wing)
+        else:
+            x_eave = abs(x-cx) * 2 / (x1-x0)
+            y_eave = abs(y-cy) * 2 / (y1-y0)
+            top = height * (0.60 + 0.32 * max(x_eave, y_eave)
+                            + 0.18 * (1.0 - abs(x_eave-y_eave)))
+        vertex.co.z *= top / height
+    peak = max(vertex.co.z for vertex in mesh.bm.verts)
+    for vertex in mesh.bm.verts:
+        vertex.co.z *= height / peak
+
+
+def add_terminal_skin(mesh, outlines, bands, facade_offset=0):
+    roof_rings = []
+    for points in outlines:
+        rings = [[mesh.bm.verts.new((x, y, z)) for x, y in points] for z, _ in bands]
+        for index, (lower, upper) in enumerate(zip(rings, rings[1:])):
+            material_name = bands[index][1]
+            material = mesh.mat_idx(material_name)
+            facade_uv = mesh.bm.loops.layers.uv.verify() if material_name == FACADE_GLASS else None
+            offset = facade_offset
+            for i in range(len(points)):
+                j = (i + 1) % len(points)
+                face = mesh._safe_face((lower[i], lower[j], upper[j], upper[i]), material)
+                if facade_uv is not None:
+                    next_offset = offset + math.dist(points[i], points[j]) / FACADE_TILE_METERS[0]
+                    if face is not None:
+                        mapping = {lower[i]: offset, upper[i]: offset, lower[j]: next_offset, upper[j]: next_offset}
+                        for loop in face.loops:
+                            loop[facade_uv].uv = (mapping[loop.vert], loop.vert.co.z / FACADE_TILE_METERS[1])
+                    offset = next_offset
+        roof_rings.append(rings[-1])
+    roof_material = mesh.mat_idx(bands[-1][1])
+    if len(roof_rings) == 1:
+        mesh._safe_face(roof_rings[0], roof_material)
+        return
+    roof_vertices = [vertex for ring in roof_rings for vertex in ring]
+    triangles = tessellate_polygon([[vertex.co.copy() for vertex in ring] for ring in roof_rings])
+    for triangle in triangles:
+        mesh._safe_face([roof_vertices[index] for index in triangle], roof_material)
+
+
+def build_mapped_terminals(root, materials, footprints):
+    group = bpy.data.objects.new("Mapped_Terminals", None)
+    bpy.context.scene.collection.objects.link(group)
+    group.parent = root
+    if footprints.get("replaceApronShell"):
+        group["replaceApronShell"] = True
+    materials[FACADE_GLASS] = terminal_facade_material()
+    distant_mesh = MeshBuilder()
+    for terminal in footprints["terminals"]:
+        mesh = MeshBuilder()
+        outlines = [[(x, -z) for x, z in ring]
+                    for ring in [terminal["outline"], *terminal.get("holes", [])]]
+        height = terminal["height"]
+        profile = terminal.get("roofProfile")
+        roof_type = profile["type"] if profile else None
+        roof_name, repeat = PATTERNED_ROOFS.get(roof_type, ("Terminal_Metal", None))
+        bands = [(0.0, "Terminal_White"), (height * 0.24, FACADE_GLASS),
+                 (height * 0.78, "Terminal_White"), (height, roof_name)]
+        add_terminal_skin(mesh, outlines, bands, (terminal["osmWay"] % 19) / 19)
+        add_terminal_skin(distant_mesh, outlines, [(0.0, "Terminal_White"), (height, "Terminal_Metal")])
+        if profile:
+            curve_terminal_roof(mesh, outlines[0], height, profile)
+        if repeat:
+            materials[roof_name] = patterned_roof_material(roof_type, roof_name)
+            uv = mesh.bm.loops.layers.uv.verify()
+            roof_material = mesh.mat_idx(roof_name)
+            for face in mesh.bm.faces:
+                if face.material_index == roof_material:
+                    face.smooth = True
+                    for loop in face.loops:
+                        loop[uv].uv = (loop.vert.co.x / repeat[0], loop.vert.co.y / repeat[1])
+        building = mesh.to_object("Terminal_OSM_" + str(terminal["osmWay"]), group, materials)
+        building["osmWay"] = terminal["osmWay"]
+        building["referenceName"] = terminal["name"]
+        building["heightBasis"] = terminal["heightBasis"]
+        building["footprintXZ"] = [coordinate for point in terminal["outline"] for coordinate in point]
+        if terminal.get("holes"):
+            building["footprintHoles"] = json.dumps(terminal["holes"], separators=(",", ":"))
+        building["footprintHeightM"] = height
+    distant_mesh.to_object("Mapped_Terminals_Far", root, materials)
+
+
+def build_mapped_landmark(root, materials, landmark):
+    points = [(x, -z) for x, z in landmark["outline"]]
+    x_coords, y_coords = zip(*points)
+    center = ((min(x_coords) + max(x_coords)) / 2, (min(y_coords) + max(y_coords)) / 2)
+    height = landmark["heightM"]
+    mesh = MeshBuilder()
+    if landmark["name"] == "LAX Theme Building":
+        name = "Mapped_Theme_Building"
+        add_lax_theme_building(mesh, *center, height)
+    else:
+        name = "Mapped_Jewel"
+        mesh.add_prism(points, 0, 3.0, mat="Terminal_White")
+        mesh.add_toroidal_dome(center, rx=landmark["roofLengthM"] / 2,
+                              ry=landmark["roofWidthM"] / 2, z_base=2.9,
+                              height=height - 2.9, segs_u=40, segs_v=12)
+    ground = min(vertex.co.z for vertex in mesh.bm.verts)
+    factor = height / (max(vertex.co.z for vertex in mesh.bm.verts) - ground)
+    for vertex in mesh.bm.verts:
+        vertex.co.z = (vertex.co.z - ground) * factor
+    obj = mesh.to_object(name, root, materials)
+    obj["osmWay"] = landmark["osmWay"]
+    obj["footprintXZ"] = [coordinate for point in landmark["outline"] for coordinate in point]
+    obj["footprintHeightM"] = height
+
+
 def build_and_export_airport(spec, out_dir):
     """Build a single airport complex with all required named sub-objects and export GLB."""
     code = spec["code"]
@@ -2908,9 +3262,29 @@ def build_and_export_airport(spec, out_dir):
 
     # 1. Terminal_Main
     terminal_bm.to_object("Terminal_Main", root, materials)
+    footprints = AIRPORT_FOOTPRINTS.get(code)
+    if footprints:
+        build_mapped_terminals(root, materials, footprints)
+        if "landmark" in footprints:
+            build_mapped_landmark(root, materials, footprints["landmark"])
 
-    # 2. Control_Tower
-    tower_bm.to_object("Control_Tower", root, materials)
+    # 2. Control_Tower. The builders can add a radome above their mast parameter.
+    tower_height = PUBLISHED_TOWER_HEIGHTS.get(code)
+    if tower_height is not None:
+        floor = min(v.co.z for v in tower_bm.bm.verts)
+        top = max(v.co.z for v in tower_bm.bm.verts)
+        factor = tower_height / (top - floor)
+        for v in tower_bm.bm.verts:
+            v.co.z = (v.co.z - floor) * factor
+        beacon_xyz = (*beacon_xyz[:2], (beacon_xyz[2] - floor) * factor)
+    tower = tower_bm.to_object("Control_Tower", root, materials)
+    if tower_height is not None:
+        tower["publishedHeightM"] = tower_height
+    if footprints and "tower" in footprints:
+        site = footprints["tower"]
+        tower["siteX"] = site["x"]
+        tower["siteZ"] = site["z"]
+        tower["osmSource"] = f"{site.get('osmType', 'way')}/{site['osmWay']}"
 
     # 3. Tower_Beacon_Light
     beacon_bm = MeshBuilder()
@@ -2946,6 +3320,7 @@ def build_and_export_airport(spec, out_dir):
         filepath=str(out_path),
         export_format="GLB",
         export_draco_mesh_compression_enable=False,
+        export_extras=True,
         export_yup=True,
     )
     return out_path, tris

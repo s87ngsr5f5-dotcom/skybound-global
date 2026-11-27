@@ -74,8 +74,36 @@ function verifyFlight(from,to,aircraft){
   assert.equal(saved,'已落地並停妥');
   return result;
 }
+function verifyRunwayLandings(){
+  let additional=0,primary=0;
+  const departure=taiwanAirports[0],aircraft=fleet[0];
+  for(const destination of allAirports){
+    const runways=[...destination.additionalRunways||[]];
+    if(internationalAirports.includes(destination))runways.push(destination);
+    for(const runway of runways){
+      const point=airportPoint(runway,-runway.length/4,0);
+      const label=destination.code+' '+runway.designator;
+      if(runway!==destination)assert.ok(onAdditionalRunway(point.x,point.z),label);
+      assert.ok(Math.abs(regionalHeight(point.x,point.z)-runway.elevation)<.001,label);
+      const flight=makeRegionalFlight(departure,destination,aircraft,'cold',0,[]);
+      Object.assign(flight,point,{
+        heading:runway.heading,gear:true,ground:false,vy:-1.6,
+        vx:30*Math.sin(runway.heading),vz:-30*Math.cos(runway.heading),
+        y:runway.elevation+aircraft.gearHeight-.03
+      });
+      stepTrainer(flight,{throttle:0,trim:0,pitch:0,roll:0,rudder:0,attitudeAssist:true});
+      assert.ok(flight.landed,label);
+      if(runway===destination)primary++;
+      else additional++;
+    }
+  }
+  assert.ok(additional>=100,'additional runway catalogue should cover the multi-runway airports');
+  assert.equal(primary,internationalAirports.length);
+  console.log(primary+' international primary and '+additional+' additional runway landing checks passed');
+}
 if(require.main===module){
   verifyFlight('RCSS','RCYU',fleet[0]);
+  verifyRunwayLandings();
   if(process.argv.includes('--all')){
     for(const aircraft of fleet.slice(1)) verifyFlight('RCSS','RCYU',aircraft);
     verifyFlight('RCKH','RCQC',fleet[0]);

@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - run: node verify-cars-and-n1-freeway.cjs
+      - run: node verify-taiwan-roads-and-cars.cjs
       - run: node verify-trainer-comfort.cjs
       - run: node verify-mission-map.cjs
       - run: node verify-flight-licensing.cjs

@@ -122,11 +122,16 @@ function* buildVegetation(scene,ground,airports,map,cover,highways,cityBlocked){
   }
   function blocked(x,z,radius){
     if(cityBlocked?.(x,z,radius))return true;
+    if(typeof window!=='undefined'){
+      if(window.SkyboundAirportInterior?.isInside?.(x,z,radius+28)) return true;
+      if(window.SkyboundTaiwanN1Freeway?.isNearRoad?.(x,z,radius+26)) return true;
+      if(window.SkyboundTaiwanRoads?.isNearRoad?.(x,z,radius+18)) return true;
+    }
     for(const a of airports){
       const reach=a.length/2+460+radius;
       if(Math.abs(x-a.x)>reach||Math.abs(z-a.z)>reach) continue;
       const frame=runwayCoordinates(x,z,a);
-      if(Math.abs(frame.along)<reach&&Math.abs(frame.cross)<Math.max(325,Math.abs(a.apron)+135)+radius) return true;
+      if(Math.abs(frame.along)<reach&&Math.abs(frame.cross)<Math.max(360,Math.abs(a.apron)+185)+radius) return true;
     }
     const cell=masks.get(key(Math.floor(x/maskSize),Math.floor(z/maskSize)));
     return cell?.some(test=>test(x,z,radius));

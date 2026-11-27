@@ -1,0 +1,62 @@
+﻿airport,published tower height above ground m,close model tower height above base m,absolute height difference m,verified feature,source
+RCTP,65,65,0,Control_Tower mesh height; beacon accessory excluded,https://www.anws.gov.tw/StandardTemplates/Handlers/FileDownloadHandler.ashx?id=3024608f-6d16-4991-945f-3e99bcb6cf7d&p=Publications
+VHHH,102,102,0,Control_Tower mesh height; beacon accessory excluded,https://www.cad.gov.hk/reports/an2024-2025/html/en/ch6.html
+EGLL,87,87,0,Control_Tower mesh height; beacon accessory excluded,https://www.nats.aero/wp-content/uploads/2024/08/TowersFactsheets2023.pdf
+KLAX,84.4296,84.4296,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.lawa.org/history/lax-history/just-the-facts
+KSFO,67.3608,67.3608,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.flysfo.com/ATCT
+RJTT,115.7,115.7,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.mlit.go.jp/koku/haneda/archive/column/control.html
+KJFK,97.8408,97.8408,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.panynj.gov/content/dam/airports/statistics/statistics-general-info/annual-atr/ATR_2024.pdf
+RJAA,87.3,87.3,0.0,Control_Tower mesh height; beacon accessory excluded; 87.3 m tower referenced in MLIT project history,https://www.pa.ktr.mlit.go.jp/haneda/haneda/01-gaiyou/okiten/jigyou.html
+RJBB,86.4,86.4,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.pa.ktr.mlit.go.jp/haneda/haneda/01-gaiyou/okiten/jigyou.html
+RKSI,100.4,100.4,0.0,Control_Tower mesh height; beacon accessory excluded; primary control tower,https://www.airport.kr/co_en/4385/subview.do?enc=Zm5jdDF8QEB8JTJGYmJzJTJGY29fZW4lMkY0OTQlMkYxMzc3ODElMkZhcnRjbFZpZXcuZG8lM0Y%3D
+WSSS,81,81,0,Control_Tower mesh height; beacon accessory excluded,https://www.jewelchangiairport.com/content/dam/cag/discover/changi-kids-club/ckc-booklet-festive-edition/CKC%20activity%20booklet%20Low%20Res.pdf
+VTBS,132.2,132.2,0.0,Control_Tower mesh height; beacon accessory excluded,https://www.aerothai.co.th/sites/default/files/files/about-csr/%E0%B8%84%E0%B8%B9%E0%B9%88%E0%B8%A1%E0%B8%B7%E0%B8%AD%E0%B8%81%E0%B8%B2%E0%B8%A3%E0%B9%80%E0%B8%AA%E0%B8%A3%E0%B8%B4%E0%B8%A1%E0%B8%AA%E0%B8%A3%E0%B9%89%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%82%E0%B9%89%E0%B8%A1%E0%B9%81%E0%B8%82%E0%B9%87%E0%B8%87%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%8A%E0%B8%B8%E0%B8%A1%E0%B8%8A%E0%B8%99%E0%B8%AF.pdf
+EHAM,101,101,0,Tower Centre height calibrated. Site uses OpenStreetMap node https://www.openstreetmap.org/node/247334421. Architectural profile remains approximate.,https://www.schiphol.nl/en/blog/take-a-peek-inside-the-schiphol-tower/
+YSSY,50,50,0,Tower height calibrated. Separate beacon excluded.,https://www.airservicesaustralia.com/about-us/about-our-operations/facilities/air-traffic-management-services/
+YMML,75,75,0,Tower height calibrated. Site uses OpenStreetMap way https://www.openstreetmap.org/way/272505215. Architectural profile remains approximate.,https://www.airservicesaustralia.com/about-us/about-our-operations/facilities/air-traffic-management-services/
+KSEA,80.1624,80.1624,0,Tower height from DEN airport release. Site uses OpenStreetMap way https://www.openstreetmap.org/way/1199936807. Architectural profile approximate.,https://www.flydenver.com/press-release/hometown-super-bowl-airports-in-denver-seattle-share-passion-for-teams/
+KORD,79.3,79.3,0,Central tower architectural height. Site uses OpenStreetMap way https://www.openstreetmap.org/way/163500116. Glazed flared shaft and stacked cabs estimated from Lexington42 photo https://commons.wikimedia.org/wiki/File:O%27Hare_Control_Tower_2022.jpg.,https://www.skyscrapercenter.com/building/ohare-airport-air-traffic-control-tower/49392
+OMDB,89,89,0,Control_Tower mesh height; beacon accessory excluded. Site uses OpenStreetMap node https://www.openstreetmap.org/node/4481230343. Architectural profile approximate.,https://media.dubaiairports.ae/dubai-internationals-control-tower-covered-in-giant-uae-flag/
+LTFM,90,90,0,Control_Tower mesh height; beacon accessory excluded. Pininfarina/AECOM tulip tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/596215848.,https://www.igairport.aero/en/media-center/press-releases/istanbul-new-airport-atc-tower-breaks-ground/
+WMKK,130,130,0,Control_Tower mesh height; beacon accessory excluded. KLIA Tower East; site uses OpenStreetMap way https://www.openstreetmap.org/way/866700357.,https://www.klia2.info/klia2/facilities/tower-west/
+CYYZ,70,70,0,Control_Tower mesh height; beacon accessory excluded. Site uses OpenStreetMap way https://www.openstreetmap.org/way/59429816. Architectural profile approximate.,https://cdn.torontopearson.com/-/media/project/pearson/content/corporate/our-future/pdfs/gtaa-master-plan.pdf?rev=fe7a67440061412da99af754dbac1e9f&hash=B552D38CDF594C6FDB6BF517E715C72E
+EDDF,70,70,0,Control_Tower mesh height; beacon accessory excluded. DFS Frankfurt Airport Tower architectural height; architectural profile approximate.,https://www.pul-ingenieure.de/en/airport-tower-frankfurt/
+OTHH,85,85,0,Control_Tower mesh height; beacon accessory excluded. Crescent-shaped ATCT architectural height; architectural profile approximate.,https://www.bechtel.com/projects/hamad-international-airport/
+LSZH,41,41,0,Control_Tower mesh height; beacon accessory excluded. Skyguide Dock A tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/843109726.,https://www.skyguide.ch/
+PHNL,45.72,45.72,0,Control_Tower mesh height (150 ft AGL); beacon accessory excluded. Site uses OpenStreetMap way https://www.openstreetmap.org/way/1004157061.,https://www.faa.gov/
+PANC,60.3504,60.3504,0,Control_Tower mesh height (198 ft AGL); beacon accessory excluded. Site uses OpenStreetMap way https://www.openstreetmap.org/way/1183978592.,https://www.faa.gov/
+HECA,110,110,0,Control_Tower mesh height; beacon accessory excluded. Site uses OpenStreetMap way https://www.openstreetmap.org/way/1085568942.,https://www.airport-technology.com/projects/cairo-airport/
+ZGSZ,98,98,0,Control_Tower mesh height; beacon accessory excluded. Site uses OpenStreetMap way https://www.openstreetmap.org/way/478460848.,https://www.ce.cn/
+RJCC,71.37,71.37,0,Control_Tower mesh height; beacon accessory excluded. MLIT New Chitose tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/1106840099.,https://www.mlit.go.jp/
+VVTS,70,70,0,Control_Tower mesh height; beacon accessory excluded. VATM Tan Son Nhat tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/197647692.,https://www.vatm.vn/
+WIII,61,61,0,Control_Tower mesh height; beacon accessory excluded. AirNav Indonesia Soekarno-Hatta tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/1121974246.,https://www.airnavindonesia.co.id/
+SCEL,60,60,0,Control_Tower mesh height; beacon accessory excluded. DGAC Santiago tower; site uses OpenStreetMap way https://www.openstreetmap.org/way/245330380.,https://www.dragados.com/
+LFPG,95,95,0,Control_Tower mesh height; beacon accessory excluded. Tour de controle Nord architectural height; architectural profile approximate.,https://www.ecologie.gouv.fr/
+ZBAA,98.3,98.3,0,Control_Tower mesh height; beacon accessory excluded. Terminal 3 South ATC tower architectural height; architectural profile approximate.,https://www.airport-technology.com/projects/beijing/
+ZSPD,102,102,0,Control_Tower mesh height; beacon accessory excluded. Pudong East ATC tower architectural height; architectural profile approximate.,https://en.wikipedia.org/wiki/Shanghai_Pudong_International_Airport
+RJFF,94.2,94.2,0,Control_Tower mesh height; beacon accessory excluded. New Fukuoka Airport ATC tower (Dec 2024).,https://www.fukuoka-now.com/
+ROAH,88.5,88.5,0,Control_Tower mesh height; beacon accessory excluded. Naha Airport ATC tower.,https://fukuoka-leapup.jp/
+RPLL,40,40,0,Control_Tower mesh height; beacon accessory excluded. Manila NAIA ATC tower.,https://www.sunstar.com.ph/
+VVNB,88,88,0,Control_Tower mesh height; beacon accessory excluded. VATM Hanoi Noi Bai ATC tower.,https://www.vatm.vn/
+ZGGG,110,110,0,Control_Tower mesh height; beacon accessory excluded. Guangzhou Baiyun West ATC tower.,https://www.airport-technology.com/
+NZAA,45,45,0,Control_Tower mesh height; beacon accessory excluded. Airways NZ Auckland ATC tower.,https://www.airways.co.nz/
+LIRF,60,60,0,Control_Tower mesh height; beacon accessory excluded. Rome Fiumicino ATC tower.,https://www.adr.it/
+LEMD,71,71,0,Control_Tower mesh height; beacon accessory excluded. Madrid Barajas ATC tower.,https://www.aena.es/
+VABB,83.8,83.8,0,Control_Tower mesh height; beacon accessory excluded. Mumbai CSMIA ATC tower (275 ft).,https://www.hok.com/
+VIDP,101.9,101.9,0,Control_Tower mesh height; beacon accessory excluded. Delhi IGI ATC tower (334 ft).,https://www.newdelhiairport.in/
+CYVR,77,77,0,Control_Tower mesh height; beacon accessory excluded. Vancouver YVR Sea Island ATC tower.,https://www.yvr.ca/
+RJOO,38,38,0,Control_Tower mesh height; beacon accessory excluded. Osaka Itami domestic ATC tower.,https://www.osaka-airport.co.jp/
+VMMC,42,42,0,Control_Tower mesh height; beacon accessory excluded. Macau Intl Airport ATC tower.,https://www.macau-airport.com/
+RKPC,55,55,0,Control_Tower mesh height; beacon accessory excluded. Jeju Intl Airport ATC tower.,https://www.airport.co.kr/
+FAOR,66,66,0,Control_Tower mesh height; beacon accessory excluded. Johannesburg O.R. Tambo ATC tower.,https://www.airports.co.za/
+MMMX,50,50,0,Control_Tower mesh height; beacon accessory excluded. Mexico City AICM ATC tower.,https://www.aicm.com.mx/
+SBGR,65,65,0,Control_Tower mesh height; beacon accessory excluded. Sao Paulo Guarulhos ATC tower.,https://www.gru.com.br/
+RCSS,35,35,0,Control_Tower mesh height; beacon accessory excluded. Taipei Songshan Airport ATC tower.,https://www.tsa.gov.tw/
+RCKH,45,45,0,Control_Tower mesh height; beacon accessory excluded. Kaohsiung Intl Airport ATC tower.,https://www.kia.gov.tw/
+RCMQ,40,40,0,Control_Tower mesh height; beacon accessory excluded. Taichung Intl Airport ATC tower.,https://www.tca.gov.tw/
+RCYU,30,30,0,Control_Tower mesh height; beacon accessory excluded. Hualien Airport ATC tower.,https://www.hulairport.gov.tw/
+RCFN,25,25,0,Control_Tower mesh height; beacon accessory excluded. Taitung Airport ATC tower.,https://www.tta.gov.tw/
+RCQC,28,28,0,Control_Tower mesh height; beacon accessory excluded. Penghu Airport ATC tower.,https://www.mkport.gov.tw/
+RCBS,28,28,0,Control_Tower mesh height; beacon accessory excluded. Kinmen Airport ATC tower.,https://www.kma.gov.tw/
+RCGI,16,16,0,Control_Tower mesh height; beacon accessory excluded. Lyudao Green Island regional tower.,https://www.caa.gov.tw/
+RCLY,16,16,0,Control_Tower mesh height; beacon accessory excluded. Lanyu Orchid Island regional tower.,https://www.caa.gov.tw/

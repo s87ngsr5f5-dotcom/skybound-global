@@ -1,0 +1,1908 @@
+'use strict';
+// SKYBOUND GLOBAL — Ground Explorer: 26 Real-World Cars & Supercars + Full 373km 中山高速公路 (國道1號) + Walk Mode
+// Seamless transition between Flight, Real-World Sports/Supercar Driving (26 vehicles tuned to
+// authentic specs), Taiwan National Freeway No. 1 (0K 基隆 – 372.7K 高雄), and Walking.
+window.SkyboundGroundExplorer = (() => {
+  // 26 real-world production vehicles, sports cars & hypercars tuned to authentic published specs
+  const REAL_CARS = [
+    {
+      id: 'altis', name: 'Toyota Corolla Altis', brand: 'Toyota', cat: '日常國民車',
+      hp: 140, mass: 1320, zeroTo100: 10.2, topSpeed: 195, drive: 'FWD', grip: 1.02,
+      style: 'sedan', length: 4.63, width: 1.78, height: 1.43, color: 0xe8edf2, accent: 0x222933, caliper: 0x606b75
+    },
+    {
+      id: 'civic_typer', name: 'Honda Civic Type R (FL5)', brand: 'Honda', cat: '性能鋼砲',
+      hp: 330, mass: 1430, zeroTo100: 5.4, topSpeed: 275, drive: 'FWD', grip: 1.24,
+      style: 'hatch', length: 4.59, width: 1.89, height: 1.41, color: 0xf4f5f0, accent: 0xc62828, caliper: 0xd32f2f
+    },
+    {
+      id: 'supra', name: 'Toyota GR Supra 3.0', brand: 'Toyota', cat: '雙門跑車',
+      hp: 387, mass: 1520, zeroTo100: 4.1, topSpeed: 250, drive: 'RWD', grip: 1.20,
+      style: 'coupe', length: 4.38, width: 1.85, height: 1.29, color: 0xd32f2f, accent: 0x1a1e24, caliper: 0xe53935
+    },
+    {
+      id: 'model3p', name: 'Tesla Model 3 Performance', brand: 'Tesla', cat: '純電性能',
+      hp: 510, mass: 1851, zeroTo100: 3.1, topSpeed: 262, drive: 'AWD', grip: 1.26, ev: true,
+      style: 'sedan', length: 4.72, width: 1.85, height: 1.43, color: 0x263238, accent: 0x11161b, caliper: 0xd50000
+    },
+    {
+      id: 'm4comp', name: 'BMW M4 Competition', brand: 'BMW', cat: '德系性能',
+      hp: 510, mass: 1775, zeroTo100: 3.5, topSpeed: 290, drive: 'AWD', grip: 1.28,
+      style: 'coupe', length: 4.79, width: 1.89, height: 1.39, color: 0x1b5e43, accent: 0x12161b, caliper: 0xfbc02d
+    },
+    {
+      id: 'amg_g63', name: 'Mercedes-AMG G 63', brand: 'Mercedes-AMG', cat: '豪華越野',
+      hp: 585, mass: 2560, zeroTo100: 4.5, topSpeed: 240, drive: 'AWD', grip: 1.08,
+      style: 'suv', length: 4.87, width: 1.98, height: 1.97, color: 0x1c2026, accent: 0x9aa4b0, caliper: 0xd32f2f
+    },
+    {
+      id: 'gtr_r35', name: 'Nissan GT-R Nismo (R35)', brand: 'Nissan', cat: '東瀛戰神',
+      hp: 600, mass: 1725, zeroTo100: 2.7, topSpeed: 315, drive: 'AWD', grip: 1.36,
+      style: 'coupe', length: 4.69, width: 1.89, height: 1.37, color: 0xcfd8dc, accent: 0xc62828, caliper: 0xf9a825
+    },
+    {
+      id: 'gt3rs', name: 'Porsche 911 GT3 RS (992)', brand: 'Porsche', cat: '賽道旗艦',
+      hp: 525, mass: 1450, zeroTo100: 3.2, topSpeed: 296, drive: 'RWD', grip: 1.46,
+      style: 'supercar', length: 4.57, width: 1.90, height: 1.32, color: 0xf5f7fa, accent: 0xd32f2f, caliper: 0xffd600
+    },
+    {
+      id: 'mclaren750s', name: 'McLaren 750S', brand: 'McLaren', cat: '英倫超跑',
+      hp: 750, mass: 1389, zeroTo100: 2.8, topSpeed: 332, drive: 'RWD', grip: 1.42,
+      style: 'supercar', length: 4.57, width: 1.93, height: 1.20, color: 0xff6d00, accent: 0x16191e, caliper: 0xff9100
+    },
+    {
+      id: 'sf90', name: 'Ferrari SF90 Stradale', brand: 'Ferrari', cat: '義大利超跑',
+      hp: 1000, mass: 1570, zeroTo100: 2.5, topSpeed: 340, drive: 'AWD', grip: 1.48,
+      style: 'supercar', length: 4.71, width: 1.97, height: 1.19, color: 0xd50000, accent: 0x15181c, caliper: 0xffd600
+    },
+    {
+      id: 'revuelto', name: 'Lamborghini Revuelto', brand: 'Lamborghini', cat: 'V12 旗艦超跑',
+      hp: 1015, mass: 1772, zeroTo100: 2.5, topSpeed: 350, drive: 'AWD', grip: 1.46,
+      style: 'hypercar', length: 4.95, width: 2.03, height: 1.16, color: 0xffb300, accent: 0x14171c, caliper: 0xff6f00
+    },
+    {
+      id: 'chiron', name: 'Bugatti Chiron Super Sport', brand: 'Bugatti', cat: '極速王者',
+      hp: 1600, mass: 1995, zeroTo100: 2.4, topSpeed: 440, drive: 'AWD', grip: 1.50,
+      style: 'hypercar', length: 4.79, width: 2.04, height: 1.21, color: 0x0d47a1, accent: 0x11151c, caliper: 0x29b6f6
+    },
+    // --- 14 Iconic Sports Cars, JDM Legends & Hypercars ---
+    {
+      id: 'rx7_fd', name: 'Mazda RX-7 Spirit R (FD3S)', brand: 'Mazda', cat: '經典轉子跑車',
+      hp: 280, mass: 1270, zeroTo100: 4.9, topSpeed: 255, drive: 'RWD', grip: 1.26,
+      style: 'coupe', length: 4.28, width: 1.76, height: 1.23, color: 0x1565c0, accent: 0x12161b, caliper: 0xd32f2f
+    },
+    {
+      id: 'nsx_na2', name: 'Honda NSX-R (NA2)', brand: 'Honda', cat: '東瀛法拉利',
+      hp: 290, mass: 1270, zeroTo100: 4.8, topSpeed: 270, drive: 'RWD', grip: 1.32,
+      style: 'supercar', length: 4.43, width: 1.81, height: 1.17, color: 0xf6f4ee, accent: 0x15181c, caliper: 0xb71c1c
+    },
+    {
+      id: 'skyline_r34', name: 'Nissan Skyline GT-R V-Spec II (R34)', brand: 'Nissan', cat: '經典戰神',
+      hp: 330, mass: 1560, zeroTo100: 4.7, topSpeed: 265, drive: 'AWD', grip: 1.34,
+      style: 'coupe', length: 4.60, width: 1.78, height: 1.36, color: 0x1e66c8, accent: 0x12161b, caliper: 0xd4a017
+    },
+    {
+      id: 'lexus_lfa', name: 'Lexus LFA Nürburgring', brand: 'Lexus', cat: 'V10 天籟跑車',
+      hp: 562, mass: 1480, zeroTo100: 3.7, topSpeed: 325, drive: 'RWD', grip: 1.40,
+      style: 'supercar', length: 4.50, width: 1.89, height: 1.22, color: 0xf97316, accent: 0x14171c, caliper: 0xdc2626
+    },
+    {
+      id: 'aston_vantage', name: 'Aston Martin Vantage F1', brand: 'Aston Martin', cat: '英倫GT跑車',
+      hp: 535, mass: 1570, zeroTo100: 3.5, topSpeed: 314, drive: 'RWD', grip: 1.35,
+      style: 'coupe', wingType: 'swan_neck', length: 4.46, width: 1.94, height: 1.27, color: 0x0f4c3a, accent: 0x161a1f, caliper: 0xd9f99d
+    },
+    {
+      id: 'audi_r8_v10', name: 'Audi R8 V10 Performance', brand: 'Audi', cat: '德系V10超跑',
+      hp: 620, mass: 1595, zeroTo100: 3.1, topSpeed: 331, drive: 'AWD', grip: 1.42,
+      style: 'supercar', length: 4.43, width: 1.94, height: 1.24, color: 0x64748b, accent: 0x11151b, caliper: 0xef4444
+    },
+    {
+      id: 'corvette_z06', name: 'Chevrolet Corvette Z06 (C8)', brand: 'Chevrolet', cat: '美式V8超跑',
+      hp: 670, mass: 1561, zeroTo100: 2.6, topSpeed: 312, drive: 'RWD', grip: 1.44,
+      style: 'supercar', wingType: 'swan_neck', length: 4.69, width: 2.02, height: 1.23, color: 0xeab308, accent: 0x14171c, caliper: 0xea580c
+    },
+    {
+      id: 'amg_gt_bs', name: 'Mercedes-AMG GT Black Series', brand: 'Mercedes-AMG', cat: '紐柏林戰神',
+      hp: 730, mass: 1540, zeroTo100: 3.1, topSpeed: 325, drive: 'RWD', grip: 1.47,
+      style: 'supercar', wingType: 'swan_neck', length: 4.54, width: 1.99, height: 1.26, color: 0xf97316, accent: 0x111419, caliper: 0xfacc15
+    },
+    {
+      id: 'ferrari_f40', name: 'Ferrari F40', brand: 'Ferrari', cat: '傳奇經典超跑',
+      hp: 478, mass: 1254, zeroTo100: 3.8, topSpeed: 324, drive: 'RWD', grip: 1.36,
+      style: 'supercar', wingType: 'f40', length: 4.36, width: 1.97, height: 1.12, color: 0xdc0000, accent: 0x151515, caliper: 0xb91c1c
+    },
+    {
+      id: 'ferrari_296', name: 'Ferrari 296 GTB', brand: 'Ferrari', cat: '義式油電超跑',
+      hp: 830, mass: 1470, zeroTo100: 2.9, topSpeed: 330, drive: 'RWD', grip: 1.46,
+      style: 'supercar', length: 4.56, width: 1.96, height: 1.19, color: 0xb91c1c, accent: 0xfacc15, caliper: 0xfbbf24
+    },
+    {
+      id: 'huracan_sto', name: 'Lamborghini Huracán STO', brand: 'Lamborghini', cat: '場地競技超跑',
+      hp: 640, mass: 1339, zeroTo100: 3.0, topSpeed: 310, drive: 'RWD', grip: 1.48,
+      style: 'supercar', wingType: 'swan_neck', length: 4.55, width: 1.94, height: 1.22, color: 0x0284c7, accent: 0xf97316, caliper: 0xf97316
+    },
+    {
+      id: 'taycan_turbo_gt', name: 'Porsche Taycan Turbo GT', brand: 'Porsche', cat: '純電紐柏林王',
+      hp: 1034, mass: 2220, zeroTo100: 2.2, topSpeed: 305, drive: 'AWD', grip: 1.42, ev: true,
+      style: 'coupe', wingType: 'swan_neck', length: 4.97, width: 1.99, height: 1.38, color: 0x6d28d9, accent: 0x14171c, caliper: 0x22c55e
+    },
+    {
+      id: 'pagani_utopia', name: 'Pagani Utopia', brand: 'Pagani', cat: '義式藝術神獸',
+      hp: 864, mass: 1280, zeroTo100: 2.8, topSpeed: 355, drive: 'RWD', grip: 1.48,
+      style: 'hypercar', length: 4.67, width: 2.04, height: 1.16, color: 0xd6d3d1, accent: 0x1c1917, caliper: 0xef4444
+    },
+    {
+      id: 'koenigsegg_jesko', name: 'Koenigsegg Jesko Absolut', brand: 'Koenigsegg', cat: '500km/h 神獸',
+      hp: 1600, mass: 1320, zeroTo100: 2.5, topSpeed: 500, drive: 'RWD', grip: 1.52,
+      style: 'hypercar', wingType: 'swan_neck', length: 4.61, width: 2.03, height: 1.21, color: 0x334155, accent: 0xf97316, caliper: 0xf97316
+    },
+  ];
+
+  // Taiwan National Freeway No. 1 (中山高速公路 0K–372.7K) & Global City Presets
+  const DRIVE_SPOTS = [
+    { id: 'current_ap', label: '✈️ 目前機場航廈外', dynamic: true },
+    { id: 'tw_n1_keelung', label: '🛣️ 國道1號 中山高 · 基隆端 0K 起點', lat: 25.1282, lon: 121.7418, hdg: 222, highway: '國道1號 中山高速公路 (0K)', n1: true },
+    { id: 'tw_n1_neihu', label: '🛣️ 國道1號 中山高 · 內湖 17K', lat: 25.0695, lon: 121.5845, hdg: 274, highway: '國道1號 中山高速公路 (17.5K)', n1: true },
+    { id: 'tw_n1_yuanshan', label: '🛣️ 國道1號 中山高 · 圓山高架 23K (台北)', lat: 25.0736, lon: 121.5295, hdg: 278, highway: '國道1號 中山高速公路 (23.2K)', n1: true },
+    { id: 'tw_n1_wuyang', label: '🛣️ 國道1號 五楊高架 · 泰山/林口 38K', lat: 25.0675, lon: 121.3945, hdg: 264, highway: '國道1號 五楊高架 (38K)', n1: true },
+    { id: 'tw_n1_linkou', label: '🛣️ 國道1號 中山高 · 林口 41K', lat: 25.0698, lon: 121.3712, hdg: 245, highway: '國道1號 中山高速公路 (41.2K)', n1: true },
+    { id: 'tw_n1_airport', label: '🛣️ 國道1號 中山高 · 桃園機場系統 52K', lat: 25.0365, lon: 121.2752, hdg: 215, highway: '國道1號 中山高速公路 (52.4K)', n1: true },
+    { id: 'tw_n1_hsinchu', label: '🛣️ 國道1號 中山高 · 新竹科學園區 95K', lat: 24.7962, lon: 121.0068, hdg: 196, highway: '國道1號 中山高速公路 (95.6K)', n1: true },
+    { id: 'tw_n1_sanyi', label: '🛣️ 國道1號 中山高 · 苗栗三義山坡段 150K', lat: 24.4045, lon: 120.7685, hdg: 204, highway: '國道1號 中山高速公路 (150.2K)', n1: true },
+    { id: 'tw_n1_taichung', label: '🛣️ 國道1號 中山高 · 台中中港 178K', lat: 24.1788, lon: 120.6352, hdg: 198, highway: '國道1號 中山高速公路 (178.6K)', n1: true },
+    { id: 'tw_n1_chiayi', label: '🛣️ 國道1號 中山高 · 嘉義嘉南平原 264K', lat: 23.4892, lon: 120.4108, hdg: 200, highway: '國道1號 中山高速公路 (264.3K)', n1: true },
+    { id: 'tw_n1_tainan', label: '🛣️ 國道1號 中山高 · 台南仁德 327K', lat: 22.9718, lon: 120.2492, hdg: 170, highway: '國道1號 中山高速公路 (327.4K)', n1: true },
+    { id: 'tw_n1_kaohsiung', label: '🛣️ 國道1號 中山高 · 高雄鼎金系統 362K', lat: 22.6715, lon: 120.3265, hdg: 175, highway: '國道1號 中山高速公路 (362.4K)', n1: true },
+    { id: 'tw_n1_kaohsiung_end', label: '🛣️ 國道1號 中山高 · 高雄端終點 372.7K', lat: 22.5835, lon: 120.3248, hdg: 205, highway: '國道1號 中山高速公路 (372.7K 終點)', n1: true },
+    { id: 'tw_n3_muzha', label: '🛣️ 國道3號 · 木柵/新店交流道', lat: 24.9852, lon: 121.5840, hdg: 215, highway: '國道3號 福爾摩沙高速公路' },
+    { id: 'tw_n5_yilan', label: '🛣️ 國道5號 · 頭城/宜蘭平原段', lat: 24.8325, lon: 121.7920, hdg: 185, highway: '國道5號 蔣渭水高速公路' },
+    { id: 'city_taipei101', label: '🏙️ 台北市 · 信義區 (台北101)', lat: 25.0339, lon: 121.5645, hdg: 90, highway: '台北市信義路五段' },
+    { id: 'city_tokyo', label: '🏙️ 東京 · 澀谷 / 銀座大道', lat: 35.6712, lon: 139.7649, hdg: 35, highway: '東京都中央通' },
+    { id: 'city_paris', label: '🏙️ 巴黎 · 香榭麗舍大道', lat: 48.8698, lon: 2.3075, hdg: 295, highway: 'Champs-Élysées' },
+    { id: 'city_nyc', label: '🏙️ 紐約 · 曼哈頓第五大道', lat: 40.7580, lon: -73.9855, hdg: 29, highway: 'Manhattan 5th Ave' },
+  ];
+
+  const CAR_GROUPS = ['台灣日常街車', '台灣特色車輛', '中央山脈越野 4x4', '經典跑車與超跑'];
+  const SPOT_GROUPS = ['台灣在地實景地標（可參觀互動）', '國道1號 中山高速公路', '台灣風景省道與公路', '中央山脈越野林道', '全球都市'];
+
+  function syncExternalCatalogs() {
+    const extraCars = (typeof window !== 'undefined' && window.SkyboundVehicles?.EXTRA_TAIWAN_VEHICLES) || [];
+    for (const v of extraCars) {
+      if (!v || !v.id) continue;
+      const idx = REAL_CARS.findIndex((c) => c.id === v.id);
+      if (idx >= 0) REAL_CARS[idx] = { ...REAL_CARS[idx], ...v };
+      else REAL_CARS.push(v);
+    }
+    const extraSpots = (typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.SCENIC_DRIVE_SPOTS) || [];
+    for (const s of extraSpots) {
+      if (!s || !s.id) continue;
+      const idx = DRIVE_SPOTS.findIndex((d) => d.id === s.id);
+      if (idx >= 0) DRIVE_SPOTS[idx] = { ...DRIVE_SPOTS[idx], ...s };
+      else DRIVE_SPOTS.push(s);
+    }
+    const extraLandmarks = (typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks?.LANDMARKS) || [];
+    for (const lm of extraLandmarks) {
+      if (!lm || !lm.id || !Number.isFinite(lm.lat) || !Number.isFinite(lm.lon)) continue;
+      const spotObj = {
+        id: lm.id,
+        label: lm.label || `🏛️ ${lm.name || lm.shortName || lm.id}`,
+        lat: lm.lat,
+        lon: lm.lon,
+        hdg: Number.isFinite(lm.hdg) ? lm.hdg : 0,
+        highway: lm.highway || lm.name || '台灣在地實景地標',
+        group: lm.group || '台灣在地實景地標（可參觀互動）',
+        isLandmark: true,
+        clearRadius: lm.clearRadius || 120,
+        tourStop0: Array.isArray(lm.tourStops) && lm.tourStops.length ? lm.tourStops[0] : null,
+        desc: lm.desc || ''
+      };
+      const idx = DRIVE_SPOTS.findIndex((d) => d.id === spotObj.id);
+      if (idx >= 0) DRIVE_SPOTS[idx] = { ...DRIVE_SPOTS[idx], ...spotObj };
+      else DRIVE_SPOTS.push(spotObj);
+    }
+  }
+  syncExternalCatalogs();
+
+  let ctx = null;
+  let mode = 'flight'; // 'flight' | 'drive' | 'walk'
+  let carId = 'gt3rs';
+  let carMesh = null;
+  let walkerMesh = null;
+  let hudEl = null;
+  let modeBarEl = null;
+
+  // Vehicle state
+  const car = {
+    x: 0, y: 0, z: 0,
+    vx: 0, vz: 0,
+    speed: 0, // signed forward m/s
+    heading: 0,
+    steer: 0,
+    rpm: 900,
+    gear: 1,
+    pitch: 0,
+    roll: 0,
+    wheelSpin: 0,
+    bounceY: 0,
+    bounceVy: 0,
+    prevGroundY: 0,
+    bumpPhase: 0,
+    headlights: true,
+    camView: 0, // 0=GTA Low Chase, 1=Classic Chase, 2=Hood/Cockpit
+    camLagYaw: 0,
+    camVibePhase: 0,
+    savedFlightFov: null,
+    latG: 0,
+    lonG: 0,
+    prevSpeed: 0,
+    prevGear: 1,
+    backfireTimer: 0,
+    skidCooldown: 0,
+    smokeCooldown: 0,
+    roadLabel: '',
+    baseSpotLabel: '',
+  };
+
+  // Pooled zero-GC GTA 6 / Forza Horizon Racing VFX (tire smoke, skidmarks, exhaust backfire flames)
+  const vfx = {
+    inited: false,
+    group: null,
+    smokePool: [],
+    smokeCursor: 0,
+    skidPool: [],
+    skidCursor: 0,
+    flameGroup: null,
+    flameOuterL: null,
+    flameOuterR: null,
+    flameInnerL: null,
+    flameInnerR: null,
+  };
+
+  function ensureRacingVfx() {
+    if (vfx.inited || !ctx?.scene || typeof THREE === 'undefined') return;
+    vfx.inited = true;
+    const grp = new THREE.Group();
+    grp.name = 'GroundExplorer_RacingVFX';
+
+    // 1. Rear-tire drift / braking smoke pool (36 zero-GC puffs)
+    const smokeGeo = new THREE.SphereGeometry(0.32, 8, 6);
+    for (let i = 0; i < 36; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xd8dee6,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(smokeGeo, mat);
+      mesh.visible = false;
+      grp.add(mesh);
+      vfx.smokePool.push({ mesh, mat, life: 0, maxLife: 0.75, vx: 0, vy: 0, vz: 0, baseScale: 1 });
+    }
+
+    // 2. Persistent dark rubber skidmark ring buffer (80 asphalt strips)
+    const skidGeo = new THREE.PlaneGeometry(0.28, 1.35);
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0d11,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3
+    });
+    for (let i = 0; i < 80; i++) {
+      const m = new THREE.Mesh(skidGeo, skidMat);
+      m.rotation.order = 'YXZ';
+      m.rotation.x = -Math.PI / 2;
+      m.visible = false;
+      m.renderOrder = 1;
+      grp.add(m);
+      vfx.skidPool.push(m);
+    }
+
+    // 3. Blue-orange exhaust backfire flame flashes (twin tips)
+    const flameGroup = new THREE.Group();
+    const outerGeo = new THREE.ConeGeometry(0.085, 0.52, 8);
+    outerGeo.rotateX(Math.PI / 2);
+    const innerGeo = new THREE.ConeGeometry(0.048, 0.34, 8);
+    innerGeo.rotateX(Math.PI / 2);
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0xff6a00,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending || 2
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending || 2
+    });
+    vfx.flameOuterL = new THREE.Mesh(outerGeo, outerMat);
+    vfx.flameOuterR = new THREE.Mesh(outerGeo, outerMat);
+    vfx.flameInnerL = new THREE.Mesh(innerGeo, innerMat);
+    vfx.flameInnerR = new THREE.Mesh(innerGeo, innerMat);
+    flameGroup.add(vfx.flameOuterL, vfx.flameOuterR, vfx.flameInnerL, vfx.flameInnerR);
+    flameGroup.visible = false;
+    grp.add(flameGroup);
+
+    vfx.flameGroup = flameGroup;
+    vfx.group = grp;
+    ctx.scene.add(grp);
+  }
+
+  function clearRacingVfx() {
+    if (!vfx.inited) return;
+    for (const p of vfx.smokePool) { p.life = 0; p.mesh.visible = false; }
+    for (const s of vfx.skidPool) { s.visible = false; }
+    if (vfx.flameGroup) vfx.flameGroup.visible = false;
+    car.backfireTimer = 0;
+  }
+
+  function spawnTireSmoke(x, y, z, vx, vz, intensity) {
+    const p = vfx.smokePool[vfx.smokeCursor];
+    vfx.smokeCursor = (vfx.smokeCursor + 1) % vfx.smokePool.length;
+    p.life = 0.001;
+    p.maxLife = 0.55 + Math.random() * 0.38;
+    p.vx = vx * 0.16 + (Math.random() - 0.5) * 1.4;
+    p.vy = 0.75 + Math.random() * 0.85;
+    p.vz = vz * 0.16 + (Math.random() - 0.5) * 1.4;
+    p.baseScale = 0.65 + intensity * 0.65;
+    p.mesh.position.set(x, y, z);
+    p.mesh.scale.setScalar(p.baseScale);
+    p.mat.opacity = Math.min(0.48, 0.22 + intensity * 0.26);
+    p.mesh.visible = true;
+  }
+
+  function spawnSkidPair(cx, groundY, cz, heading, halfTrack, rearOff, lenScale) {
+    const rx = Math.cos(heading), rz = -Math.sin(heading);
+    const fx = -Math.sin(heading), fz = -Math.cos(heading);
+    const baseZ = cz - fz * rearOff;
+    const baseX = cx - fx * rearOff;
+    for (const side of [-1, 1]) {
+      const m = vfx.skidPool[vfx.skidCursor];
+      vfx.skidCursor = (vfx.skidCursor + 1) % vfx.skidPool.length;
+      m.position.set(baseX + rx * halfTrack * side, groundY + 0.045, baseZ + rz * halfTrack * side);
+      m.rotation.set(-Math.PI / 2, heading, 0, 'YXZ');
+      m.scale.set(1, Math.max(0.8, Math.min(2.4, lenScale)), 1);
+      m.visible = true;
+    }
+  }
+
+  function updateRacingVfx(dt, spec, postCenter, slipRatio, isBraking, speedAbs, isUnpaved, fx, fz) {
+    ensureRacingVfx();
+    if (!vfx.inited) return;
+
+    // 1. Update active tire smoke puffs
+    for (let i = 0; i < vfx.smokePool.length; i++) {
+      const p = vfx.smokePool[i];
+      if (p.life <= 0) continue;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        p.life = 0;
+        p.mesh.visible = false;
+        continue;
+      }
+      const t = p.life / p.maxLife;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      const sc = p.baseScale * (1 + t * 2.6);
+      p.mesh.scale.setScalar(sc);
+      p.mat.opacity = (1 - t) * (1 - t) * 0.42;
+    }
+
+    // 2. Emit rear-tire smoke & persistent asphalt skidmarks during drift or hard braking
+    const drifting = slipRatio > 0.22 && speedAbs > 8.0;
+    const hardBrake = isBraking && speedAbs > 15.0;
+    const intensity = Math.max(drifting ? slipRatio : 0, hardBrake ? Math.min(1, speedAbs / 38) : 0);
+    const halfTrack = (spec.width || 1.82) * 0.44;
+    const rearOff = (spec.length || 4.6) * 0.30;
+    const rx = Math.cos(car.heading), rz = -Math.sin(car.heading);
+
+    car.smokeCooldown = Math.max(0, car.smokeCooldown - dt);
+    car.skidCooldown = Math.max(0, car.skidCooldown - dt);
+    if (intensity > 0.15 && spec.style !== 'scooter') {
+      if (car.smokeCooldown <= 0) {
+        car.smokeCooldown = 0.032;
+        const bx = car.x - fx * rearOff, bz = car.z - fz * rearOff;
+        spawnTireSmoke(bx - rx * halfTrack, postCenter + 0.24, bz - rz * halfTrack, fx * car.speed, fz * car.speed, intensity);
+        spawnTireSmoke(bx + rx * halfTrack, postCenter + 0.24, bz + rz * halfTrack, fx * car.speed, fz * car.speed, intensity);
+      }
+      if (!isUnpaved && car.skidCooldown <= 0) {
+        car.skidCooldown = Math.max(0.024, 0.85 / Math.max(10, speedAbs));
+        spawnSkidPair(car.x, postCenter, car.z, car.heading, halfTrack, rearOff, speedAbs * 0.045);
+      }
+    }
+
+    // 3. Exhaust backfire blue-orange flame flash on high-RPM shift or Shift boost
+    if (car.backfireTimer > 0 && !spec.ev && spec.style !== 'scooter' && spec.style !== 'bus') {
+      car.backfireTimer = Math.max(0, car.backfireTimer - dt);
+      const pulse = 0.75 + Math.random() * 0.55;
+      const rearDist = (spec.length || 4.6) * 0.54;
+      const exSpread = (spec.id === 'gt3rs' || spec.id === 'pagani_utopia') ? 0.10 : (spec.width || 1.82) * 0.22;
+      const ey = car.y + 0.34;
+      vfx.flameGroup.visible = true;
+      vfx.flameGroup.position.set(car.x - fx * rearDist, ey, car.z - fz * rearDist);
+      vfx.flameGroup.rotation.set(car.pitch, car.heading, car.roll, 'YXZ');
+      vfx.flameOuterL.position.set(-exSpread, 0, 0.18 * pulse);
+      vfx.flameOuterR.position.set(exSpread, 0, 0.18 * pulse);
+      vfx.flameInnerL.position.set(-exSpread, 0, 0.10 * pulse);
+      vfx.flameInnerR.position.set(exSpread, 0, 0.10 * pulse);
+      vfx.flameOuterL.scale.set(pulse, pulse, pulse * 1.15);
+      vfx.flameOuterR.scale.set(pulse, pulse, pulse * 1.15);
+      vfx.flameInnerL.scale.set(pulse, pulse, pulse);
+      vfx.flameInnerR.scale.set(pulse, pulse, pulse);
+    } else if (vfx.flameGroup) {
+      vfx.flameGroup.visible = false;
+    }
+  }
+
+  // Walker state
+  const walker = {
+    x: 0, y: 0, z: 0,
+    vy: 0,
+    yaw: 0,
+    pitch: -0.05,
+    onGround: true,
+    bobPhase: 0,
+    thirdPerson: false,
+  };
+
+  // Input state
+  const input = {
+    fwd: false, back: false, left: false, right: false,
+    brake: false, boost: false,
+    dragLook: false, lastPointerX: 0, lastPointerY: 0,
+    orbitYaw: 0, orbitPitch: 0.14,
+  };
+
+  function getCarSpec(id) {
+    return REAL_CARS.find((c) => c.id === id) || REAL_CARS[0];
+  }
+
+  function buildCarModel(spec) {
+    if (typeof window !== 'undefined' && window.SkyboundVehicles?.buildDetailedVehicle) {
+      const detailed = window.SkyboundVehicles.buildDetailedVehicle(THREE, spec);
+      if (detailed) return detailed.group || detailed;
+    }
+    const g = new THREE.Group();
+    g.name = 'RealCar_' + spec.id;
+    const L = spec.length, W = spec.width, H = spec.height;
+    const paintMat = new THREE.MeshPhysicalMaterial({
+      color: spec.color,
+      roughness: 0.16,
+      metalness: 0.55,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({ color: spec.accent, roughness: 0.35, metalness: 0.45 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x101c28, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.82 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x171a1f, roughness: 0.85, metalness: 0.05 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e0, roughness: 0.22, metalness: 0.88 });
+    const caliperMat = new THREE.MeshStandardMaterial({ color: spec.caliper, roughness: 0.3, metalness: 0.4 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xeef8ff, emissiveIntensity: 2.2 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.6 });
+
+    const wheelR = spec.style === 'suv' ? 0.42 : (spec.style === 'supercar' || spec.style === 'hypercar' ? 0.35 : 0.33);
+    const bodyBaseY = wheelR * 0.72;
+    const lowerH = spec.style === 'suv' ? H * 0.48 : (spec.style === 'supercar' || spec.style === 'hypercar' ? H * 0.44 : H * 0.42);
+
+    // Lower body chassis
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, lowerH, L), paintMat);
+    body.position.set(0, bodyBaseY + lowerH * 0.5, 0);
+    body.castShadow = true;
+    g.add(body);
+
+    // Front aero splitter & rear diffuser
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(W * 0.96, 0.08, 0.35), accentMat);
+    splitter.position.set(0, bodyBaseY + 0.04, -L * 0.49);
+    g.add(splitter);
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, 0.14, 0.32), accentMat);
+    diffuser.position.set(0, bodyBaseY + 0.08, L * 0.49);
+    g.add(diffuser);
+
+    // Cabin greenhouse tailored to style
+    const cabinW = W * (spec.style === 'suv' ? 0.90 : 0.80);
+    const cabinH = Math.max(0.38, H - bodyBaseY - lowerH);
+    const cabinL = L * (spec.style === 'suv' ? 0.66 : spec.style === 'hatch' ? 0.56 : spec.style === 'sedan' ? 0.50 : 0.42);
+    const cabinZ = spec.style === 'suv' ? L * 0.09 : (spec.style === 'supercar' || spec.style === 'hypercar' ? L * 0.02 : L * 0.05);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(cabinW, cabinH, cabinL), glassMat);
+    cabin.position.set(0, bodyBaseY + lowerH + cabinH * 0.48, cabinZ);
+    g.add(cabin);
+
+    // Roof cap
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.94, 0.07, cabinL * 0.78), paintMat);
+    roof.position.set(0, bodyBaseY + lowerH + cabinH * 0.96, cabinZ);
+    g.add(roof);
+
+    // Rear GT wing / spoiler + Swan-neck track wings for sports & supercars
+    if (['supercar', 'hypercar', 'hatch', 'coupe'].includes(spec.style)) {
+      const wingH = (spec.wingType === 'swan_neck' || spec.id === 'gt3rs' || spec.id === 'civic_typer') ? 0.34 : (spec.wingType === 'f40' ? 0.42 : 0.16);
+      const wingW = spec.wingType === 'f40' ? W * 0.96 : W * 0.90;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.055, spec.wingType === 'swan_neck' ? 0.34 : 0.28), spec.wingType === 'f40' ? paintMat : accentMat);
+      wing.position.set(0, bodyBaseY + lowerH + wingH, L * 0.44);
+      g.add(wing);
+      for (const sx of (spec.wingType === 'f40' ? [-0.92, 0.92] : [-0.42, 0.42])) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.06, wingH, 0.18), spec.wingType === 'f40' ? paintMat : accentMat);
+        strut.position.set(sx * W * 0.5, bodyBaseY + lowerH + wingH * 0.5, L * 0.43);
+        g.add(strut);
+      }
+    }
+    // Supercar aerodynamic sloped nose cone, side air-intake blades, rear louver engine cover & exhausts
+    if (['coupe', 'supercar', 'hypercar'].includes(spec.style)) {
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(W * 0.88, lowerH * 0.48, L * 0.26), paintMat);
+      nose.position.set(0, bodyBaseY + lowerH * 0.38, -L * 0.41);
+      nose.rotation.x = 0.18;
+      g.add(nose);
+      if (spec.style === 'supercar' || spec.style === 'hypercar') {
+        for (const sx of [-1, 1]) {
+          const intake = new THREE.Mesh(new THREE.BoxGeometry(0.10, lowerH * 0.55, L * 0.28), accentMat);
+          intake.position.set(sx * (W * 0.48), bodyBaseY + lowerH * 0.55, L * 0.08);
+          g.add(intake);
+        }
+        const deckLid = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.72, 0.08, L * 0.24), accentMat);
+        deckLid.position.set(0, bodyBaseY + lowerH + 0.05, L * 0.27);
+        deckLid.rotation.x = -0.14;
+        g.add(deckLid);
+      }
+      if (!spec.ev) {
+        for (const ex of [-W * 0.22, -W * 0.12, W * 0.12, W * 0.22]) {
+          const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 8), rimMat);
+          tip.rotation.x = Math.PI / 2;
+          tip.position.set(ex, bodyBaseY + 0.14, L * 0.505);
+          g.add(tip);
+        }
+      }
+    }
+    // Full-width LED rear lightbar on modern supercars
+    if (['supercar', 'hypercar', 'coupe'].includes(spec.style) && spec.id !== 'ferrari_f40') {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, 0.04, 0.06), tailMat);
+      bar.position.set(0, bodyBaseY + lowerH * 0.68, L * 0.502);
+      g.add(bar);
+    }
+    // Spare wheel on back for AMG G63
+    if (spec.style === 'suv') {
+      const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 20), accentMat);
+      spare.rotation.x = Math.PI / 2;
+      spare.position.set(0, bodyBaseY + lowerH * 0.65, L * 0.52);
+      g.add(spare);
+    }
+
+    // LED Headlights & Taillights
+    const hlY = bodyBaseY + lowerH * 0.68;
+    for (const sx of [-1, 1]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(W * 0.22, 0.11, 0.08), headMat);
+      hl.position.set(sx * W * 0.34, hlY, -L * 0.50);
+      g.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(W * 0.26, 0.10, 0.08), tailMat);
+      tl.position.set(sx * W * 0.32, hlY, L * 0.50);
+      g.add(tl);
+    }
+    // Headlight spotlight beam
+    const beam = new THREE.SpotLight(0xfff8e7, 2.2, 85, 0.52, 0.5, 1.4);
+    beam.position.set(0, hlY + 0.1, -L * 0.48);
+    const beamTarget = new THREE.Object3D();
+    beamTarget.position.set(0, 0, -28);
+    g.add(beamTarget);
+    beam.target = beamTarget;
+    g.add(beam);
+
+    // 4 Wheels with steering pivots & brake calipers
+    const wheelPivots = [];
+    const wheelSpinners = [];
+    const wheelPositions = [
+      [-W * 0.47, wheelR, -L * 0.30, true],
+      [W * 0.47, wheelR, -L * 0.30, true],
+      [-W * 0.47, wheelR, L * 0.30, false],
+      [W * 0.47, wheelR, L * 0.30, false],
+    ];
+    for (const [wx, wy, wz, isFront] of wheelPositions) {
+      const pivot = new THREE.Group();
+      pivot.position.set(wx, wy, wz);
+      const spinner = new THREE.Group();
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, 0.26, 20), tireMat);
+      tire.rotation.z = Math.PI / 2;
+      spinner.add(tire);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 0.66, wheelR * 0.66, 0.275, 12), rimMat);
+      rim.rotation.z = Math.PI / 2;
+      spinner.add(rim);
+      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.14, wheelR * 0.45, wheelR * 0.32), caliperMat);
+      cal.position.set(wx < 0 ? 0.04 : -0.04, 0.04, 0.10);
+      pivot.add(cal);
+      pivot.add(spinner);
+      g.add(pivot);
+      wheelSpinners.push(spinner);
+      if (isFront) wheelPivots.push(pivot);
+    }
+
+    g.userData = { wheelPivots, wheelSpinners, beam, tailMat };
+    return g;
+  }
+
+  function buildWalkerAvatar() {
+    const g = new THREE.Group();
+    g.name = 'PilotWalkerAvatar';
+    const suit = new THREE.MeshStandardMaterial({ color: 0x162438, roughness: 0.7 });
+    const shirt = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.6 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe6be9a, roughness: 0.7 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xf5c542, roughness: 0.3, metalness: 0.7 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), shirt);
+    torso.position.y = 1.18;
+    g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), skin);
+    head.position.y = 1.64;
+    g.add(head);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.08, 12), suit);
+    cap.position.y = 1.75;
+    g.add(cap);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.03), gold);
+    badge.position.set(0, 1.75, -0.14);
+    g.add(badge);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.84, 0.18), suit);
+    legL.position.set(-0.12, 0.42, 0);
+    const legR = legL.clone();
+    legR.position.x = 0.12;
+    g.add(legL, legR);
+    g.userData = { legL, legR };
+    return g;
+  }
+
+  // Unified road/terrain surface query (中山高 + 台灣省道/林道/NLSC路網 + 開放山野地形)
+  function getSurfaceInfo(x, z) {
+    const baseG = ctx ? ctx.renderedGround(x, z) : 0;
+    const n1Hit = (typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.sampleRoadSurface?.(x, z)) || null;
+    const twHit = (typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.sampleRoadSurface?.(x, z)) || null;
+
+    // Give 國道1號 strict priority whenever on the N1 freeway deck so perpendicular connector ramps never hijack N1!
+    if (n1Hit && n1Hit.onRoad) {
+      const deckY = Math.max(baseG, n1Hit.deckY);
+      const elevH = Math.max(n1Hit.elevatedH || 0, deckY - baseG);
+      return {
+        onRoad: true,
+        deckY,
+        groundY: baseG,
+        elevatedH: elevH,
+        halfW: n1Hit.halfW || window.SkyboundTaiwanN1Freeway?.ROAD_HALF_W || 13.0,
+        lateral: n1Hit.lateral || 0,
+        seg: n1Hit.seg || null,
+        surfaceType: 'asphalt',
+        gripMul: 1.0,
+        roadName: `國道1號 中山高 · ${n1Hit.directionHint} ${n1Hit.km}K · ${n1Hit.interchange}`,
+        isN1: true,
+      };
+    }
+    if (twHit && twHit.onRoad) {
+      const st = twHit.surfaceType || 'asphalt';
+      const defaultGrip = st === 'gravel_offroad' ? 0.78 : (st === 'mountain_pass' ? 0.92 : (st === 'offroad' ? 0.65 : 1.0));
+      const deckY = Math.max(baseG, twHit.deckY);
+      const elevH = Math.max(twHit.elevatedH || 0, deckY - baseG);
+      return {
+        onRoad: true,
+        deckY,
+        groundY: baseG,
+        elevatedH: elevH,
+        halfW: twHit.halfW || 6.0,
+        lateral: twHit.lateral || 0,
+        seg: twHit.seg || null,
+        surfaceType: st,
+        gripMul: twHit.gripMul ?? defaultGrip,
+        roadName: twHit.roadName || '',
+        isN1: false,
+      };
+    }
+    const lmFloorY = (typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks?.getFloorY?.(x, z));
+    if (lmFloorY !== null && lmFloorY !== undefined && Number.isFinite(lmFloorY)) {
+      const lmNear = window.SkyboundInteractiveLandmarks?.getNearbyLandmark?.(x, z, 260);
+      const lmObj = lmNear?.landmark || lmNear;
+      return {
+        onRoad: true,
+        deckY: Math.max(baseG, lmFloorY),
+        groundY: baseG,
+        elevatedH: Math.max(0, lmFloorY - baseG),
+        halfW: 0,
+        lateral: 0,
+        seg: null,
+        surfaceType: 'asphalt',
+        gripMul: 0.96,
+        roadName: lmObj?.name || lmObj?.shortName ? `${lmObj.name || lmObj.shortName}` : '台灣實景地標廣場',
+        isN1: false,
+        isLandmark: true,
+      };
+    }
+    return {
+      onRoad: false,
+      deckY: baseG,
+      groundY: baseG,
+      elevatedH: 0,
+      halfW: 0,
+      lateral: 0,
+      seg: null,
+      surfaceType: 'offroad',
+      gripMul: 0.65,
+      roadName: '',
+      isN1: false,
+    };
+  }
+
+  function getSurfaceY(x, z) {
+    return getSurfaceInfo(x, z).deckY;
+  }
+
+  function getWalkFloorY(x, z) {
+    const lmY = typeof window !== 'undefined' ? window.SkyboundInteractiveLandmarks?.getFloorY?.(x, z) : null;
+    if (lmY !== null && lmY !== undefined && Number.isFinite(lmY)) return lmY;
+    const interiorY = typeof window !== 'undefined' ? window.SkyboundAirportInterior?.getFloorY?.(x, z) : null;
+    if (interiorY !== null && interiorY !== undefined && Number.isFinite(interiorY)) return interiorY;
+    return getSurfaceY(x, z);
+  }
+
+  function formatRoadBadge(surf, elevM, spec) {
+    const alt = Math.max(0, Math.round(elevM || 0)).toLocaleString('en-US');
+    const st = surf?.surfaceType || 'offroad';
+    const is4x4 = Boolean(spec?.offroad);
+    let icon = '🌲';
+    let surfaceTag = is4x4 ? '越野4x4' : '山野泥土';
+    if (surf?.isLandmark) {
+      icon = '🏛️';
+      surfaceTag = '實景地標廣場';
+    } else if (surf?.isN1) {
+      icon = '🛣️';
+      surfaceTag = '國道柏油';
+    } else if (st === 'gravel_offroad') {
+      icon = '🚙';
+      surfaceTag = is4x4 ? '越野4x4 · 碎石林道' : '碎石林道';
+    } else if (st === 'mountain_pass') {
+      icon = '🏔️';
+      surfaceTag = is4x4 ? '高山公路 · 越野4x4' : '高山彎道';
+    } else if (st === 'asphalt' && surf?.onRoad) {
+      icon = '🛣️';
+      surfaceTag = is4x4 ? '柏油 · 4x4' : '柏油公路';
+    } else if (elevM >= 1500) {
+      icon = '🏔️';
+    }
+    const name = (surf?.onRoad && surf.roadName)
+      ? surf.roadName
+      : (car.baseSpotLabel || (elevM >= 800 ? '中央山脈高山越野' : '自由探索路線'));
+    return `${icon} ${name} · 海拔 ${alt}m · ${surfaceTag}`;
+  }
+
+  // Stream high-detail 373km 中山高, full Taiwan NLSC/scenic/off-road network, mountain flora, and 1:1 interactive landmarks
+  function refreshLocalHighwayDeck(cx, cz) {
+    if (!ctx || !ctx.scene) return;
+    window.SkyboundTaiwanN1Freeway?.refreshNear?.(ctx.scene, cx, cz, ctx.lonLatToWorld, ctx.renderedGround);
+    if (window.SkyboundTaiwanRoads) {
+      window.SkyboundTaiwanRoads.ensureNlscLoaded?.(ctx.lonLatToWorld, ctx.renderedGround);
+      window.SkyboundTaiwanRoads.refreshNear?.(ctx.scene, cx, cz, ctx.lonLatToWorld, ctx.renderedGround);
+    }
+    window.SkyboundTaiwanScenic?.refreshNear?.(ctx.scene, cx, cz, ctx.lonLatToWorld, ctx.renderedGround, ctx.isNight?.() ?? false);
+    window.SkyboundInteractiveLandmarks?.refreshNear?.(ctx.scene, cx, cz, ctx.lonLatToWorld, ctx.renderedGround);
+  }
+
+  function swapCarModel(id) {
+    carId = id;
+    const spec = getCarSpec(id);
+    if (carMesh && carMesh.parent) {
+      carMesh.parent.remove(carMesh);
+    }
+    carMesh = buildCarModel(spec);
+    carMesh.visible = (mode === 'drive');
+    if (carMesh?.userData?.beam) carMesh.userData.beam.visible = car.headlights;
+    if (ctx?.scene) ctx.scene.add(carMesh);
+    if (hudEl) {
+      const sel = hudEl.querySelector('#geCarSelect');
+      if (sel && sel.value !== id) sel.value = id;
+    }
+    updateHudDom();
+  }
+
+  function resetSuspension(groundY) {
+    car.bounceY = 0;
+    car.bounceVy = 0;
+    car.prevGroundY = groundY;
+    car.bumpPhase = 0;
+  }
+
+  function snapSpawnToTopRoadDeck(tx, tz, thdg, preferN1, searchRadiusM = 60) {
+    // 1. Snap onto N1 Freeway top deck when N1 spot or within corridor
+    if (typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.findNearestSegment) {
+      const n1Radius = preferN1 ? 260 : searchRadiusM;
+      const n1Hit = window.SkyboundTaiwanN1Freeway.findNearestSegment(tx, tz, n1Radius);
+      if (n1Hit && n1Hit.seg) {
+        const s = n1Hit.seg;
+        const t = Math.max(0, Math.min(1, Number.isFinite(n1Hit.t) ? n1Hit.t : 0.5));
+        const px = s.ax + s.dx * t;
+        const pz = s.az + s.dz * t;
+        const rx = s.dz / (s.len || 1);
+        const rz = -s.dx / (s.len || 1);
+        return {
+          x: px + rx * 5.8, // Southbound middle lane cleanly on top deck
+          z: pz + rz * 5.8,
+          hdg: s.southHdg
+        };
+      }
+    }
+    // 2. Snap onto Taiwan scenic / expressway / off-road top deck when nearby
+    if (typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.findNearestScenicSegment) {
+      const twHit = window.SkyboundTaiwanRoads.findNearestScenicSegment(tx, tz, searchRadiusM);
+      if (twHit && twHit.seg) {
+        const s = twHit.seg;
+        const t = Math.max(0, Math.min(1, Number.isFinite(twHit.t) ? twHit.t : 0.5));
+        const px = s.ax + s.dx * t;
+        const pz = s.az + s.dz * t;
+        const rx = s.dz / (s.len || 1);
+        const rz = -s.dx / (s.len || 1);
+        const laneOff = s.divided ? Math.min(5.2, (s.halfW || 10) * 0.45) : 0;
+        const fwdHdg = s.southHdg;
+        const revHdg = Math.atan2(s.dx, s.dz);
+        const diffFwd = Math.abs(Math.atan2(Math.sin(fwdHdg - thdg), Math.cos(fwdHdg - thdg)));
+        const diffRev = Math.abs(Math.atan2(Math.sin(revHdg - thdg), Math.cos(revHdg - thdg)));
+        const alignedHdg = (!s.divided && diffRev < diffFwd) ? revHdg : fwdHdg;
+        return {
+          x: px + rx * laneOff,
+          z: pz + rz * laneOff,
+          hdg: alignedHdg
+        };
+      }
+    }
+    return { x: tx, z: tz, hdg: thdg };
+  }
+
+  function teleportToSpot(spotId) {
+    syncExternalCatalogs();
+    const spot = DRIVE_SPOTS.find((s) => s.id === spotId);
+    if (!spot || !ctx) return;
+    let tx, tz, thdg;
+    if (spot.dynamic) {
+      const ap = ctx.getCurrentAirport?.();
+      const ac = ctx.getAircraftPos?.();
+      tx = (ac ? ac.x : (ap?.x || 0)) + 26;
+      tz = (ac ? ac.z : (ap?.z || 0)) + 18;
+      thdg = ap?.axis || 0;
+      car.baseSpotLabel = ap ? `${ap.code} 機場聯絡道` : '機場聯絡道';
+    } else if (ctx.lonLatToWorld) {
+      const p = ctx.lonLatToWorld(spot.lon, spot.lat);
+      tx = p.x;
+      tz = p.z;
+      thdg = (spot.hdg || 0) * Math.PI / 180;
+      if (spot.isLandmark && spot.tourStop0) {
+        tx += spot.tourStop0.dx || 0;
+        tz += spot.tourStop0.dz || 0;
+        if (Number.isFinite(spot.tourStop0.yaw)) thdg = spot.tourStop0.yaw;
+      }
+      car.baseSpotLabel = spot.highway || spot.label;
+    } else {
+      return;
+    }
+    // Sync terrain chunks at full resolution and build nearby road decks BEFORE snapping onto top deck
+    ctx.syncExplorerFocus?.(tx, 0, tz);
+    refreshLocalHighwayDeck(tx, tz);
+
+    const snapped = (spot.dynamic || spot.isLandmark)
+      ? { x: tx, z: tz, hdg: thdg }
+      : snapSpawnToTopRoadDeck(tx, tz, thdg, Boolean(spot.n1), spot.n1 ? 260 : 90);
+    car.x = snapped.x;
+    car.z = snapped.z;
+    car.heading = snapped.hdg;
+    car.speed = 0; car.vx = 0; car.vz = 0; car.steer = 0;
+
+    // Refresh road deck centered on snapped lane position so elevations & ribbons match 1:1
+    refreshLocalHighwayDeck(car.x, car.z);
+    const postSurf = getSurfaceInfo(car.x, car.z);
+    car.y = postSurf.deckY + 0.05;
+    resetSuspension(postSurf.deckY);
+    walker.x = spot.isLandmark ? car.x : (car.x + 3.2);
+    walker.z = car.z;
+    walker.y = getWalkFloorY(walker.x, walker.z);
+    walker.yaw = car.heading;
+    car.roadLabel = formatRoadBadge(postSurf, postSurf.deckY, getCarSpec(carId));
+    // Also sync flight reference position so scenery/LOD/satellite streams around the car!
+    ctx.syncExplorerFocus?.(car.x, postSurf.deckY, car.z);
+    if (hudEl) {
+      const spotSel = hudEl.querySelector('#geSpotSelect');
+      if (spotSel && spotSel.value !== spotId) spotSel.value = spotId;
+    }
+    updateHudDom();
+  }
+
+  function enterAirportTerminal() {
+    if (!ctx) return;
+    const ap = ctx.getCurrentAirport?.();
+    if (!ap || !window.SkyboundAirportInterior) return;
+    // Sync high-res terrain chunks around the airport FIRST so terminal floor elevation matches 1:1
+    ctx.syncExplorerFocus?.(ap.x, ap.elevation || 0, ap.z);
+    const entry = window.SkyboundAirportInterior.ensureForAirport(ctx.scene, ap, ctx.renderedGround, true);
+    if (!entry) return;
+    setMode('walk');
+    walker.x = entry.x;
+    walker.y = entry.y;
+    walker.z = entry.z;
+    walker.yaw = entry.heading;
+    walker.pitch = 0;
+    car.roadLabel = `${ap.code} 航廈大廳內部`;
+    ctx.syncExplorerFocus?.(walker.x, walker.y, walker.z);
+    updateHudDom();
+  }
+
+  function setMode(nextMode) {
+    if (!ctx) return;
+    const prev = mode;
+    mode = nextMode;
+    const ap = ctx.getCurrentAirport?.();
+    if (ap && window.SkyboundAirportInterior) {
+      window.SkyboundAirportInterior.ensureForAirport(ctx.scene, ap, ctx.renderedGround);
+    }
+
+    if (mode === 'flight') {
+      if (carMesh) carMesh.visible = false;
+      if (walkerMesh) walkerMesh.visible = false;
+      clearRacingVfx();
+      if (ctx.camera && car.savedFlightFov !== null && Math.abs(ctx.camera.fov - car.savedFlightFov) > 0.05) {
+        ctx.camera.fov = car.savedFlightFov;
+        ctx.camera.updateProjectionMatrix?.();
+      }
+      window.SkyboundInteractiveLandmarks?.updateInteractionUI?.(1e9, 0, 1e9, null);
+      ctx.setFlightPaused?.(false);
+    } else if (mode === 'drive') {
+      if (ctx.camera && car.savedFlightFov === null) {
+        car.savedFlightFov = ctx.camera.fov || 60;
+      }
+      if (!carMesh) swapCarModel(carId);
+      if (prev === 'flight') {
+        const ac = ctx.getAircraftPos?.();
+        car.x = (ac?.x ?? 0) + 22;
+        car.z = (ac?.z ?? 0) + 14;
+        car.heading = ac?.heading ?? 0;
+        car.speed = 0;
+        car.baseSpotLabel = ap ? `${ap.code} 機場聯絡道` : '市區道路';
+      } else if (prev === 'walk') {
+        car.x = walker.x;
+        car.z = walker.z;
+        car.heading = walker.yaw;
+        car.speed = 0;
+      }
+      refreshLocalHighwayDeck(car.x, car.z);
+      const surf = getSurfaceInfo(car.x, car.z);
+      car.y = surf.deckY + 0.05;
+      resetSuspension(surf.deckY);
+      car.roadLabel = formatRoadBadge(surf, surf.deckY, getCarSpec(carId));
+      carMesh.visible = true;
+      if (walkerMesh) walkerMesh.visible = false;
+      ctx.setFlightPaused?.(true);
+    } else if (mode === 'walk') {
+      clearRacingVfx();
+      if (ctx.camera && car.savedFlightFov !== null && Math.abs(ctx.camera.fov - car.savedFlightFov) > 0.05) {
+        ctx.camera.fov = car.savedFlightFov;
+        ctx.camera.updateProjectionMatrix?.();
+      }
+      if (!walkerMesh) {
+        walkerMesh = buildWalkerAvatar();
+        ctx.scene.add(walkerMesh);
+      }
+      if (prev === 'flight') {
+        const ac = ctx.getAircraftPos?.();
+        walker.x = (ac?.x ?? 0) + 16;
+        walker.z = (ac?.z ?? 0) + 8;
+        walker.y = getWalkFloorY(walker.x, walker.z);
+        walker.yaw = ac?.heading ?? 0;
+      } else if (prev === 'drive') {
+        walker.x = car.x + Math.cos(car.heading) * 2.8;
+        walker.z = car.z - Math.sin(car.heading) * 2.8;
+        walker.y = getWalkFloorY(walker.x, walker.z);
+        walker.yaw = car.heading;
+      }
+      walker.vy = 0;
+      walker.onGround = true;
+      walkerMesh.visible = walker.thirdPerson;
+      ctx.setFlightPaused?.(true);
+    }
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('ge-ground-active', mode !== 'flight');
+    }
+    updateHudDom();
+  }
+
+  function buildCarOptionsHtml() {
+    syncExternalCatalogs();
+    const byGroup = new Map(CAR_GROUPS.map((g) => [g, []]));
+    for (const c of REAL_CARS) {
+      const grp = byGroup.has(c.group) ? c.group : '經典跑車與超跑';
+      byGroup.get(grp).push(c);
+    }
+    return CAR_GROUPS.map((grp) => {
+      const items = byGroup.get(grp);
+      if (!items || !items.length) return '';
+      const opts = items.map((c) => {
+        const tag = c.offroad ? ' · 4x4' : '';
+        return `<option value="${c.id}" ${c.id === carId ? 'selected' : ''}>${c.name} (${c.hp}hp${tag})</option>`;
+      }).join('');
+      return `<optgroup label="${grp}">${opts}</optgroup>`;
+    }).join('');
+  }
+
+  function classifySpotGroup(s) {
+    if (s.group === '台灣在地實景地標（可參觀互動）' || s.isLandmark) return '台灣在地實景地標（可參觀互動）';
+    if (s.n1 || s.group === '國道1號 中山高速公路') return '國道1號 中山高速公路';
+    if (s.group === '中央山脈越野林道' || s.offroad) return '中央山脈越野林道';
+    if (s.group === '台灣風景省道與公路' || (s.id && s.id.startsWith('tw_'))) return '台灣風景省道與公路';
+    return '全球都市';
+  }
+
+  function buildSpotOptionsHtml() {
+    syncExternalCatalogs();
+    const dynamicOpts = DRIVE_SPOTS.filter((s) => s.dynamic)
+      .map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    const byGroup = new Map(SPOT_GROUPS.map((g) => [g, []]));
+    for (const s of DRIVE_SPOTS) {
+      if (s.dynamic) continue;
+      byGroup.get(classifySpotGroup(s)).push(s);
+    }
+    const groupedHtml = SPOT_GROUPS.map((grp) => {
+      const items = byGroup.get(grp);
+      if (!items || !items.length) return '';
+      const opts = items.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+      return `<optgroup label="${grp}">${opts}</optgroup>`;
+    }).join('');
+    return dynamicOpts + groupedHtml;
+  }
+
+  function createUi() {
+    if (typeof document === 'undefined' || modeBarEl) return;
+    syncExternalCatalogs();
+    const style = document.createElement('style');
+    style.textContent = `
+      #geModeBar{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:42;display:flex;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(8,20,34,.78);border:1px solid rgba(125,211,252,.28);backdrop-filter:blur(8px);font:600 12px/1.2 system-ui,sans-serif;color:#e6f4ff}
+      #geModeBar[hidden]{display:none!important}
+      #geModeBar button{border:0;border-radius:999px;padding:6px 12px;background:transparent;color:#cde4f8;cursor:pointer;font:inherit;transition:.15s}
+      #geModeBar button.active{background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;box-shadow:0 2px 10px rgba(37,99,235,.4)}
+      #geHud{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:42;width:min(94vw,640px);padding:9px 14px;border-radius:14px;background:rgba(7,18,32,.84);border:1px solid rgba(125,211,252,.28);backdrop-filter:blur(10px);color:#eaf6ff;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+      #geHud[hidden]{display:none!important}
+      #geHud .ge-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+      #geHud .ge-speed{font:800 26px/1 ui-monospace,monospace;color:#38bdf8;letter-spacing:-1px}
+      #geHud .ge-unit{font:600 12px/1 system-ui;color:#94a3b8;margin-left:4px}
+      #geHud .ge-gear{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#0f2942;border:1px solid #38bdf8;font:800 15px monospace;color:#ffd54f}
+      #geHud select,#geHud button{background:#0f243a;color:#e8f4ff;border:1px solid rgba(125,211,252,.3);border-radius:8px;padding:4px 8px;font:600 12px system-ui;cursor:pointer}
+      #geHud button:hover{background:#183858}
+      #geHud .ge-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+      #geHud:not(.ge-pickers-open) .ge-picker-row{display:flex;flex-wrap:nowrap;gap:6px}
+      #geHud .ge-picker-row select{flex:1 1 0;min-width:0}
+      #geHud .ge-rpm-bar{height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:5px 0}
+      #geHud .ge-rpm-fill{height:100%;width:15%;background:linear-gradient(90deg,#38bdf8,#4ade80,#facc15,#ef4444);transition:width .06s}
+      #geHud .ge-telem{display:flex;align-items:center;gap:8px}
+      #geHud .ge-arc-wrap{position:relative;width:46px;height:36px;display:grid;place-items:center;flex-shrink:0}
+      #geHud .ge-arc-svg{position:absolute;inset:0;width:46px;height:36px;overflow:visible}
+      #geHud .ge-arc-wrap .ge-gear{width:22px;height:22px;font-size:13px;border-radius:6px;margin-top:4px}
+      #geHud .ge-gmeter{position:relative;width:32px;height:32px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.16),rgba(9,18,32,.9));border:1px solid rgba(125,211,252,.35);flex-shrink:0}
+      #geHud .ge-gmeter::before,#geHud .ge-gmeter::after{content:'';position:absolute;background:rgba(125,211,252,.22)}
+      #geHud .ge-gmeter::before{left:50%;top:3px;bottom:3px;width:1px}
+      #geHud .ge-gmeter::after{top:50%;left:3px;right:3px;height:1px}
+      #geHud .ge-gdot{position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;transform:translate(-50%,-50%)}
+      #geHud .ge-gval{font:700 10px/1 ui-monospace,monospace;color:#7dd3fc;min-width:30px}
+      #geHud .ge-hint{color:#94a3b8;font-size:11px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+      #geTouchPad{display:none;margin-top:8px;justify-content:space-between;gap:8px}
+      #geTouchPad button{padding:12px 16px;font-size:15px;user-select:none;-webkit-user-select:none;touch-action:none}
+      body.ge-ground-active #glassReadouts,body.ge-ground-active #attitudePanel,body.ge-ground-active #desktopControlDeck,body.ge-ground-active #reticle,body.ge-ground-active #waypointChip,body.ge-ground-active #flightGuide,body.ge-ground-active #stats,body.ge-ground-active .keys{display:none!important}
+      @media (pointer:coarse){#geTouchPad{display:flex}}
+    `;
+    document.head.appendChild(style);
+
+    modeBarEl = document.createElement('div');
+    modeBarEl.id = 'geModeBar';
+    modeBarEl.hidden = true;
+    modeBarEl.innerHTML = `
+      <button type="button" data-ge-mode="flight" class="active">✈️ 飛行</button>
+      <button type="button" data-ge-mode="drive">🚗 開車</button>
+      <button type="button" data-ge-mode="walk">🚶 走路</button>
+      <button type="button" id="geEnterTerminalBtn" title="直接進入目前機場航廈大廳">🏢 航廈內部</button>
+    `;
+    document.body.appendChild(modeBarEl);
+
+    modeBarEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ge-mode]');
+      if (btn) { setMode(btn.dataset.geMode); return; }
+      if (e.target.closest('#geEnterTerminalBtn')) enterAirportTerminal();
+    });
+
+    hudEl = document.createElement('div');
+    hudEl.id = 'geHud';
+    hudEl.hidden = true;
+    hudEl.innerHTML = `
+      <div class="ge-top">
+        <div class="ge-telem">
+          <div class="ge-arc-wrap" id="geArcWrap" title="RPM & Gear">
+            <svg class="ge-arc-svg" viewBox="0 0 46 36" aria-hidden="true">
+              <path d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="3.4" stroke-linecap="round"/>
+              <path d="M 35 12 A 18 18 0 0 1 40 31" fill="none" stroke="rgba(239,68,68,0.45)" stroke-width="3.4" stroke-linecap="round"/>
+              <path id="geRpmArc" d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="84" stroke-dashoffset="72"/>
+            </svg>
+            <span class="ge-gear" id="geGear">1</span>
+          </div>
+          <span class="ge-speed" id="geSpeed">0</span><span class="ge-unit" id="geUnit">km/h</span>
+          <div class="ge-gmeter" id="geGMeter" title="Live Lat/Lon G-Force"><span class="ge-gdot" id="geGDot"></span></div>
+          <span class="ge-gval" id="geGVal">0.0G</span>
+          <span id="geRoadName" style="color:#7dd3fc;font-weight:700;margin-left:4px"></span>
+        </div>
+        <div class="ge-controls">
+          <button type="button" id="gePickerToggle">🚗 換車／傳送</button>
+          <button type="button" id="geCamToggle">🎥 視角</button>
+          <button type="button" id="geBackFlight">✈️ 回到駕駛艙</button>
+        </div>
+      </div>
+      <div class="ge-picker-row" id="gePickerRow">
+        <select id="geCarSelect" aria-label="選擇實車">${buildCarOptionsHtml()}</select>
+        <select id="geSpotSelect" aria-label="快速傳送公路與城市">${buildSpotOptionsHtml()}</select>
+      </div>
+      <div class="ge-rpm-bar" id="geRpmWrap"><div class="ge-rpm-fill" id="geRpmFill"></div></div>
+      <div class="ge-hint">
+        <span id="geSpecText"></span>
+        <span id="geKeyHint">W/S 加速倒車 · A/D 轉向 · Space 煞車/跳躍 · Shift 衝刺 · E 地標參觀導覽 · C 切換視角 · 拖曳滑鼠環顧</span>
+      </div>
+      <div id="geTouchPad">
+        <div style="display:flex;gap:6px">
+          <button type="button" data-ge-hold="left">◀</button>
+          <button type="button" data-ge-hold="right">▶</button>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button type="button" data-ge-hold="brake">煞車</button>
+          <button type="button" data-ge-hold="back">倒車</button>
+          <button type="button" data-ge-hold="fwd">油門</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(hudEl);
+
+    hudEl.querySelector('#geCarSelect').addEventListener('change', (e) => { swapCarModel(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
+    hudEl.querySelector('#geSpotSelect').addEventListener('change', (e) => { teleportToSpot(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
+    hudEl.querySelector('#gePickerToggle').addEventListener('click', () => hudEl.classList.toggle('ge-pickers-open'));
+    hudEl.querySelector('#geBackFlight').addEventListener('click', () => setMode('flight'));
+    hudEl.querySelector('#geCamToggle').addEventListener('click', () => {
+      if (mode === 'drive') {
+        car.camView = (car.camView + 1) % 3;
+        const camLabels = ['🎥 低角追逐', '🎥 經典追逐', '🎥 車頭視角'];
+        const btn = hudEl.querySelector('#geCamToggle');
+        if (btn) btn.textContent = camLabels[car.camView] || '🎥 視角';
+      } else if (mode === 'walk') {
+        walker.thirdPerson = !walker.thirdPerson;
+        if (walkerMesh) walkerMesh.visible = walker.thirdPerson;
+      }
+    });
+
+    hudEl.querySelectorAll('[data-ge-hold]').forEach((btn) => {
+      const k = btn.dataset.geHold;
+      const set = (v) => (e) => { e.preventDefault(); input[k] = v; };
+      btn.addEventListener('pointerdown', set(true));
+      btn.addEventListener('pointerup', set(false));
+      btn.addEventListener('pointerleave', set(false));
+      btn.addEventListener('pointercancel', set(false));
+    });
+
+    // Keyboard & pointer look handlers when in drive/walk mode
+    window.addEventListener('keydown', (e) => {
+      if (mode === 'flight') return;
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      const code = e.code;
+      if (code === 'KeyW' || code === 'ArrowUp') { input.fwd = true; e.preventDefault(); }
+      else if (code === 'KeyS' || code === 'ArrowDown') { input.back = true; e.preventDefault(); }
+      else if (code === 'KeyA' || code === 'ArrowLeft') { input.left = true; e.preventDefault(); }
+      else if (code === 'KeyD' || code === 'ArrowRight') { input.right = true; e.preventDefault(); }
+      else if (code === 'Space') { input.brake = true; e.preventDefault(); }
+      else if (code === 'ShiftLeft' || code === 'ShiftRight') input.boost = true;
+      else if (code === 'KeyC') {
+        if (mode === 'drive') {
+          car.camView = (car.camView + 1) % 3;
+          const camLabels = ['🎥 低角追逐', '🎥 經典追逐', '🎥 車頭視角'];
+          const btn = hudEl?.querySelector('#geCamToggle');
+          if (btn) btn.textContent = camLabels[car.camView] || '🎥 視角';
+        } else { walker.thirdPerson = !walker.thirdPerson; if (walkerMesh) walkerMesh.visible = walker.thirdPerson; }
+      } else if (code === 'KeyE') {
+        if (window.SkyboundInteractiveLandmarks?.triggerInteract?.()) {
+          e.preventDefault();
+        }
+      } else if (code === 'KeyH' && mode === 'drive') {
+        car.headlights = !car.headlights;
+        if (carMesh?.userData?.beam) carMesh.userData.beam.visible = car.headlights;
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      const code = e.code;
+      if (code === 'KeyW' || code === 'ArrowUp') input.fwd = false;
+      else if (code === 'KeyS' || code === 'ArrowDown') input.back = false;
+      else if (code === 'KeyA' || code === 'ArrowLeft') input.left = false;
+      else if (code === 'KeyD' || code === 'ArrowRight') input.right = false;
+      else if (code === 'Space') input.brake = false;
+      else if (code === 'ShiftLeft' || code === 'ShiftRight') input.boost = false;
+    });
+    window.addEventListener('pointerdown', (e) => {
+      if (mode === 'flight') return;
+      if (e.target.closest('#geHud,#geModeBar,header')) return;
+      input.dragLook = true;
+      input.lastPointerX = e.clientX;
+      input.lastPointerY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!input.dragLook || mode === 'flight') return;
+      const dx = e.clientX - input.lastPointerX;
+      const dy = e.clientY - input.lastPointerY;
+      input.lastPointerX = e.clientX;
+      input.lastPointerY = e.clientY;
+      if (mode === 'walk') {
+        walker.yaw -= dx * 0.0045;
+        walker.pitch = Math.max(-1.15, Math.min(1.15, walker.pitch - dy * 0.0045));
+      } else {
+        input.orbitYaw -= dx * 0.005;
+        input.orbitPitch = Math.max(0.04, Math.min(0.85, input.orbitPitch + dy * 0.004));
+      }
+    });
+    window.addEventListener('pointerup', () => { input.dragLook = false; });
+  }
+
+  function updateHudDom() {
+    if (!modeBarEl || !hudEl) return;
+    modeBarEl.querySelectorAll('[data-ge-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.geMode === mode);
+    });
+    hudEl.hidden = (mode === 'flight');
+    if (mode === 'flight') return;
+    const isDrive = mode === 'drive';
+    const spec = getCarSpec(carId);
+    hudEl.querySelector('#geCarSelect').hidden = !isDrive;
+    hudEl.querySelector('#geRpmWrap').hidden = !isDrive;
+    hudEl.querySelector('#geGear').hidden = !isDrive;
+    const arcWrap = hudEl.querySelector('#geArcWrap');
+    if (arcWrap) arcWrap.hidden = !isDrive;
+    const gMeter = hudEl.querySelector('#geGMeter');
+    if (gMeter) gMeter.hidden = !isDrive;
+    const gVal = hudEl.querySelector('#geGVal');
+    if (gVal) gVal.hidden = !isDrive;
+    hudEl.querySelector('#geUnit').textContent = isDrive ? 'km/h' : 'm/s';
+    hudEl.querySelector('#geSpecText').textContent = isDrive
+      ? `${spec.name} · ${spec.hp} hp · 0-100 ${spec.zeroTo100}s · 極速 ${spec.topSpeed} km/h · ${spec.drive}`
+      : '🚶 步行探索模式 · 可走進機場航廈大廳或台灣實景地標（按 E 參觀導覽）';
+    hudEl.querySelector('#geRoadName').textContent = car.roadLabel || '';
+  }
+
+  function updateCarPhysics(dt) {
+    const spec = getCarSpec(carId);
+    const maxV = spec.topSpeed / 3.6;
+    // Calibrate launch acceleration to authentic 0-100 km/h (27.78 m/s)
+    const launchAccel = Math.min(14.5, (27.78 / spec.zeroTo100) * 1.12);
+    const powerW = spec.hp * 745.7;
+    const speedAbs = Math.abs(car.speed);
+    const fx = -Math.sin(car.heading), fz = -Math.cos(car.heading);
+
+    // Query road/terrain surface before acceleration & grip calculation
+    const surf = getSurfaceInfo(car.x, car.z);
+    const gCenter = surf.deckY;
+    const gFront = getSurfaceY(car.x + fx * 2.2, car.z + fz * 2.2);
+    const gRight = getSurfaceY(car.x - fz * 1.0, car.z + fx * 1.0);
+    const slopeAngle = Math.atan2(gFront - gCenter, 2.2);
+    const sinSlope = Math.sin(slopeAngle);
+
+    // Surface-dependent grip (asphalt 1.0, mountain_pass 0.92, gravel_offroad 0.78, open offroad 0.65 — boosted for 4x4s)
+    let surfGripMul = surf.gripMul;
+    if (spec.offroad) {
+      if (surf.surfaceType === 'gravel_offroad') surfGripMul = Math.min(1.12, surfGripMul + 0.26);
+      else if (surf.surfaceType === 'offroad') surfGripMul = Math.min(1.04, surfGripMul + 0.30);
+      else if (surf.surfaceType === 'mountain_pass') surfGripMul = 1.0;
+    }
+    const effectiveGrip = spec.grip * surfGripMul;
+    const isUnpaved = surf.surfaceType === 'gravel_offroad' || surf.surfaceType === 'offroad';
+
+    // 4x4 Low-Range hill-climb torque boost on steep Central Mountain Range slopes (climbs 35°+ peaks smoothly)
+    const offroad4L = Boolean(spec.offroad && (sinSlope > 0.04 || isUnpaved));
+    const lowRangeMul = offroad4L ? (1.0 + Math.min(2.8, Math.max(0.35, sinSlope * 4.5))) : 1.0;
+
+    let accel = 0;
+    if (input.fwd) {
+      const powerAccel = (powerW * lowRangeMul) / (spec.mass * Math.max(6.5, speedAbs));
+      const accelCap = Math.min(15.5, launchAccel * lowRangeMul);
+      accel = Math.min(accelCap, powerAccel) * Math.min(1.15, surfGripMul);
+      if (input.boost) accel *= 1.12;
+    } else if (input.back) {
+      const revBoost = spec.offroad ? 1.35 : 1.0;
+      accel = car.speed > 1.5 ? -16.5 * effectiveGrip : -6.2 * revBoost * Math.min(1.1, surfGripMul);
+    }
+    const isBraking = Boolean(input.brake || (input.back && car.speed > 1));
+    if (input.brake) {
+      const decel = 18.0 * effectiveGrip;
+      if (Math.abs(car.speed) < decel * dt) car.speed = 0;
+      else car.speed -= Math.sign(car.speed) * decel * dt;
+    }
+
+    // Slope gravity along travel axis (with static hill-hold when stopped on steep slopes)
+    const hillHold = !input.fwd && !input.back && Math.abs(car.speed) < 0.35;
+    const slopeGravity = hillHold ? 0 : 9.81 * sinSlope;
+
+    // Aerodynamic drag + surface rolling resistance
+    const dragK = (powerW / (spec.mass * maxV * maxV * maxV)) * 0.92;
+    const rollResist = 0.22 + (isUnpaved ? (spec.offroad ? 0.32 : 1.15) : 0);
+    const dragDecel = dragK * car.speed * Math.abs(car.speed) + Math.sign(car.speed) * rollResist;
+    const offroadTopScale = (isUnpaved && !spec.offroad) ? 0.62 : 1.0;
+    car.speed += (accel - dragDecel - slopeGravity) * dt;
+    car.speed = Math.max(-16, Math.min(maxV * 1.02 * offroadTopScale, car.speed));
+    if (!input.fwd && !input.back && Math.abs(car.speed) < 0.08) car.speed = 0;
+
+    // Realistic Bicycle-Model + Tire Friction-Circle High-Speed Steering
+    // Enforces physical lateral G-force ceiling (~0.95G street / ~1.15G 4x4 / ~1.45G GT3/hypercar)
+    // so high-speed lane changes & corners feel grounded instead of arcade 20G snapping.
+    const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const maxSteer = 0.56 / (1 + Math.pow(speedAbs / 12.5, 1.55));
+    const steerRate = targetSteer !== 0 ? (speedAbs > 18 ? 4.2 : 7.2) : 9.8;
+    car.steer += (targetSteer * maxSteer - car.steer) * Math.min(1, dt * steerRate);
+
+    const turnGrip = Math.min(1.08, 0.45 + 0.55 * surfGripMul);
+    const wheelbase = Math.max(2.35, spec.length * 0.62);
+    const kinematicTurn = (car.speed / wheelbase) * Math.tan(car.steer) * turnGrip;
+    const isTrackCar = spec.style === 'supercar' || spec.style === 'hypercar';
+    const maxLatAccel = effectiveGrip * 9.81 * (isTrackCar ? 1.04 : (spec.offroad ? 0.88 : 0.92));
+    // Understeer & tire friction-circle ceiling: |v * omega| <= a_lat_max
+    const physMaxTurn = maxLatAccel / Math.max(4.5, speedAbs);
+    const brakeUndersteer = input.brake && speedAbs > 14 ? 0.78 : 1.0;
+    const clampedAbsTurn = Math.min(Math.abs(kinematicTurn), physMaxTurn * brakeUndersteer);
+    const turnRate = Math.sign(kinematicTurn) * clampedAbsTurn;
+    car.heading += turnRate * dt;
+
+    // Cornering tire-scrub drag when pushing near or past the lateral friction limit
+    const latDemand = Math.abs(kinematicTurn) * speedAbs;
+    const slipRatio = Math.max(0, Math.min(1, (latDemand - maxLatAccel * 0.62) / Math.max(2.5, maxLatAccel)));
+    if (slipRatio > 0 && speedAbs > 6) {
+      car.speed -= Math.sign(car.speed) * slipRatio * (isUnpaved ? 5.6 : 3.8) * dt;
+    }
+
+    // Move car in world XZ with subtle slip-angle feel at the limit (heading 0 = -Z forward)
+    const slipAngle = Math.max(-0.14, Math.min(0.14, -Math.sign(turnRate) * slipRatio * (isUnpaved ? 0.13 : 0.065)));
+    const travelHeading = car.heading + slipAngle;
+    const fx2 = -Math.sin(travelHeading), fz2 = -Math.cos(travelHeading);
+    car.x += fx2 * car.speed * dt;
+    car.z += fz2 * car.speed * dt;
+
+    // Freeway guardrail & central concrete median barrier containment:
+    // - On elevated viaducts (elevatedH > 1.5m), keep vehicle safely within outer guardrails ±(halfW - 1.3) so it NEVER falls off into piers below!
+    // - On divided expressways (N1 / N3 / N5), keep southbound & northbound vehicles clear of the central concrete median barrier (|lateral| >= 1.9m)!
+    const isDividedFreeway = Boolean(surf.onRoad && (surf.isN1 || surf.seg?.divided));
+    if (surf.onRoad && (surf.elevatedH > 1.5 || isDividedFreeway) && surf.seg) {
+      let guardHit = null;
+      if (surf.isN1 && typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.findNearestSegment) {
+        guardHit = window.SkyboundTaiwanN1Freeway.findNearestSegment(car.x, car.z, 36);
+      } else if (!surf.isN1 && typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.findNearestScenicSegment) {
+        guardHit = window.SkyboundTaiwanRoads.findNearestScenicSegment(car.x, car.z, 36);
+      }
+      const gSeg = guardHit?.seg || surf.seg;
+      if (gSeg && gSeg.len > 0.5) {
+        const l2 = gSeg.dx * gSeg.dx + gSeg.dz * gSeg.dz;
+        const projT = Math.max(0, Math.min(1, ((car.x - gSeg.ax) * gSeg.dx + (car.z - gSeg.az) * gSeg.dz) / (l2 || 1)));
+        const projX = gSeg.ax + gSeg.dx * projT;
+        const projZ = gSeg.az + gSeg.dz * projT;
+        const rightX = gSeg.dz / gSeg.len;
+        const rightZ = -gSeg.dx / gSeg.len;
+        const lat = (car.x - projX) * rightX + (car.z - projZ) * rightZ;
+        const halfW = surf.isN1 ? (window.SkyboundTaiwanN1Freeway?.ROAD_HALF_W || 13.0) : (gSeg.halfW || surf.halfW || 10.0);
+        const maxLat = Math.max(2.4, halfW - 1.3);
+        const minMedianLat = 1.9;
+        let clampedLat = lat;
+        let hitWall = false;
+
+        if (surf.elevatedH > 1.5 && Math.abs(clampedLat) > maxLat) {
+          clampedLat = Math.sign(clampedLat) * maxLat;
+          hitWall = true;
+        }
+        if (isDividedFreeway) {
+          const prevLat = (Number.isFinite(surf.lateral) && Math.abs(surf.lateral) > 0.25) ? surf.lateral : lat;
+          const laneSide = prevLat >= 0 ? 1 : -1;
+          if (clampedLat * laneSide < minMedianLat) {
+            clampedLat = laneSide * minMedianLat;
+            hitWall = true;
+          }
+        }
+        if (hitWall) {
+          car.x = projX + rightX * clampedLat;
+          car.z = projZ + rightZ * clampedLat;
+          // Gentle guardrail / median deflection along travel direction
+          const fwdHdg = gSeg.southHdg;
+          const revHdg = Math.atan2(gSeg.dx, gSeg.dz);
+          const dFwd = Math.atan2(Math.sin(fwdHdg - car.heading), Math.cos(fwdHdg - car.heading));
+          const dRev = Math.atan2(Math.sin(revHdg - car.heading), Math.cos(revHdg - car.heading));
+          const deltaHdg = Math.abs(dFwd) <= Math.abs(dRev) ? dFwd : dRev;
+          car.heading += deltaHdg * Math.min(1, dt * 12 + 0.35);
+          car.speed *= 0.90;
+        }
+      }
+    }
+
+    // Re-sample ground height at new XZ for smooth deck contact & suspension spring-damper bounce
+    const postSurf = getSurfaceInfo(car.x, car.z);
+    const postCenter = postSurf.deckY;
+    const postFront = getSurfaceY(car.x + fx2 * 2.2, car.z + fz2 * 2.2);
+    const postRight = getSurfaceY(car.x - fz2 * 1.0, car.z + fx2 * 1.0);
+    car.y = postCenter + 0.05;
+
+    const roughAmp = postSurf.surfaceType === 'offroad' ? 0.105
+      : postSurf.surfaceType === 'gravel_offroad' ? 0.062
+      : postSurf.surfaceType === 'mountain_pass' ? 0.014 : 0.004;
+    car.bumpPhase += speedAbs * dt * 2.4;
+    const bumpTarget = (roughAmp > 0.01 && speedAbs > 0.8)
+      ? (Math.sin(car.bumpPhase * 3.1) * 0.55 + Math.sin(car.bumpPhase * 7.3) * 0.45) * roughAmp * Math.min(1.4, speedAbs / 10)
+      : 0;
+    const dGround = Math.max(-0.4, Math.min(0.4, postCenter - car.prevGroundY));
+    car.prevGroundY = postCenter;
+    car.bounceVy -= dGround * 3.2;
+
+    const travel = spec.suspensionTravel || (spec.offroad ? 0.24 : 0.10);
+    const springK = spec.offroad ? 72 : 110;
+    const damperC = spec.offroad ? 9.5 : 14.0;
+    const springForce = -springK * (car.bounceY - bumpTarget) - damperC * car.bounceVy;
+    car.bounceVy += springForce * dt;
+    car.bounceY = Math.max(-travel, Math.min(travel, car.bounceY + car.bounceVy * dt));
+
+    const bumpRoll = isUnpaved && speedAbs > 1.2 ? Math.sin(car.bumpPhase * 4.7) * roughAmp * 0.35 : 0;
+    const latAccelNow = turnRate * car.speed; // m/s^2, bounded to physical tire G
+    const rollStiff = isTrackCar ? 0.0038 : (spec.style === 'bus' || spec.style === 'van_4x4' || spec.style === 'suv' || spec.style === 'offroad_suv' ? 0.0072 : 0.0052);
+    const maxRollRad = isTrackCar ? 0.055 : 0.11;
+    const cornerRoll = Math.max(-maxRollRad, Math.min(maxRollRad, -latAccelNow * rollStiff));
+    const targetPitch = Math.atan2(postFront - postCenter, 2.2) + Math.max(-0.045, Math.min(0.045, accel * 0.0022));
+    const targetRoll = -Math.atan2(postRight - postCenter, 1.0) + cornerRoll + bumpRoll;
+    car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 10);
+    car.roll += (targetRoll - car.roll) * Math.min(1, dt * 9);
+
+    // Gear & RPM calculation + exhaust backfire detection on high-RPM shift / boost
+    const prevGear = car.prevGear;
+    const kmh = Math.abs(car.speed) * 3.6;
+    if (car.speed < -0.3) {
+      car.gear = 'R';
+      car.rpm = 1200 + kmh * 65;
+    } else if (spec.ev) {
+      car.gear = 'D';
+      car.rpm = 1000 + (kmh / spec.topSpeed) * 7500;
+    } else {
+      const gears = [0, 58, 102, 148, 198, 255, 320, 460];
+      let gNum = 1;
+      while (gNum < 7 && kmh > gears[gNum] * (spec.topSpeed / 310)) gNum++;
+      car.gear = gNum;
+      const gMax = gears[gNum] * (spec.topSpeed / 310);
+      const gMin = gears[gNum - 1] * (spec.topSpeed / 310);
+      car.rpm = 1100 + Math.max(0, Math.min(1, (kmh - gMin * 0.55) / Math.max(20, gMax - gMin * 0.55))) * 7100;
+    }
+    if (!spec.ev && typeof car.gear === 'number' && typeof prevGear === 'number' && car.gear !== prevGear && speedAbs > 14) {
+      car.backfireTimer = 0.16;
+    } else if (!spec.ev && input.boost && input.fwd && car.rpm > 6200 && Math.random() < dt * 5.0) {
+      car.backfireTimer = 0.11;
+    }
+    car.prevGear = car.gear;
+
+    // Smooth live Lat G & Lon G telemetry (in multiples of 9.81 m/s²)
+    const rawLonG = ((car.speed - car.prevSpeed) / Math.max(0.008, dt)) / 9.81;
+    car.prevSpeed = car.speed;
+    const rawLatG = latAccelNow / 9.81;
+    car.latG += (Math.max(-2.0, Math.min(2.0, rawLatG)) - car.latG) * Math.min(1, dt * 10);
+    car.lonG += (Math.max(-2.0, Math.min(2.0, rawLonG)) - car.lonG) * Math.min(1, dt * 10);
+
+    // Update 3D car mesh + detailed vehicle effects (police strobes, brake glow, rotor heat, suspension bounce)
+    car.wheelSpin += (car.speed / 0.35) * dt;
+    if (carMesh) {
+      const fallbackBounce = carMesh.userData?.suspensionBody ? 0 : car.bounceY * 0.5;
+      carMesh.position.set(car.x, car.y + fallbackBounce, car.z);
+      carMesh.rotation.order = 'YXZ';
+      carMesh.rotation.y = car.heading;
+      carMesh.rotation.x = car.pitch;
+      carMesh.rotation.z = car.roll;
+      carMesh.userData.wheelPivots?.forEach((p) => { p.rotation.y = car.steer; });
+      carMesh.userData.wheelSpinners?.forEach((s) => { s.rotation.x = -car.wheelSpin; });
+      if (window.SkyboundVehicles?.updateVehicleEffects) {
+        window.SkyboundVehicles.updateVehicleEffects(carMesh, dt, isBraking, car.speed, car.bounceY);
+      } else if (carMesh.userData.tailMat) {
+        carMesh.userData.tailMat.emissiveIntensity = isBraking ? 3.8 : 1.4;
+      }
+    }
+
+    // Update pooled GTA 6 / Forza racing VFX (rear-tire smoke, skidmarks, exhaust backfire flames)
+    updateRacingVfx(dt, spec, postCenter, slipRatio, isBraking, speedAbs, isUnpaved, fx2, fz2);
+
+    // Stream Taiwan roads, mountain scenery, live AI traffic & off-road dust/gravel VFX
+    refreshLocalHighwayDeck(car.x, car.z);
+    window.SkyboundTaiwanN1Freeway?.updateTraffic?.(dt, car.x, car.z);
+    window.SkyboundTaiwanScenic?.updateEffects?.(dt, {
+      x: car.x,
+      y: car.y,
+      z: car.z,
+      heading: car.heading,
+      speed: car.speed,
+      onDirt: postSurf.surfaceType === 'gravel_offroad' || postSurf.surfaceType === 'offroad',
+      surfaceType: postSurf.surfaceType,
+    });
+    car.roadLabel = formatRoadBadge(postSurf, postCenter, spec);
+    ctx.syncExplorerFocus?.(car.x, car.y, car.z);
+    window.SkyboundInteractiveLandmarks?.updateInteractionUI?.(car.x, car.y, car.z, teleportWalkerToLandmarkStop);
+
+    // GTA 6 / Forza Horizon Dynamic Racing Camera (Speed-reactive FOV 58° -> 74°, lateral lag, apex look-ahead, subtle vibration)
+    const cam = ctx.camera;
+    const speedNorm = Math.max(0, Math.min(1, kmh / 280));
+    const targetFov = 58 + speedNorm * 16 + (input.boost && input.fwd ? 2.2 : 0);
+    if (cam && Number.isFinite(cam.fov)) {
+      const nextFov = cam.fov + (targetFov - cam.fov) * Math.min(1, dt * 6.5);
+      if (Math.abs(nextFov - cam.fov) > 0.04) {
+        cam.fov = nextFov;
+        cam.updateProjectionMatrix?.();
+      }
+    }
+    // Subtle high-speed asphalt vibration above 130 km/h
+    car.camVibePhase += dt * (28 + speedNorm * 34);
+    const vibeAmp = kmh > 130 ? Math.min(0.022, ((kmh - 130) / 180) * 0.018) : 0;
+    const vibeY = Math.sin(car.camVibePhase) * vibeAmp;
+    const vibeX = Math.cos(car.camVibePhase * 1.37) * vibeAmp * 0.6;
+
+    // Cornering lateral lag yaw (smoothly trails car heading in turns so side profile shines)
+    const targetLagYaw = Math.max(-0.22, Math.min(0.22, -car.latG * 0.095));
+    car.camLagYaw += (targetLagYaw - car.camLagYaw) * Math.min(1, dt * 5.2);
+
+    if (car.camView === 2) {
+      // View 2: Hood / Cockpit racing view
+      cam.position.set(car.x + fx2 * 0.35 + vibeX, car.y + spec.height * 0.86 + vibeY, car.z + fz2 * 0.35);
+      cam.lookAt(car.x + fx2 * 35, car.y + spec.height * 0.78 + Math.sin(car.pitch) * 35, car.z + fz2 * 35);
+    } else {
+      // View 0 = GTA Low Chase (hero cinematic angle), View 1 = Classic Chase (wider freeway view)
+      const isLowChase = car.camView === 0;
+      if (!input.dragLook) input.orbitYaw *= Math.exp(-dt * 4.5);
+      const camYaw = car.heading + input.orbitYaw + car.camLagYaw;
+      const cfx = -Math.sin(camYaw), cfz = -Math.cos(camYaw);
+      const baseDist = (spec.style === 'bus' ? 12.6 : (isLowChase ? 6.1 : 7.8)) + Math.min(isLowChase ? 2.0 : 2.6, speedAbs * 0.036);
+      const backGroundY = ctx.renderedGround(car.x - cfx * baseDist, car.z - cfz * baseDist);
+      const dist = backGroundY > car.y + 2.8 ? baseDist * 0.72 : baseDist;
+      const nearBackGroundY = dist === baseDist ? backGroundY : ctx.renderedGround(car.x - cfx * dist, car.z - cfz * dist);
+      const baseHeight = spec.style === 'bus' ? 3.5 : (isLowChase ? 1.55 : 2.25);
+      const idealCamY = car.y + baseHeight + Math.sin(input.orbitPitch) * dist * (isLowChase ? 0.38 : 0.56);
+      const camY = Math.min(car.y + 4.8, Math.max(nearBackGroundY + 0.95, idealCamY)) + vibeY;
+      // Apex look-ahead into the corner
+      const rxCam = Math.cos(car.heading), rzCam = -Math.sin(car.heading);
+      const apexShift = -car.latG * (isLowChase ? 1.05 : 0.65);
+      cam.position.set(car.x - cfx * dist + vibeX, camY, car.z - cfz * dist);
+      cam.lookAt(car.x + fx2 * 5.2 + rxCam * apexShift, car.y + (isLowChase ? 0.62 : 0.48), car.z + fz2 * 5.2 + rzCam * apexShift);
+    }
+
+    // Update HUD numbers + GTA 6 / Forza SVG RPM Arc & Live G-Force Meter
+    if (hudEl) {
+      const rpmPct = Math.max(0, Math.min(1, car.rpm / 8500));
+      hudEl.querySelector('#geSpeed').textContent = Math.round(kmh);
+      hudEl.querySelector('#geGear').textContent = car.gear;
+      hudEl.querySelector('#geRpmFill').style.width = `${(rpmPct * 100).toFixed(1)}%`;
+      hudEl.querySelector('#geRoadName').textContent = car.roadLabel || '';
+      const rpmArc = hudEl.querySelector('#geRpmArc');
+      if (rpmArc) {
+        const dashOffset = (84 * (1 - rpmPct)).toFixed(1);
+        rpmArc.setAttribute?.('stroke-dashoffset', dashOffset);
+        const arcColor = rpmPct > 0.84 ? '#ef4444' : (rpmPct > 0.65 ? '#facc15' : '#38bdf8');
+        rpmArc.setAttribute?.('stroke', arcColor);
+      }
+      const gDot = hudEl.querySelector('#geGDot');
+      if (gDot && gDot.style) {
+        const gx = Math.max(-11, Math.min(11, -car.latG * 7.5));
+        const gy = Math.max(-11, Math.min(11, -car.lonG * 7.5));
+        gDot.style.transform = `translate(calc(-50% + ${gx.toFixed(1)}px), calc(-50% + ${gy.toFixed(1)}px))`;
+        const totalG = Math.hypot(car.latG, car.lonG);
+        gDot.style.background = totalG > 1.05 ? '#f97316' : '#38bdf8';
+        const gValEl = hudEl.querySelector('#geGVal');
+        if (gValEl) gValEl.textContent = `${totalG.toFixed(1)}G`;
+      }
+    }
+  }
+
+  function teleportWalkerToLandmarkStop(a, b, c, d) {
+    if (!ctx) return;
+    let tx, ty, tz, tyaw;
+    if (a && typeof a === 'object') {
+      tx = Number(a.x); ty = Number(a.y); tz = Number(a.z);
+      tyaw = Number.isFinite(a.yaw) ? a.yaw : (Number.isFinite(a.heading) ? a.heading : walker.yaw);
+    } else {
+      tx = Number(a); ty = Number(b); tz = Number(c);
+      tyaw = Number.isFinite(d) ? d : walker.yaw;
+    }
+    if (!Number.isFinite(tx) || !Number.isFinite(tz)) return;
+    if (mode !== 'walk') setMode('walk');
+    walker.x = tx;
+    walker.z = tz;
+    refreshLocalHighwayDeck(walker.x, walker.z);
+    const floorY = getWalkFloorY(tx, tz);
+    walker.y = Number.isFinite(ty) ? Math.max(ty, floorY) : floorY;
+    walker.yaw = tyaw;
+    walker.vy = 0;
+    walker.onGround = true;
+    ctx.syncExplorerFocus?.(walker.x, walker.y, walker.z);
+    updateHudDom();
+  }
+
+  function updateWalkPhysics(dt) {
+    const turnSpeed = 2.0;
+    if (input.left) walker.yaw += turnSpeed * dt;
+    if (input.right) walker.yaw -= turnSpeed * dt;
+
+    const moveSpeed = input.boost ? 6.2 : 2.1;
+    const fx = -Math.sin(walker.yaw), fz = -Math.cos(walker.yaw);
+    let moving = 0;
+    if (input.fwd) { walker.x += fx * moveSpeed * dt; walker.z += fz * moveSpeed * dt; moving = 1; }
+    if (input.back) { walker.x -= fx * moveSpeed * 0.7 * dt; walker.z -= fz * moveSpeed * 0.7 * dt; moving = 1; }
+
+    // Floor height: check 1:1 interactive landmark steps/floors, then airport interior floor, then road/terrain surface
+    const groundY = getWalkFloorY(walker.x, walker.z);
+    const wasOnGround = walker.onGround;
+
+    if (input.brake && walker.onGround) {
+      walker.vy = 4.6;
+      walker.onGround = false;
+    }
+    walker.vy -= 12.0 * dt;
+    walker.y += walker.vy * dt;
+    if (walker.y <= groundY) {
+      walker.y = groundY;
+      walker.vy = 0;
+      walker.onGround = true;
+    } else if (wasOnGround && walker.vy <= 0 && (walker.y - groundY) <= 0.65) {
+      // Smoothly follow descending landmark staircases without bouncing
+      walker.y = groundY;
+      walker.vy = 0;
+      walker.onGround = true;
+    }
+
+    if (moving && walker.onGround) walker.bobPhase += dt * (input.boost ? 12 : 7.5);
+    const bob = moving && walker.onGround ? Math.sin(walker.bobPhase) * 0.055 : 0;
+
+    if (walkerMesh) {
+      walkerMesh.position.set(walker.x, walker.y, walker.z);
+      walkerMesh.rotation.y = walker.yaw;
+      if (walkerMesh.userData.legL) {
+        const swing = moving ? Math.sin(walker.bobPhase) * 0.45 : 0;
+        walkerMesh.userData.legL.rotation.x = swing;
+        walkerMesh.userData.legR.rotation.x = -swing;
+      }
+    }
+
+    refreshLocalHighwayDeck(walker.x, walker.z);
+    window.SkyboundTaiwanScenic?.updateEffects?.(dt, null);
+    ctx.syncExplorerFocus?.(walker.x, walker.y, walker.z);
+    window.SkyboundInteractiveLandmarks?.updateInteractionUI?.(walker.x, walker.y, walker.z, teleportWalkerToLandmarkStop);
+    const nearLm = window.SkyboundInteractiveLandmarks?.getNearbyLandmark?.(walker.x, walker.z, 180);
+    const nearObj = nearLm?.landmark || nearLm;
+    if (nearObj && (nearObj.name || nearObj.shortName)) {
+      car.roadLabel = `🏛️ ${nearObj.name || nearObj.shortName} · 按 E 開啟導覽`;
+    }
+
+    const cam = ctx.camera;
+    const eyeY = walker.y + 1.72 + bob;
+    if (walker.thirdPerson) {
+      cam.position.set(walker.x - fx * 3.8, eyeY + 0.85, walker.z - fz * 3.8);
+      cam.lookAt(walker.x + fx * 6, eyeY + Math.sin(walker.pitch) * 6, walker.z + fz * 6);
+    } else {
+      cam.position.set(walker.x, eyeY, walker.z);
+      cam.lookAt(walker.x + fx * 15, eyeY + Math.sin(walker.pitch) * 15, walker.z + fz * 15);
+    }
+
+    if (hudEl) {
+      hudEl.querySelector('#geSpeed').textContent = (moving ? moveSpeed : 0).toFixed(1);
+      if (car.roadLabel) hudEl.querySelector('#geRoadName').textContent = car.roadLabel;
+    }
+  }
+
+  function ensureWorldStarted(onReady, opts) {
+    if (typeof window !== 'undefined') window.SkyboundCampaign?.closeHub?.();
+    if (typeof document !== 'undefined') {
+      const hub = document.getElementById('titleHub');
+      if (hub) hub.hidden = true;
+      document.body?.classList?.remove('title-hub-open');
+      document.body?.classList?.remove('map-entry-mode');
+      document.body?.classList?.remove('map-drawer-open');
+    }
+    if (!ctx?.getFlight?.() || opts?.forceRestart) {
+      if (ctx?.startWorld) {
+        ctx.startWorld(opts);
+      } else if (typeof document !== 'undefined') {
+        const startType = document.getElementById('startType');
+        if (startType) startType.value = opts?.startType || 'runway';
+        document.getElementById('fly')?.click();
+      }
+    }
+    if (ctx?.getFlight?.() || ctx?.startWorld) {
+      onReady();
+      setVisibleBar(true);
+    } else if (typeof setTimeout !== 'undefined') {
+      setTimeout(() => {
+        onReady();
+        setVisibleBar(true);
+      }, 60);
+    }
+  }
+
+  function teleportToCoords(target) {
+    if (!ctx || !ctx.lonLatToWorld || !target) return false;
+    const lat = Number(target.lat), lon = Number(target.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+    const p = ctx.lonLatToWorld(lon, lat);
+    let tx = p.x, tz = p.z;
+    let thdg = (Number.isFinite(target.headingDeg) ? target.headingDeg : (Number.isFinite(target.hdg) ? target.hdg : 0)) * Math.PI / 180;
+
+    // Build terrain at full resolution synchronously first so road & ground heights match 1:1
+    ctx.syncExplorerFocus?.(tx, 0, tz);
+    refreshLocalHighwayDeck(tx, tz);
+
+    // Snap cleanly onto top continuous road deck if within 45m of N1 or scenic highway (unless targeting a landmark plaza)
+    const inLandmarkPlaza = Boolean(target.isLandmark || (typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(tx, tz, 15)));
+    const snapped = inLandmarkPlaza ? { x: tx, z: tz, hdg: thdg } : snapSpawnToTopRoadDeck(tx, tz, thdg, false, 45);
+    tx = snapped.x;
+    tz = snapped.z;
+    thdg = snapped.hdg;
+    refreshLocalHighwayDeck(tx, tz);
+
+    const postSurf = getSurfaceInfo(tx, tz);
+    car.x = tx;
+    car.z = tz;
+    car.y = postSurf.deckY + (postSurf.onRoad ? 0.05 : 0.18);
+    car.heading = thdg;
+    car.speed = 0;
+    car.vx = 0;
+    car.vz = 0;
+    car.steer = 0;
+    resetSuspension(postSurf.deckY);
+
+    walker.x = inLandmarkPlaza ? tx : (tx + 3.2);
+    walker.z = tz;
+    walker.y = getWalkFloorY(walker.x, walker.z);
+    walker.yaw = thdg;
+    walker.vy = 0;
+    walker.onGround = true;
+
+    car.baseSpotLabel = target.label || '開放世界自訂地點';
+    car.roadLabel = formatRoadBadge(postSurf, postSurf.deckY, getCarSpec(carId));
+    ctx.syncExplorerFocus?.(car.x, postSurf.deckY, car.z);
+    updateHudDom();
+    return true;
+  }
+
+  function launchDirectDrive(targetCarId, targetSpotId) {
+    if (!ctx) return false;
+    syncExternalCatalogs();
+    ensureWorldStarted(() => {
+      swapCarModel(targetCarId || carId);
+      setMode('drive');
+      teleportToSpot(targetSpotId || 'tw_n1_wuyang');
+      setVisibleBar(true);
+    });
+    return true;
+  }
+
+  function launchDirectDriveAt(targetCarId, target) {
+    if (!ctx) return false;
+    syncExternalCatalogs();
+    const t = typeof target === 'string' ? { spotId: target } : (target || {});
+    ensureWorldStarted(() => {
+      swapCarModel(targetCarId || carId);
+      setMode('drive');
+      if (t.spotId && DRIVE_SPOTS.some((s) => s.id === t.spotId)) {
+        teleportToSpot(t.spotId);
+      } else if (Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lon))) {
+        teleportToCoords(t);
+      } else {
+        teleportToSpot('tw_n1_wuyang');
+      }
+      setVisibleBar(true);
+    }, { airportCode: t.airportCode });
+    return true;
+  }
+
+  function launchDirectWalk(target) {
+    if (!ctx) return false;
+    syncExternalCatalogs();
+    ensureWorldStarted(() => {
+      if (target === 'terminal') {
+        enterAirportTerminal();
+      } else {
+        setMode('walk');
+        if (target) {
+          teleportToSpot(target);
+          walker.y = getWalkFloorY(walker.x, walker.z);
+          car.roadLabel = formatRoadBadge(getSurfaceInfo(walker.x, walker.z), walker.y, { offroad: false });
+          updateHudDom();
+        }
+      }
+      setVisibleBar(true);
+    });
+    return true;
+  }
+
+  function launchDirectWalkAt(target) {
+    if (!ctx) return false;
+    syncExternalCatalogs();
+    if (target === 'terminal') return launchDirectWalk('terminal');
+    const t = typeof target === 'string' ? { spotId: target } : (target || {});
+    const wantAirportTerminal = Boolean(t.isAirport || (t.airportCode && !t.spotId));
+    ensureWorldStarted(() => {
+      if (wantAirportTerminal) {
+        enterAirportTerminal();
+      } else {
+        setMode('walk');
+        if (t.spotId && DRIVE_SPOTS.some((s) => s.id === t.spotId)) {
+          teleportToSpot(t.spotId);
+        } else if (Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lon))) {
+          teleportToCoords(t);
+        }
+        walker.y = getWalkFloorY(walker.x, walker.z);
+        walker.vy = 0;
+        walker.onGround = true;
+        car.roadLabel = formatRoadBadge(getSurfaceInfo(walker.x, walker.z), walker.y, { offroad: false });
+        updateHudDom();
+      }
+      setVisibleBar(true);
+    }, { airportCode: t.airportCode, forceRestart: Boolean(wantAirportTerminal && t.airportCode) });
+    return true;
+  }
+
+  function launchDirectFlightAt(aircraftId, target) {
+    if (!ctx) return false;
+    const t = target || {};
+    if (typeof window !== 'undefined') window.SkyboundCampaign?.closeHub?.();
+    if (typeof document !== 'undefined') {
+      const hub = document.getElementById('titleHub');
+      if (hub) hub.hidden = true;
+      document.body?.classList?.remove('title-hub-open');
+      document.body?.classList?.remove('map-entry-mode');
+      document.body?.classList?.remove('map-drawer-open');
+    }
+    if (mode !== 'flight') setMode('flight');
+    if (ctx.startFlightAt) {
+      ctx.startFlightAt(aircraftId, t);
+    } else if (ctx.startWorld) {
+      ctx.startWorld({ aircraftId, airportCode: t.airportCode, startType: t.airportCode ? 'runway' : 'air', forceRestart: true });
+    } else if (typeof document !== 'undefined') {
+      if (aircraftId && document.getElementById('aircraft')) document.getElementById('aircraft').value = aircraftId;
+      if (t.airportCode && document.getElementById('departure')) document.getElementById('departure').value = t.airportCode;
+      if (document.getElementById('startType')) document.getElementById('startType').value = t.airportCode ? 'runway' : 'air';
+      document.getElementById('fly')?.click();
+    }
+    setVisibleBar(true);
+    return true;
+  }
+
+  function init(options) {
+    ctx = options;
+    if (ctx?.lonLatToWorld && typeof window !== 'undefined') {
+      window.SkyboundInteractiveLandmarks?.ensureCoords?.(ctx.lonLatToWorld);
+    }
+    syncExternalCatalogs();
+    createUi();
+  }
+
+  function setVisibleBar(show) {
+    if (modeBarEl) modeBarEl.hidden = !show;
+    if (!show && mode !== 'flight') setMode('flight');
+    if (!show && typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('ge-ground-active');
+    }
+  }
+
+  function update(dt) {
+    if (mode === 'flight' || !ctx) return false;
+    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    if (mode === 'drive') updateCarPhysics(safeDt);
+    else if (mode === 'walk') updateWalkPhysics(safeDt);
+    return true;
+  }
+
+  return {
+    REAL_CARS,
+    DRIVE_SPOTS,
+    init,
+    setVisibleBar,
+    setMode,
+    getMode: () => mode,
+    swapCarModel,
+    teleportToSpot,
+    enterAirportTerminal,
+    launchDirectDrive,
+    launchDirectWalk,
+    launchDirectDriveAt,
+    launchDirectWalkAt,
+    launchDirectFlightAt,
+    teleportToCoords,
+    getSurfaceInfo,
+    update,
+  };
+})();

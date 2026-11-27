@@ -35,7 +35,11 @@ def run_generator(filename):
         return False
     print(f"\n{'=' * 72}\n[SKYBOUND] Running {filename} ...\n{'=' * 72}")
     t0 = time.time()
-    runpy.run_path(path, run_name="__main__")
+    try:
+        runpy.run_path(path, run_name="__main__")
+    except SystemExit as result:
+        if result.code not in (None, 0):
+            raise
     print(f"[DONE] {filename} finished in {time.time() - t0:.1f}s")
     return True
 

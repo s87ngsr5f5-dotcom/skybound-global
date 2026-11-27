@@ -1,0 +1,16 @@
+build,scene,viewport CSS px,browser,frame sample count,median rAF interval ms,p95 rAF interval ms,draw calls on snapshot frame,triangles on snapshot frame,close aircraft visible,close terminals visible,page errors
+before lamp instancing,hangar,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,33.4,50.1,162,9722,True,,0
+before lamp instancing,runway,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,116.7,982.6,4395,600208,True,RCTP,0
+with lamp instancing,hangar,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,33.2,50,144,28154,True,,0
+with lamp instancing,runway,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,116.5,3763.7,1209,659278,True,RCTP,0
+with distance-based infrastructure,hangar,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,33.3,50,136,9410,True,,0
+with distance-based infrastructure,runway,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,83.5,5428.8,982,607114,True,RCTP,0
+expanded runway layouts,hangar,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,33.2,50,136,9410,True,,0
+expanded runway layouts,runway,844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,83.2,3014.2,972,606598,True,RCTP,0
+expanded runway layouts,runway (KORD),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,216.5,449.6,1599,571410,True,KORD,0
+calibrated airport models; index.html entry; missing baseline assets served from Git,runway (RCTP),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,83.3,3214,972,568214,True,RCTP,0
+calibrated airport models; iphone.html entry; missing baseline assets served from Git,runway (RCTP),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,116.5,1965.1,996,614330,True,RCTP,0
+before incremental settlement placement; Taiwan city max update 580.7 ms; missing baseline assets served from Git,runway (RCTP),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,66.7,616.2,976,623458,True,RCTP,0
+incremental settlement placement; Taiwan city max update 28.8 ms; missing baseline assets served from Git,runway (RCTP),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,68.3,783.6,958,434886,True,RCTP,0
+city stream 165,isolated city-layer camera traversal across Manila Hong Kong Seoul and Singapore,800x450,headless Microsoft Edge; SwiftShader allowed,96,16.7,16.9,10,53523,,,0
+city stream 166,isolated city-layer camera traversal with smaller geometry batches,800x450,headless Microsoft Edge; SwiftShader allowed,96,16.7,17.0,11,54759,,,0

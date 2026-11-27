@@ -246,13 +246,15 @@ function createGroundDetailRing(scene, ground, airports = []) {
       }
     }
 
-    // Grounded tapered trunk (extends slightly below y=0 so trees never float on steep hills)
-    addFrustum(6, -0.18, 0.42, 0.095, 0.055, [0.58, 0.38, 0.24], [0.76, 0.50, 0.30], 0.0);
-    // Lower foliage tier + shaded underside skirt
-    addFrustum(7, 0.28, 0.74, 0.50, 0.16, [0.36, 0.56, 0.30], [0.50, 0.74, 0.40], 0.15);
-    addFrustum(7, 0.28, 0.25, 0.50, 0.06, [0.28, 0.42, 0.24], [0.24, 0.36, 0.20], 0.15);
-    // Upper broadleaf/conical crown tier
-    addFrustum(7, 0.54, 1.00, 0.39, 0.0, [0.46, 0.68, 0.36], [0.64, 0.88, 0.48], 0.60);
+    // Grounded tapered weathered trunk (#3b2d22) + 3-tier natural subtropical olive-emerald / cypress canopy
+    addFrustum(7, -0.18, 0.44, 0.085, 0.048, [0.22, 0.17, 0.125], [0.29, 0.22, 0.165], 0.0);
+    // Lower foliage tier + deep shaded underside skirt (#1f331e -> #283d25)
+    addFrustum(8, 0.28, 0.62, 0.48, 0.22, [0.14, 0.22, 0.13], [0.21, 0.30, 0.17], 0.12);
+    addFrustum(8, 0.28, 0.24, 0.48, 0.06, [0.10, 0.16, 0.095], [0.09, 0.14, 0.085], 0.12);
+    // Mid organic crown tier (#283d25 -> #334a2c)
+    addFrustum(8, 0.50, 0.82, 0.42, 0.15, [0.17, 0.26, 0.15], [0.25, 0.35, 0.20], 0.48);
+    // Sunlit upper crown peak (#334a2c -> #3e5232)
+    addFrustum(7, 0.72, 1.00, 0.28, 0.0, [0.22, 0.31, 0.18], [0.29, 0.39, 0.23], 0.85);
 
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
@@ -267,27 +269,31 @@ function createGroundDetailRing(scene, ground, airports = []) {
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0,
+    envMapIntensity: 0.38,
     side: THREE.DoubleSide
   });
   const shrubMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.0
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.40
   });
   const treeMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.90,
-    metalness: 0.0
+    roughness: 0.93,
+    metalness: 0.0,
+    envMapIntensity: 0.40
   });
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.95,
-    metalness: 0.04
+    metalness: 0.04,
+    envMapIntensity: 0.48
   });
 
   const grassGeo = buildGrassTuftGeometry();
@@ -391,11 +397,31 @@ function createGroundDetailRing(scene, ground, airports = []) {
    *  - 'open': outside airport bounds (all natural ground clutter allowed)
    */
   function checkAirportZone(x, z, list) {
+    if (typeof window !== 'undefined') {
+      if (window.SkyboundAirportInterior?.isInside?.(x, z, 28)) return 'paved';
+      if (window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(x, z, 12)) return 'paved';
+      if (window.SkyboundTaiwanN1Freeway?.isNearRoad?.(x, z, 26)) return 'paved';
+      if (window.SkyboundTaiwanRoads?.isNearRoad?.(x, z, 18)) return 'paved';
+    }
+    if (typeof inMappedAirportPavement === 'function' && inMappedAirportPavement(x, z)) return 'paved';
+    if (typeof onAdditionalRunway === 'function' && onAdditionalRunway(x, z, 45)) return 'paved';
     const activeList = list || nearbyAirports;
-    let inVerge = false;
+    let inVerge = typeof onAdditionalRunway === 'function' && onAdditionalRunway(x, z, 220);
     for (let i = 0; i < activeList.length; i++) {
       const p = activeList[i];
       const ap = p.ap;
+      // Check secondary runways directly if onAdditionalRunway helper is unavailable
+      if (typeof onAdditionalRunway !== 'function' && Array.isArray(ap.additionalRunways)) {
+        for (let r = 0; r < ap.additionalRunways.length; r++) {
+          const rw = ap.additionalRunways[r];
+          if (!rw || !Number.isFinite(rw.x) || !Number.isFinite(rw.z)) continue;
+          const rHalf = (rw.length || 2400) * 0.5;
+          if (Math.abs(x - rw.x) > rHalf + 260 || Math.abs(z - rw.z) > rHalf + 260) continue;
+          const rc = getRunwayCoords(x, z, rw);
+          if (Math.abs(rc.along) <= rHalf + 45 && Math.abs(rc.cross) <= (rw.width || 45) * 0.5 + 45) return 'paved';
+          if (Math.abs(rc.along) <= rHalf + 220 && Math.abs(rc.cross) <= (rw.width || 45) * 0.5 + 220) inVerge = true;
+        }
+      }
       if (Math.abs(x - ap.x) > p.reach || Math.abs(z - ap.z) > p.reach) continue;
       const { along, cross } = getRunwayCoords(x, z, ap);
 
@@ -574,17 +600,18 @@ function createGroundDetailRing(scene, ground, airports = []) {
       const nr = sat.r / 255;
       const ng = sat.g / 255;
       const nb = sat.b / 255;
-      const boost = 1.12 + (hVar - 0.5) * 0.18;
+      const tone = 0.82 + (hVar - 0.5) * 0.16;
       tmpColor.setRGB(
-        clamp(nr * 0.96 * boost + 0.05, 0.18, 0.78),
-        clamp(ng * 1.12 * boost + 0.07, 0.26, 0.88),
-        clamp(nb * 0.88 * boost + 0.03, 0.10, 0.56)
+        clamp(nr * 0.84 * tone + 0.05, 0.14, 0.44),
+        clamp(ng * 0.88 * tone + 0.06, 0.20, 0.48),
+        clamp(nb * 0.74 * tone + 0.03, 0.09, 0.30)
       );
     } else {
+      // Natural earthy Taiwan olive-grass (#283d25 -> #3e5232)
       tmpColor.setRGB(
-        0.34 + hVar * 0.14,
-        0.50 + hVar * 0.16,
-        0.22 + hVar * 0.08
+        0.18 + hVar * 0.09,
+        0.26 + hVar * 0.10,
+        0.13 + hVar * 0.06
       );
     }
   }
@@ -592,9 +619,9 @@ function createGroundDetailRing(scene, ground, airports = []) {
   function setShrubColorFromSat(sat, hVar, arid) {
     if (arid) {
       tmpColor.setRGB(
-        0.44 + hVar * 0.12,
-        0.48 + hVar * 0.10,
-        0.28 + hVar * 0.08
+        0.30 + hVar * 0.09,
+        0.32 + hVar * 0.08,
+        0.19 + hVar * 0.06
       );
       return;
     }
@@ -602,38 +629,39 @@ function createGroundDetailRing(scene, ground, airports = []) {
       const nr = sat.r / 255;
       const ng = sat.g / 255;
       const nb = sat.b / 255;
-      const boost = 1.05 + (hVar - 0.5) * 0.22;
+      const tone = 0.78 + (hVar - 0.5) * 0.18;
       tmpColor.setRGB(
-        clamp(nr * 0.88 * boost + 0.04, 0.14, 0.58),
-        clamp(ng * 1.08 * boost + 0.06, 0.24, 0.72),
-        clamp(nb * 0.82 * boost + 0.03, 0.10, 0.44)
+        clamp(nr * 0.76 * tone + 0.04, 0.11, 0.34),
+        clamp(ng * 0.84 * tone + 0.05, 0.17, 0.40),
+        clamp(nb * 0.70 * tone + 0.03, 0.09, 0.25)
       );
     } else {
+      // Deep natural subtropical shrub (#1f331e -> #334a2c)
       tmpColor.setRGB(
-        0.24 + hVar * 0.10,
-        0.42 + hVar * 0.14,
-        0.18 + hVar * 0.07
+        0.14 + hVar * 0.08,
+        0.22 + hVar * 0.09,
+        0.11 + hVar * 0.05
       );
     }
   }
 
   function setTreeTintFromSat(sat, hVar) {
-    // Vertex colors already carry brown trunk & deep foliage hues; keep tint lively so bark stays distinct
+    // Vertex colors carry deep earthy subtropical olive/cypress foliage & weathered #3b2d22 bark
     if (sat && sat.a > 80) {
       const nr = sat.r / 255;
       const ng = sat.g / 255;
       const nb = sat.b / 255;
-      const greenRatio = ng / Math.max(0.08, (nr + ng + nb) / 3);
+      const tone = 0.88 + (hVar - 0.5) * 0.16;
       tmpColor.setRGB(
-        clamp(0.56 + nr * 0.42 + (hVar - 0.5) * 0.14, 0.52, 0.92),
-        clamp(0.68 + ng * 0.45 * clamp(greenRatio, 0.85, 1.25) + (hVar - 0.5) * 0.16, 0.66, 1.05),
-        clamp(0.50 + nb * 0.38 + (hVar - 0.5) * 0.12, 0.46, 0.84)
+        clamp((0.68 + nr * 0.36) * tone, 0.58, 0.96),
+        clamp((0.72 + ng * 0.32) * tone, 0.62, 0.98),
+        clamp((0.62 + nb * 0.30) * tone, 0.52, 0.88)
       );
     } else {
       tmpColor.setRGB(
-        0.66 + hVar * 0.12,
-        0.82 + hVar * 0.14,
-        0.58 + hVar * 0.10
+        0.82 + (hVar - 0.5) * 0.14,
+        0.88 + (hVar - 0.5) * 0.14,
+        0.78 + (hVar - 0.5) * 0.12
       );
     }
   }

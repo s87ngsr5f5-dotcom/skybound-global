@@ -870,13 +870,19 @@ function createWorldCity(scene, ground, airports = []) {
     return false;
   }
 
-  function isInAirportZone(x, z) {
+  function isInAirportZone(x, z, pad = 0) {
+    if (typeof inMappedAirportPavement === 'function' && inMappedAirportPavement(x, z)) return true;
+    if (typeof onAdditionalRunway === 'function' && onAdditionalRunway(x, z, 100 + pad)) return true;
     if (typeof runwayCoordinates !== 'function') return false;
     for (const a of airports) {
       if (!a || !a.length) continue;
-      if (Math.abs(x - a.x) > a.length + 500 || Math.abs(z - a.z) > a.length + 500) continue;
+      if (Math.abs(x - a.x) > a.length + 500 + pad || Math.abs(z - a.z) > a.length + 500 + pad) continue;
       const { along, cross } = runwayCoordinates(x, z, a);
-      if (Math.abs(along) <= a.length * 0.5 + 140 && Math.abs(cross) <= a.width * 0.5 + 85) return true;
+      const side = Math.sign(a.apron || 0);
+      const apronReach = side ? (Math.abs(a.apron) + (a.shortField ? 80 : 145)) : 0;
+      const onApronSide = side && cross * side > 0;
+      const crossLimit = (onApronSide ? Math.max((a.width || 45) * 0.5 + 85, apronReach) : ((a.width || 45) * 0.5 + 85)) + pad * 0.5;
+      if (Math.abs(along) <= a.length * 0.5 + 140 + pad && Math.abs(cross) <= crossLimit) return true;
     }
     return false;
   }
@@ -1119,6 +1125,7 @@ function createWorldCity(scene, ground, airports = []) {
 
     const list = data.b || [];
     for (let idx = 0; idx < list.length; idx++) {
+      if (idx > 0 && idx % 32 === 0) yield;
       const item = list[idx];
       const bx = data.x + item[0], bz = data.z + item[1];
       const h = item[2], tone = item[3], kind = item[4], raw = item[5];
@@ -1140,6 +1147,10 @@ function createWorldCity(scene, ground, airports = []) {
       if (pts.length < 3) continue;
 
       const spanX = maxX - minX, spanZ = maxZ - minZ;
+      if ((spanX > 18 || spanZ > 18) && (
+        isInAirportZone(minX, minZ) || isInAirportZone(maxX, minZ) ||
+        isInAirportZone(maxX, maxZ) || isInAirportZone(minX, maxZ)
+      )) continue;
       const avgX = sumX / pts.length, avgZ = sumZ / pts.length;
       const area = polyArea(pts);
       const convex = isConvexPoly(pts);
@@ -1340,8 +1351,6 @@ function createWorldCity(scene, ground, airports = []) {
           }
         }
       }
-
-      if ((idx & 255) === 255) yield;
     }
 
     addLayerMesh(group, glassTowerBuf, glassTowerMat, 'World glass towers');
@@ -1360,12 +1369,14 @@ function createWorldCity(scene, ground, airports = []) {
     const group = new THREE.Group();
     group.name = 'World road tile ' + key;
     const out = buffers();
+    let segments = 0;
     for (const [width, pts] of (data.s || [])) {
       const half = width * 0.5;
       for (let i = 0; i < pts.length - 2; i += 2) {
+        if (++segments % 128 === 0) yield;
         const ax = data.x + pts[i], az = data.z + pts[i + 1];
         const bx = data.x + pts[i + 2], bz = data.z + pts[i + 3];
-        if (isInAirportZone((ax + bx) * 0.5, (az + bz) * 0.5)) continue;
+        if (isInAirportZone((ax + bx) * 0.5, (az + bz) * 0.5) || isInAirportZone(ax, az) || isInAirportZone(bx, bz)) continue;
         const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
         if (len < 3) continue;
         const raw0 = ground(ax, az), raw1 = ground(bx, bz);
@@ -1432,10 +1443,42 @@ function createWorldCity(scene, ground, airports = []) {
   infillMesh.frustumCulled = false;
   root.add(infillMesh);
 
-  let tiles = [], roadTiles = [], settlementCells = [];
-  let tileSize = 4800, cellSize = 120, ready = false;
-  const loaded = new Map(), loading = new Set(), jobs = [];
-  const loadedRoads = new Map(), loadingRoads = new Set(), roadJobs = [];
+  let buildingIndex, roadIndex, settlementCells = [];
+  let cellSize = 120, ready = false;
+
+  function indexTileCenters(records, size) {
+    const buckets = new Map();
+    for (const rec of records) {
+      const key = Math.floor(rec[1] / size) + ':' + Math.floor(rec[2] / size);
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(rec);
+    }
+    return { buckets, size };
+  }
+
+  function nearbyTiles(index, x, z, range) {
+    const wanted = [];
+    if (!index) return wanted;
+    const { buckets, size } = index;
+    const rSq = range * range;
+    const minX = Math.floor((x - range) / size), maxX = Math.floor((x + range) / size);
+    const minZ = Math.floor((z - range) / size), maxZ = Math.floor((z + range) / size);
+    for (let col = minX; col <= maxX; col++) {
+      for (let row = minZ; row <= maxZ; row++) {
+        const entries = buckets.get(col + ':' + row);
+        if (!entries) continue;
+        for (const rec of entries) {
+          const dx = rec[1] - x, dz = rec[2] - z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= rSq) wanted.push([dSq, rec]);
+        }
+      }
+    }
+    wanted.sort((a, b) => a[0] - b[0]);
+    return wanted;
+  }
+  const loaded = new Map(), loading = new Map(), jobs = [];
+  const loadedRoads = new Map(), loadingRoads = new Map(), roadJobs = [];
   let lastInfillX = 1e9, lastInfillZ = 1e9;
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
@@ -1467,6 +1510,7 @@ function createWorldCity(scene, ground, airports = []) {
         const s = ((gx * 73856093) ^ (gz * 19349663) ^ (k * 83492791)) >>> 0;
         const ox = cx + (((s & 255) / 255) - 0.5) * (cellSize * 0.85);
         const oz = cz + ((((s >> 8) & 255) / 255) - 0.5) * (cellSize * 0.85);
+        if (isInAirportZone(ox, oz) || inHeroMask(ox, oz)) continue;
         const rot = ((s >> 16) & 63) / 64 * Math.PI * 2;
         const w = 8 + ((s >> 22) & 7);
         const d = 7 + ((s >> 25) & 7);
@@ -1513,6 +1557,42 @@ function createWorldCity(scene, ground, airports = []) {
     map.delete(key);
   }
 
+  function prioritizeTileJobs(queue, pending, wanted, onDiscard) {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const job = queue[i];
+      if (wanted.has(job.key)) continue;
+      queue.splice(i, 1);
+      job.it.return();
+      pending.delete(job.key);
+      if (onDiscard) onDiscard(job.key);
+    }
+    for (const [key, request] of pending) {
+      if (!request || wanted.has(key)) continue;
+      pending.delete(key);
+      request.abort();
+    }
+    queue.sort((a, b) => wanted.get(a.key) - wanted.get(b.key));
+  }
+
+  function fetchTile(key, url, pending, queue, build) {
+    const request = new AbortController();
+    pending.set(key, request);
+    fetch(url, { signal: request.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (pending.get(key) !== request) return;
+        if (data) {
+          pending.set(key, null);
+          queue.push({ key, it: build(data) });
+        } else {
+          pending.delete(key);
+        }
+      })
+      .catch(() => {
+        if (pending.get(key) === request) pending.delete(key);
+      });
+  }
+
   function update(dt, x, z, quality = 'high', day = 1, wet = false) {
     const night = Math.max(0, Math.min(1, (0.72 - day) * 2.2));
     glassTowerMat.emissiveIntensity = night * 0.98;
@@ -1524,33 +1604,21 @@ function createWorldCity(scene, ground, airports = []) {
     glassTowerMat.roughness = wet ? 0.14 : 0.22;
     roadMat.roughness = wet ? 0.35 : 0.92;
 
-    if (!ready || !tiles.length) return;
+    if (!ready) return;
     const range = quality === 'low' ? 9500 : quality === 'medium' ? 14500 : 21000;
     const maxTiles = quality === 'low' ? 6 : quality === 'medium' ? 12 : 20;
-    const rSq = range * range;
 
-    // Prioritize nearest tiles
-    const wanted = [];
-    for (const rec of tiles) {
-      const dx = rec[1] - x, dz = rec[2] - z;
-      const dSq = dx * dx + dz * dz;
-      if (dSq <= rSq) wanted.push([dSq, rec]);
-    }
-    wanted.sort((a, b) => a[0] - b[0]);
-    const activeKeys = new Set();
+    const wanted = nearbyTiles(buildingIndex, x, z, range);
+    const activeKeys = new Map(wanted.slice(0, maxTiles).map(([, rec], rank) => [rec[0], rank]));
+    prioritizeTileJobs(jobs, loading, activeKeys, key => {
+      if (typeof BuildingCollision !== 'undefined') BuildingCollision.clearGroup?.('wc_' + key);
+    });
     for (let i = 0; i < wanted.length && i < maxTiles; i++) {
       const rec = wanted[i][1];
       const key = rec[0];
-      activeKeys.add(key);
       if (!loaded.has(key) && !loading.has(key) && loading.size < 4) {
-        loading.add(key);
-        fetch('world-city/' + key + '.json?v=pilot1')
-          .then(r => (r.ok ? r.json() : null))
-          .then(data => {
-            if (data) jobs.push({ key, regId: rec[4], it: buildTile(key, data, rec[4]) });
-            else loading.delete(key);
-          })
-          .catch(() => loading.delete(key));
+        fetchTile(key, 'world-city/' + key + '.json?v=pilot1',
+          loading, jobs, data => buildTile(key, data, rec[4]));
       }
     }
     for (const key of Array.from(loaded.keys())) {
@@ -1561,22 +1629,14 @@ function createWorldCity(scene, ground, airports = []) {
     }
 
     // Stream matching roads
-    const roadWanted = new Set();
-    for (const rec of roadTiles) {
-      const dx = rec[1] - x, dz = rec[2] - z;
-      if (dx * dx + dz * dz <= rSq) {
-        const key = rec[0];
-        roadWanted.add(key);
-        if (!loadedRoads.has(key) && !loadingRoads.has(key) && loadingRoads.size < 3) {
-          loadingRoads.add(key);
-          fetch('world-city/roads/' + key + '.json?v=pilot1')
-            .then(r => (r.ok ? r.json() : null))
-            .then(data => {
-              if (data) roadJobs.push({ key, it: buildRoadChunk(key, data) });
-              else loadingRoads.delete(key);
-            })
-            .catch(() => loadingRoads.delete(key));
-        }
+    const roads = nearbyTiles(roadIndex, x, z, range);
+    const roadWanted = new Map(roads.map(([, rec], rank) => [rec[0], rank]));
+    prioritizeTileJobs(roadJobs, loadingRoads, roadWanted);
+    for (const [, rec] of roads) {
+      const key = rec[0];
+      if (!loadedRoads.has(key) && !loadingRoads.has(key) && loadingRoads.size < 3) {
+        fetchTile(key, 'world-city/roads/' + key + '.json?v=pilot1',
+          loadingRoads, roadJobs, data => buildRoadChunk(key, data));
       }
     }
     for (const key of Array.from(loadedRoads.keys())) {
@@ -1621,14 +1681,13 @@ function createWorldCity(scene, ground, airports = []) {
     fetch('world-city/settlements.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null)
   ]).then(([idx, rIdx, sIdx]) => {
     if (idx && Array.isArray(idx.tiles)) {
-      tiles = idx.tiles;
-      tileSize = idx.tileSize || 4800;
+      buildingIndex = indexTileCenters(idx.tiles, idx.tileSize || 4800);
       cellSize = idx.cellSize || 120;
-      ready = tiles.length > 0;
+      ready = idx.tiles.length > 0;
       stats.ready = ready;
-      stats.totalTiles = tiles.length;
+      stats.totalTiles = idx.tiles.length;
     }
-    if (rIdx && Array.isArray(rIdx.tiles)) roadTiles = rIdx.tiles;
+    if (rIdx && Array.isArray(rIdx.tiles)) roadIndex = indexTileCenters(rIdx.tiles, rIdx.tileSize || 4800);
     if (sIdx && Array.isArray(sIdx.cells)) settlementCells = sIdx.cells;
   });
 

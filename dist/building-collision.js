@@ -8,9 +8,9 @@
   const groups=new Map();
   let total=0;
   const cellKey=(ix,iz)=>ix*131071+iz;
-  function add(groupKey,minX,minZ,maxX,maxZ,top,base){
+  function add(groupKey,minX,minZ,maxX,maxZ,top,base,outline){
     if(!(maxX>minX)||!(maxZ>minZ)||!Number.isFinite(top))return;
-    const entry=[minX,minZ,maxX,maxZ,top,Number.isFinite(base)?base:-1e9];
+    const entry=[minX,minZ,maxX,maxZ,top,Number.isFinite(base)?base:-1e9,outline];
     let list=groups.get(groupKey);
     if(!list){list=[];groups.set(groupKey,list);}
     const x0=Math.floor(minX/CELL),x1=Math.floor(maxX/CELL),z0=Math.floor(minZ/CELL),z1=Math.floor(maxZ/CELL);
@@ -24,6 +24,28 @@
     total++;
   }
   function addCircle(groupKey,x,z,radius,top,base){add(groupKey,x-radius,z-radius,x+radius,z+radius,top,base);}
+  function addPolygon(groupKey,outline,top,base,holes=[]){
+    if(outline.length<3)return;
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const [x,z] of outline){
+      minX=Math.min(minX,x);minZ=Math.min(minZ,z);
+      maxX=Math.max(maxX,x);maxZ=Math.max(maxZ,z);
+    }
+    add(groupKey,minX,minZ,maxX,maxZ,top,base,{outline,holes});
+  }
+  function polygonLocation(outline,x,z,r){
+    let inside=false;
+    for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+      const [ax,az]=outline[j], [bx,bz]=outline[i];
+      const dx=bx-ax,dz=bz-az,len=dx*dx+dz*dz;
+      if(len){
+        const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/len));
+        if((x-ax-dx*t)**2+(z-az-dz*t)**2<=r*r)return 2;
+      }
+      if((az>z)!==(bz>z)&&x<ax+(z-az)*dx/dz)inside=!inside;
+    }
+    return inside?1:0;
+  }
   function clearGroup(groupKey){
     const list=groups.get(groupKey);
     if(!list)return;
@@ -50,11 +72,14 @@
         const e=cell[i];
         if(x+r<e[0]||x-r>e[2]||z+r<e[1]||z-r>e[3])continue;
         if(y-r>e[4]||y+r<e[5])continue;
+        const shape=e[6];
+        if(shape&&(!polygonLocation(shape.outline,x,z,r)||
+          shape.holes.some(hole=>polygonLocation(hole,x,z,r)===1)))continue;
         return {minX:e[0],minZ:e[1],maxX:e[2],maxZ:e[3],top:e[4],base:e[5]};
       }
     }
     return null;
   }
   function reset(){cells.clear();groups.clear();total=0;}
-  globalScope.BuildingCollision={add,addBox:add,addCircle,clearGroup,test,reset,get count(){return total;},get groups(){return groups.size;}};
+  globalScope.BuildingCollision={add,addBox:add,addCircle,addPolygon,clearGroup,test,reset,get count(){return total;},get groups(){return groups.size;}};
 })(typeof window!=='undefined'?window:globalThis);

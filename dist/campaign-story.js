@@ -1377,6 +1377,99 @@
     return [...sel.options].map(o => `<option value="${o.value}"${o.value === sel.value ? ' selected' : ''}>${o.textContent}</option>`).join('');
   }
 
+  const OW_QUICK_CARS = [
+    { id: 'tw_police', short: '🚓 紅斑馬警車', name: '國道紅斑馬警車 (BMW 530i)', group: '台灣特色車輛', hp: 252, topSpeed: 255, drive: 'RWD' },
+    { id: 'tw_taxi', short: '🚕 台灣小黃', name: '台灣小黃計程車 (Wish/Altis)', group: '台灣特色車輛', hp: 146, topSpeed: 195, drive: 'FWD' },
+    { id: 'ranger_raptor', short: '🛻 Ranger Raptor 越野', name: 'Ford Ranger Raptor 越野皮卡', group: '中央山脈越野 4x4', hp: 397, topSpeed: 185, drive: '4WD', offroad: true },
+    { id: 'jimny', short: '🚙 Suzuki Jimny', name: 'Suzuki Jimny JB74', group: '中央山脈越野 4x4', hp: 102, topSpeed: 155, drive: '4WD', offroad: true },
+    { id: 'gt3rs', short: '🏎️ 911 GT3 RS', name: 'Porsche 911 GT3 RS (992)', group: '經典跑車與超跑', hp: 525, topSpeed: 296, drive: 'RWD' },
+    { id: 'sf90', short: '🔥 Ferrari SF90', name: 'Ferrari SF90 Stradale', group: '經典跑車與超跑', hp: 1000, topSpeed: 340, drive: 'AWD' },
+    { id: 'veryca', short: '🚚 中華發財車', name: '中華菱利 Veryca 藍色小發財車', group: '台灣特色車輛', hp: 98, topSpeed: 145, drive: 'RWD' }
+  ];
+
+  const OW_QUICK_SPOTS = [
+    { id: 'tw_n1_wuyang', short: '🛣️ 國道1號五楊高架', label: '🛣️ 國道1號 五楊高架 · 泰山/林口 38K', n1: true },
+    { id: 'tw_n1_yuanshan', short: '🛣️ 圓山高架', label: '🛣️ 國道1號 中山高 · 圓山高架 23K (台北)', n1: true },
+    { id: 'tw_14a_wuling', short: '🏔️ 合歡山武嶺 3275m', label: '🏔️ 台14甲 · 合歡山武嶺 3275m (公路最高點)', group: '台灣風景省道與公路' },
+    { id: 'tw_offroad_danda', short: '🚙 中央山脈丹大越野', label: '🚙 丹大林道越野 (孫海橋→七彩湖)', group: '中央山脈越野林道', offroad: true },
+    { id: 'tw_8_taroko', short: '⛰️ 太魯閣峽谷', label: '⛰️ 台8線 中橫 · 太魯閣峽谷長春祠', group: '台灣風景省道與公路' },
+    { id: 'city_taipei101', short: '🏙️ 台北101', label: '🏙️ 台北市 · 信義區 (台北101)' }
+  ];
+
+  const OW_CAR_GROUPS = [
+    { id: '台灣日常街車', label: '🚙 台灣日常街車' },
+    { id: '台灣特色車輛', label: '🚓 台灣特色車' },
+    { id: '中央山脈越野 4x4', label: '⛰️ 中央山脈越野 4x4' },
+    { id: '經典跑車與超跑', label: '🏎️ 跑車與超跑' }
+  ];
+
+  const OW_SPOT_GROUPS = [
+    { id: 'n1', label: '🛣️ 國道1號 中山高' },
+    { id: 'scenic', label: '🏔️ 台灣風景省道' },
+    { id: 'offroad', label: '🚙 中央山脈越野林道' },
+    { id: 'global', label: '🌆 全球都市' }
+  ];
+
+  function classifyOwCarGroup(c) {
+    if (c && (c.group === '台灣日常街車' || c.group === '台灣特色車輛' || c.group === '中央山脈越野 4x4')) return c.group;
+    return '經典跑車與超跑';
+  }
+
+  function classifyOwSpotGroup(s) {
+    if (!s) return 'global';
+    if (s.n1 || s.group === '國道1號 中山高速公路') return 'n1';
+    if (s.group === '中央山脈越野林道' || s.offroad) return 'offroad';
+    if (s.group === '台灣風景省道與公路' || (s.id && s.id.startsWith('tw_'))) return 'scenic';
+    return 'global';
+  }
+
+  function getOpenWorldVehicles() {
+    const map = new Map();
+    const base = globalScope.SkyboundGroundExplorer?.REAL_CARS || [];
+    const extra = globalScope.SkyboundVehicles?.EXTRA_TAIWAN_VEHICLES || [];
+    for (const c of base) if (c && c.id) map.set(c.id, c);
+    for (const c of extra) if (c && c.id) map.set(c.id, { ...(map.get(c.id) || {}), ...c });
+    if (!map.size) {
+      for (const c of OW_QUICK_CARS) map.set(c.id, c);
+    }
+    return [...map.values()];
+  }
+
+  function getOpenWorldSpots() {
+    const map = new Map();
+    const base = globalScope.SkyboundGroundExplorer?.DRIVE_SPOTS || [];
+    const extra = globalScope.SkyboundTaiwanRoads?.SCENIC_DRIVE_SPOTS || [];
+    for (const s of base) if (s && s.id) map.set(s.id, s);
+    for (const s of extra) if (s && s.id) map.set(s.id, { ...(map.get(s.id) || {}), ...s });
+    if (!map.size) {
+      for (const s of OW_QUICK_SPOTS) map.set(s.id, s);
+    }
+    return [...map.values()];
+  }
+
+  function launchOpenWorldDrive(carId, spotId) {
+    const cid = carId || ensureDOM._owCarId || 'tw_police';
+    const sid = spotId || ensureDOM._owSpotId || 'tw_n1_wuyang';
+    onlineFlightRequested = false;
+    if (globalScope.SkyboundGroundExplorer && typeof globalScope.SkyboundGroundExplorer.launchDirectDrive === 'function') {
+      globalScope.SkyboundGroundExplorer.launchDirectDrive(cid, sid);
+      return;
+    }
+    closeHub();
+    document.getElementById('fly')?.click();
+  }
+
+  function launchOpenWorldWalk(target) {
+    const tgt = target || 'terminal';
+    onlineFlightRequested = false;
+    if (globalScope.SkyboundGroundExplorer && typeof globalScope.SkyboundGroundExplorer.launchDirectWalk === 'function') {
+      globalScope.SkyboundGroundExplorer.launchDirectWalk(tgt);
+      return;
+    }
+    closeHub();
+    document.getElementById('fly')?.click();
+  }
+
   function syncHubTop() {
     if (typeof document === 'undefined') return;
     const hdr = document.querySelector?.('header');
@@ -1389,6 +1482,10 @@
   function ensureDOM() {
     if (document.getElementById('titleHub')) return;
     syncHubTop();
+    if (!ensureDOM._owCarId) ensureDOM._owCarId = 'tw_police';
+    if (!ensureDOM._owSpotId) ensureDOM._owSpotId = 'tw_n1_wuyang';
+    if (!ensureDOM._owCarCat) ensureDOM._owCarCat = '台灣特色車輛';
+    if (!ensureDOM._owSpotCat) ensureDOM._owSpotCat = 'n1';
 
     const plan = document.getElementById('plan');
     if (plan && !document.getElementById('plannerBackBar')) {
@@ -1404,14 +1501,20 @@
     hub.id = 'titleHub';
     hub.setAttribute('aria-label', '主選單');
     hub.innerHTML = `
+      <div class="ow-map-drawer-backdrop" id="owMapDrawerBackdrop" aria-hidden="true"></div>
       <aside class="hub-sidebar">
         <div>
           <div class="hub-brand">
-            <span class="hub-kicker">SKYBOUND GLOBAL</span>
-            <h1 class="hub-title">蒼穹守望者</h1>
-
+            <span class="hub-kicker">OPEN WORLD 1.0</span>
+            <h1 class="hub-title">SKYBOUND 開放世界</h1>
+            <button type="button" class="ow-drawer-close-btn" id="owDrawerCloseBtn" aria-label="關閉選單">✕</button>
           </div>
           <div id="hubCareerCard" class="hub-career-card"></div>
+          <button type="button" id="hubBackToMapBtn" class="ow-back-map-btn" data-jump-tab="welcome">🗺 返回地圖首頁</button>
+          <div class="ow-sidebar-quick-bar" aria-label="快速起飛與劇情">
+            <button type="button" id="hubQuickFreeBtn" class="campaign-launch-btn">✈ 快速自由起飛</button>
+            <button type="button" id="hubQuickStartBtn" class="hub-back-btn dispatch-mission-btn" data-quick-ch="1">🎯 接續劇情任務</button>
+          </div>
           <div class="hub-nav-cat-bar" id="hubNavCatBar" role="group" aria-label="選單分類篩選">
             <button type="button" class="hub-nav-cat-pill active" data-nav-cat="all">🌟 全部</button>
             <button type="button" class="hub-nav-cat-pill" data-nav-cat="fly">✈ 飛行</button>
@@ -1420,8 +1523,9 @@
             <button type="button" class="hub-nav-cat-pill" data-nav-cat="sys">⚙ 設定</button>
           </div>
           <ul class="hub-menu-list" role="tablist">
-            <li class="hub-menu-group-title" data-nav-group="fly">✈ 飛行派遣</li>
-            <li data-nav-group="fly"><button type="button" class="hub-menu-btn" data-hub-tab="welcome"><div class="hub-menu-btn-main"><span>🏠 飛行首頁</span></div></button></li>
+            <li class="hub-menu-group-title" data-nav-group="fly">🌍 開放世界探索</li>
+            <li data-nav-group="fly"><button type="button" class="hub-menu-btn" data-hub-tab="welcome"><div class="hub-menu-btn-main"><span>🗺 開放世界地圖</span></div><span class="hub-menu-badge">首頁</span></button></li>
+            <li data-nav-group="fly"><button type="button" class="hub-menu-btn" data-hub-tab="openworld_drive"><div class="hub-menu-btn-main"><span>🚗 車輛與地點清單</span></div><span class="hub-menu-badge">44 車</span></button></li>
             <li data-nav-group="fly"><button type="button" class="hub-menu-btn" data-hub-tab="freeflight"><div class="hub-menu-btn-main"><span>🛫 自由飛行與機庫</span></div><span class="hub-menu-badge">100 機</span></button></li>
             <li data-nav-group="fly"><button type="button" class="hub-menu-btn" data-hub-tab="multiplayer"><div class="hub-menu-btn-main"><span>🌐 線上飛行</span></div><span class="hub-menu-badge" id="hubMpSideBadge">大廳</span></button></li>
             <li class="hub-menu-group-title" data-nav-group="mission">🗺 任務與全球航圖</li>
@@ -1464,6 +1568,61 @@
     document.body.appendChild(debrief);
 
     hub.addEventListener('click', e => {
+      if (e.target.closest('#owMapDrawerBackdrop') || e.target.closest('#owDrawerCloseBtn')) {
+        document.body.classList.remove('map-drawer-open');
+        const mBtn = document.getElementById('mapMoreMenuBtn');
+        if (mBtn) mBtn.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const owCarBtn = e.target.closest('[data-ow-car]');
+      if (owCarBtn) {
+        const cid = owCarBtn.dataset.owCar;
+        if (cid) {
+          ensureDOM._owCarId = cid;
+          hub.querySelectorAll('[data-ow-car]').forEach(b => b.classList.toggle('active', b.dataset.owCar === cid));
+          const sumCar = document.getElementById('owDriveSelectedCar');
+          if (sumCar) {
+            const car = getOpenWorldVehicles().find(c => c.id === cid);
+            if (car) sumCar.textContent = `${car.name}${car.hp ? ` · ${car.hp} HP` : ''}${car.offroad ? ' · 越野 4x4' : ''}`;
+          }
+        }
+        return;
+      }
+      const owSpotBtn = e.target.closest('[data-ow-spot]');
+      if (owSpotBtn) {
+        const sid = owSpotBtn.dataset.owSpot;
+        if (sid) {
+          ensureDOM._owSpotId = sid;
+          hub.querySelectorAll('[data-ow-spot]').forEach(b => b.classList.toggle('active', b.dataset.owSpot === sid));
+          const sumSpot = document.getElementById('owDriveSelectedSpot');
+          if (sumSpot) {
+            const spot = getOpenWorldSpots().find(s => s.id === sid);
+            if (spot) sumSpot.textContent = spot.label || spot.short || sid;
+          }
+        }
+        return;
+      }
+      const owCarCatBtn = e.target.closest('[data-ow-car-cat]');
+      if (owCarCatBtn) {
+        ensureDOM._owCarCat = owCarCatBtn.dataset.owCarCat || '台灣特色車輛';
+        renderStage('openworld_drive');
+        return;
+      }
+      const owSpotCatBtn = e.target.closest('[data-ow-spot-cat]');
+      if (owSpotCatBtn) {
+        ensureDOM._owSpotCat = owSpotCatBtn.dataset.owSpotCat || 'n1';
+        renderStage('openworld_drive');
+        return;
+      }
+      if (e.target.closest('#hubQuickDriveBtn') || e.target.closest('[data-ow-drive-launch]')) {
+        launchOpenWorldDrive(ensureDOM._owCarId || 'tw_police', ensureDOM._owSpotId || 'tw_n1_wuyang');
+        return;
+      }
+      const owWalkBtn = e.target.closest('[data-ow-walk]');
+      if (owWalkBtn) {
+        launchOpenWorldWalk(owWalkBtn.dataset.owWalk || 'terminal');
+        return;
+      }
       const navCatBtn = e.target.closest('[data-nav-cat]');
       if (navCatBtn) {
         const cat = navCatBtn.dataset.navCat || 'all';
@@ -1880,67 +2039,131 @@
     const mpBadgeSide = document.getElementById('hubMpSideBadge');
     if (mpBadgeSide && mpStatusEl) mpBadgeSide.textContent = mpStatusEl.textContent || '大廳';
 
+    const nextChForSidebar = ALL_CHAPTERS.find(ch => !prog[ch.id]) || CHAPTERS[0];
+    const quickStartEl = document.getElementById('hubQuickStartBtn');
+    if (quickStartEl && nextChForSidebar) quickStartEl.dataset.quickCh = String(nextChForSidebar.id);
+
+    if (tab !== 'welcome') {
+      globalScope.SkyboundMapEntry?.unmount?.();
+      document.body.classList.remove('map-entry-mode', 'map-drawer-open');
+    }
+
     if (tab === 'welcome') {
-      const nextCh = ALL_CHAPTERS.find(ch => !prog[ch.id]) || CHAPTERS[0];
+      document.body.classList.add('map-entry-mode');
+      document.body.classList.remove('map-drawer-open');
+      if (globalScope.SkyboundMapEntry && typeof globalScope.SkyboundMapEntry.mount === 'function') {
+        globalScope.SkyboundMapEntry.mount(stage, {
+          onToggleMenu: () => {
+            const open = document.body.classList.toggle('map-drawer-open');
+            const mBtn = document.getElementById('mapMoreMenuBtn');
+            if (mBtn) mBtn.setAttribute('aria-expanded', String(open));
+          },
+          onCloseHub: () => closeHub()
+        });
+        return;
+      }
+      // Graceful fallback when SkyboundMapEntry is not loaded (e.g. isolated VM unit tests)
       const apTotal = typeof allAirports !== 'undefined' ? allAirports.length : 62;
-      const wCat = ensureDOM._welcomeCat || 'fly';
+      const selCarId = ensureDOM._owCarId || 'tw_police';
+      const selSpotId = ensureDOM._owSpotId || 'tw_n1_wuyang';
+      const carPills = OW_QUICK_CARS.map(c => `<button type="button" class="ow-pill${c.id === selCarId ? ' active' : ''}" data-ow-car="${c.id}">${c.short}</button>`).join('');
+      const spotPills = OW_QUICK_SPOTS.map(s => `<button type="button" class="ow-pill${s.id === selSpotId ? ' active' : ''}" data-ow-spot="${s.id}">${s.short}</button>`).join('');
       stage.innerHTML = `
-        <div class="dispatch-home hangar-home">
-          <div class="arrival-cinema" aria-hidden="true">
-            <div class="arrival-horizon"></div><div class="arrival-cloud arrival-cloud-a"></div><div class="arrival-cloud arrival-cloud-b"></div>
+        <div class="dispatch-home hangar-home ow-welcome">
+          <div class="ow-hero-top">
+            <span class="ow-hero-badge">🌍 SKYBOUND 開放世界 · 44 實車 · 100 飛機 · ${apTotal} 全球機場</span>
           </div>
-          <img class="dispatch-photo" src="assets/campaign/title-bg.jpg" alt="SKYBOUND GLOBAL 客機與戰機飛越台北夕陽天際線" fetchpriority="high">
-          <div class="dispatch-hero-top">
-            <span class="dispatch-badge">✈ SKYBOUND GLOBAL · ${apTotal} 座全球機場 · 100 架機隊 · ${ALL_CHAPTERS.length} 關任務</span>
-            <a class="developer-follow" href="https://www.threads.com/@aiweb.creator" target="_blank" rel="noopener noreferrer" aria-label="在新分頁開啟開發者 Threads：aiweb.creator"><span>追蹤開發者 Threads <span aria-hidden="true">↗</span></span><small>@aiweb.creator</small></a>
+          <div class="ow-mode-layout">
+            <section class="ow-card ow-card-primary">
+              <div class="ow-card-head"><h2>🚗 台灣開放世界開車 &amp; 中央山脈越野</h2></div>
+              <div class="ow-pill-strip">${carPills}</div>
+              <div class="ow-pill-strip">${spotPills}</div>
+              <div class="ow-card-actions">
+                <button type="button" id="hubQuickDriveBtn" class="ow-drive-cta">🚗 立即發車上路 →</button>
+                <button type="button" class="ow-walk-btn" data-ow-walk="terminal">🏢 走進機場航廈內部</button>
+                <button type="button" class="ow-walk-btn" data-ow-walk="tw_14a_wuling">🏔️ 武嶺觀景台漫步</button>
+              </div>
+            </section>
           </div>
-          <section class="dispatch-brief">
-            <h2>準備下一趟飛行</h2>
-            <p class="dispatch-lead">自由探索全球五大洲衛星地圖、真實國家領地與 100 架機隊，隨選即飛。</p>
-            <div class="dispatch-cat-tabs" role="tablist" aria-label="快速派遣分類">
-              <button type="button" class="dispatch-cat-pill${wCat === 'fly' ? ' active' : ''}" data-welcome-cat="fly">✈ 快速派遣</button>
-              <button type="button" class="dispatch-cat-pill${wCat === 'world' ? ' active' : ''}" data-welcome-cat="world">🌍 五大洲直飛</button>
-              <button type="button" class="dispatch-cat-pill${wCat === 'mission' ? ' active' : ''}" data-welcome-cat="mission">🎯 任務與挑戰</button>
-              <button type="button" class="dispatch-cat-pill${wCat === 'hangar' ? ' active' : ''}" data-welcome-cat="hangar">🏛 機庫與工坊</button>
+        </div>`;
+      return;
+    }
+
+    if (tab === 'openworld_drive') {
+      const vehicles = getOpenWorldVehicles();
+      const spots = getOpenWorldSpots();
+      const selCarId = ensureDOM._owCarId || 'tw_police';
+      const selSpotId = ensureDOM._owSpotId || 'tw_n1_wuyang';
+      const selCar = vehicles.find(c => c.id === selCarId) || vehicles[0];
+      const selSpot = spots.find(s => s.id === selSpotId) || spots[0];
+      const carCat = ensureDOM._owCarCat || classifyOwCarGroup(selCar);
+      const spotCat = ensureDOM._owSpotCat || classifyOwSpotGroup(selSpot);
+      const filteredCars = vehicles.filter(c => classifyOwCarGroup(c) === carCat);
+      const filteredSpots = spots.filter(s => classifyOwSpotGroup(s) === spotCat);
+
+      const carCatHtml = OW_CAR_GROUPS.map(g => {
+        const cnt = vehicles.filter(c => classifyOwCarGroup(c) === g.id).length;
+        return `<button type="button" class="ow-cat-pill${g.id === carCat ? ' active' : ''}" data-ow-car-cat="${g.id}">${g.label} (${cnt})</button>`;
+      }).join('');
+
+      const spotCatHtml = OW_SPOT_GROUPS.map(g => {
+        const cnt = spots.filter(s => classifyOwSpotGroup(s) === g.id).length;
+        return `<button type="button" class="ow-cat-pill${g.id === spotCat ? ' active' : ''}" data-ow-spot-cat="${g.id}">${g.label} (${cnt})</button>`;
+      }).join('');
+
+      const vehicleCardsHtml = filteredCars.map(c => `
+        <button type="button" class="ow-vehicle-card${c.id === selCarId ? ' active' : ''}" data-ow-car="${c.id}">
+          <strong>${c.name}</strong>
+          <div class="ow-vehicle-meta">
+            <span>${c.hp || 180} HP</span>
+            <span>極速 ${c.topSpeed || 200} km/h</span>
+            <span>${c.drive || 'AWD'}</span>
+            ${c.offroad ? '<span class="ow-badge-4x4">4x4 越野</span>' : ''}
+          </div>
+        </button>`).join('');
+
+      const spotCardsHtml = filteredSpots.map(s => `
+        <button type="button" class="ow-spot-card${s.id === selSpotId ? ' active' : ''}" data-ow-spot="${s.id}">
+          <span>${s.label || s.short || s.id}</span>
+          ${s.offroad ? '<span class="ow-badge-4x4">越野</span>' : ''}
+        </button>`).join('');
+
+      stage.innerHTML = `
+        <div class="hub-section-panel ow-drive-panel">
+          <div class="hub-section-head">
+            <div>
+              <h2>🚗 開放世界開車 &amp; 中央山脈越野</h2>
+              <p>共 ${vehicles.length} 款真實車輛與 ${spots.length} 個台灣國道／風景省道／越野林道／全球都市出發點，點選後一鍵上路</p>
             </div>
-            <div class="dispatch-primary-row">
-              <button type="button" id="hubQuickFreeBtn" class="campaign-launch-btn">✈ 開始飛行</button>
-              <button type="button" id="hubQuickStartBtn" class="hub-back-btn dispatch-mission-btn" data-quick-ch="${nextCh.id}">🎯 執飛 ${nextCh.code} · ${nextCh.title.split('：').pop()}</button>
+          </div>
+
+          <div class="ow-drive-summary-bar">
+            <div class="ow-drive-selection">
+              <strong id="owDriveSelectedCar">${selCar ? `${selCar.name}${selCar.hp ? ` · ${selCar.hp} HP` : ''}${selCar.offroad ? ' · 越野 4x4' : ''}` : selCarId}</strong>
+              <small id="owDriveSelectedSpot">${selSpot ? (selSpot.label || selSpot.short || selSpot.id) : selSpotId}</small>
             </div>
-            ${wCat === 'world' ? `
-            <div class="dispatch-secondary-grid">
-              <button type="button" class="hub-back-btn" data-welcome-fly="RCSS" data-welcome-dst="RCTP" data-welcome-ac="a223">🇹🇼 台北松山起飛</button>
-              <button type="button" class="hub-back-btn" data-welcome-fly="RJTT" data-welcome-dst="RJAA" data-welcome-ac="b773">🇯🇵 東京羽田起飛</button>
-              <button type="button" class="hub-back-btn" data-welcome-fly="LFPG" data-welcome-dst="EGLL" data-welcome-ac="a320neo">🏰 巴黎戴高樂起飛</button>
-              <button type="button" class="hub-back-btn" data-welcome-fly="KJFK" data-welcome-dst="CYYZ" data-welcome-ac="b773">🗽 紐約甘迺迪起飛</button>
-              <button type="button" class="hub-back-btn" data-welcome-fly="OMDB" data-welcome-dst="OTHH" data-welcome-ac="sa380">🏜 杜拜哈里發起飛</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="worldmap">🛰 全球 62 機場地圖</button>
-            </div>` : wCat === 'mission' ? `
-            <div class="dispatch-secondary-grid">
-              <button type="button" class="hub-back-btn" data-jump-tab="campaign">🎯 45 關劇情與遠征</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="challenges">🏆 每日與 6 大挑戰</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="licenses">📜 飛行駕照考驗</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="tactical">⚔️ 空戰與航艦戰術</button>
-              <button type="button" class="hub-back-btn" data-store-passenger="a223">🛫 定期載客航班</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="multiplayer">🌐 線上多人連線</button>
-            </div>` : wCat === 'hangar' ? `
-            <div class="dispatch-secondary-grid">
-              <button type="button" id="hubOpenHangarBtn" class="hub-back-btn">🏛 3D 100機機庫</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="shop">🛍 機庫商店與塗裝</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="upgrades">🔧 性能改裝工坊</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="scenery">🏅 地景巡覽與勳章</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="help">🎮 操控說明</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="settings">⚙ 畫質與設定</button>
-            </div>` : `
-            <div class="dispatch-secondary-grid">
-              <button type="button" id="hubOpenHangarBtn" class="hub-back-btn">🏛 進入機庫</button>
-              <button type="button" class="hub-back-btn" data-store-passenger="a223">🛫 載客任務</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="worldmap">🗺 全球地圖</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="shop">🛍 商店與塗裝</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="freeflight">🛫 全球自由選機場</button>
-              <button type="button" class="hub-back-btn" data-jump-tab="help">🎮 操控說明</button>
-            </div>`}
-          </section>
+            <button type="button" id="hubDriveTabLaunchBtn" class="ow-drive-cta" data-ow-drive-launch="1" style="flex:0 0 auto;">🚗 立即駕駛出發 →</button>
+          </div>
+
+          <div class="ff-step-card">
+            <div class="ff-step-head"><strong>① 選擇駕駛車輛（${vehicles.length} 款）</strong><small>依車系分類瀏覽</small></div>
+            <div class="ow-cat-bar" role="tablist" aria-label="車款分類">${carCatHtml}</div>
+            <div class="ow-vehicle-grid">${vehicleCardsHtml}</div>
+          </div>
+
+          <div class="ff-step-card">
+            <div class="ff-step-head"><strong>② 選擇出發地點（${spots.length} 處）</strong><small>國道1號 · 風景省道 · 越野林道 · 全球都市</small></div>
+            <div class="ow-cat-bar" role="tablist" aria-label="地點分類">${spotCatHtml}</div>
+            <div class="ow-spot-grid">${spotCardsHtml}</div>
+          </div>
+
+          <div class="ow-drive-summary-bar">
+            <div class="ow-card-actions" style="width:100%">
+              <button type="button" class="ow-drive-cta" data-ow-drive-launch="1">🚗 立即駕駛出發 →</button>
+              <button type="button" class="ow-walk-btn" data-ow-walk="terminal">🏢 航廈內部漫步</button>
+              <button type="button" class="ow-walk-btn" data-ow-walk="tw_14a_wuling">🏔️ 武嶺觀景台漫步</button>
+            </div>
+          </div>
         </div>`;
       return;
     }
@@ -2168,6 +2391,16 @@
             h * 0.5 + ((cMerc - mercY(lat)) / spanMerc) * (h - 36)
           ];
         };
+        const nearCenterLon = lon => lon - 360 * Math.round((lon - mapCenterLon) / 360);
+        const overlayProject = (lon,lat) => proj(mapZoom > 1.01 ? nearCenterLon(lon) : lon,lat);
+        const invMercY = y => Math.atan(Math.sinh(y)) * 180 / Math.PI;
+        const halfLon = w / 2 * (360 / mapZoom) / (w - 32);
+        const halfMerc = h / 2 * (ySpan / mapZoom) / (h - 36);
+        const centerMerc = mercY(mapCenterLat);
+        const atlasBounds = mapZoom > 1.01 ? {
+          minLon: mapCenterLon-halfLon,maxLon: mapCenterLon+halfLon,
+          minLat: invMercY(centerMerc-halfMerc),maxLat: invMercY(centerMerc+halfMerc)
+        } : null;
         let hits = [];
         const drawWorldCanvas = () => {
           if (!ctx || !canvas.isConnected) return;
@@ -2175,6 +2408,7 @@
           if (typeof WorldAtlas !== 'undefined') {
             WorldAtlas.drawVectorWorld(ctx, proj, w, h, {
               showLabels: true,
+              boundsLonLat: atlasBounds,
               satMode,
               onTileLoad: () => requestAnimationFrame(drawWorldCanvas)
             });
@@ -2185,7 +2419,7 @@
             ctx.strokeStyle = 'rgba(6, 20, 32, 0.8)'; ctx.lineWidth = 4.5;
             ctx.beginPath();
             let px0 = null;
-            arc.forEach((pt, idx) => { const [ax, ay] = proj(pt.lon, pt.lat); if (idx === 0 || (px0 !== null && Math.abs(ax - px0) > w * 0.5)) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay); px0 = ax; });
+            arc.forEach((pt, idx) => { const [ax, ay] = overlayProject(pt.lon, pt.lat); if (idx === 0 || (px0 !== null && Math.abs(ax - px0) > w * 0.5)) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay); px0 = ax; });
             ctx.stroke();
             ctx.strokeStyle = '#ff9d3d'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 4]);
             ctx.stroke();
@@ -2194,7 +2428,7 @@
           hits = [];
           for (const a of list) {
             const inFilter = filtered.includes(a);
-            const [ax, ay] = proj(a.lon, a.lat);
+            const [ax, ay] = overlayProject(a.lon, a.lat);
             const isSel = sel && a.code === sel.code;
             hits.push({ code: a.code, x: ax, y: ay });
             if (ax < -20 || ax > w + 20 || ay < -20 || ay > h + 20) continue;
@@ -2228,7 +2462,8 @@
           if (moved && (ensureDOM._mapZoom || 1) > 1.01) {
             startX = ev.clientX; startY = ev.clientY;
             const z = ensureDOM._mapZoom || 1;
-            ensureDOM._mapCenterLon = Math.max(-175, Math.min(175, (ensureDOM._mapCenterLon ?? 20) - (dx / w) * (360 / z)));
+            const nextLon = (ensureDOM._mapCenterLon ?? 20) - (dx / w) * (360 / z);
+            ensureDOM._mapCenterLon = nextLon - 360 * Math.round(nextLon / 360);
             ensureDOM._mapCenterLat = Math.max(-55, Math.min(72, (ensureDOM._mapCenterLat ?? 20) + (dy / h) * (110 / z)));
             renderStage('worldmap');
           }
@@ -2773,11 +3008,12 @@
   function closeHub() {
     clearTimeout(hubOpenTimer);
     hubOpenTimer = null;
+    globalScope.SkyboundMapEntry?.unmount?.();
     const hub = document.getElementById('titleHub');
     if (hub) hub.hidden = true;
     const plan = document.getElementById('plan');
     if (plan && !document.body.classList.contains('flight-ui')) plan.hidden = false;
-    document.body.classList.remove('title-hub-open');
+    document.body.classList.remove('title-hub-open', 'map-entry-mode', 'map-drawer-open');
   }
 
   function hideFlightStoryOverlays() {

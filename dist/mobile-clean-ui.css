@@ -1,0 +1,597 @@
+/* SKYBOUND GLOBAL — Clean Mobile UI & Decluttered Flight HUD (v0.994) */
+
+/* =========================================================================
+   1. Title Hub Mobile Declutter (Single clean nav strip, crisp badges)
+   ========================================================================= */
+@media (max-width: 900px) {
+  #titleHub .hub-nav-cat-bar {
+    display: none !important;
+  }
+  #titleHub .hub-sidebar {
+    flex: 0 0 auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid rgba(112, 210, 255, 0.24) !important;
+    padding: 6px 10px 6px !important;
+    overflow: visible !important;
+  }
+  #titleHub .hub-brand {
+    margin-bottom: 4px !important;
+    gap: 4px 8px !important;
+    align-items: center !important;
+  }
+  #titleHub .hub-brand .hub-title {
+    font-size: 16px !important;
+    line-height: 1.15 !important;
+    margin: 0 !important;
+  }
+  #titleHub .hub-brand .hub-kicker {
+    font-size: 9.5px !important;
+    padding: 2px 7px !important;
+  }
+  #titleHub #hubCareerCard {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 3px !important;
+    padding: 5px 10px !important;
+    margin-bottom: 6px !important;
+    font-size: 11.5px !important;
+  }
+  #titleHub #hubCareerCard .hub-career-top,
+  #titleHub #hubCareerCard .hub-career-sub {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    flex-wrap: wrap !important;
+  }
+  #titleHub #hubCareerCard .hub-xp-bar {
+    display: none !important;
+  }
+  #titleHub .hub-menu-list {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x proximity;
+    gap: 6px !important;
+    padding: 2px 0 4px !important;
+    margin: 0 !important;
+  }
+  #titleHub .hub-menu-btn {
+    min-height: 38px !important;
+    padding: 6px 11px !important;
+    font-size: 12.5px !important;
+    border-radius: 999px !important;
+    scroll-snap-align: start;
+    white-space: nowrap !important;
+    border: 1px solid rgba(112, 210, 255, 0.22) !important;
+    background: rgba(16, 36, 52, 0.72) !important;
+  }
+  #titleHub .hub-menu-btn.active,
+  #titleHub .hub-menu-btn[aria-selected="true"] {
+    background: linear-gradient(135deg, rgba(241, 189, 101, 0.32), rgba(55, 145, 200, 0.42)) !important;
+    border-color: #f6cf82 !important;
+    color: #fff6d6 !important;
+    box-shadow: 0 2px 10px rgba(246, 207, 130, 0.22) !important;
+  }
+  #titleHub .hub-menu-badge {
+    font-size: 9.5px !important;
+    padding: 1px 5px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .hangar-home .dispatch-brief {
+    padding: 14px 12px !important;
+    border-radius: 14px !important;
+  }
+  .hangar-home .dispatch-brief h2 {
+    font-size: 20px !important;
+    margin-bottom: 10px !important;
+  }
+  .hangar-home .dispatch-lead {
+    display: none !important;
+  }
+  .hangar-home .dispatch-primary-row {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+  }
+  .hangar-home .dispatch-primary-row button {
+    min-height: 48px !important;
+    font-size: 14.5px !important;
+    font-weight: 800 !important;
+  }
+  .hangar-home .dispatch-secondary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+  .hangar-home .dispatch-secondary-grid button {
+    min-height: 44px !important;
+    padding: 7px 6px !important;
+    font-size: 12.5px !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #titleHub .hub-nav-cat-bar,
+  #titleHub .hub-menu-badge {
+    display: none !important;
+  }
+  #titleHub .hub-sidebar {
+    flex: 0 0 184px !important;
+    width: 184px !important;
+    height: 100% !important;
+    border-right: 1px solid rgba(112, 210, 255, 0.22) !important;
+    border-bottom: 0 !important;
+    padding: 6px 8px 14px !important;
+    overflow-y: auto !important;
+  }
+  #titleHub #hubCareerCard {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    padding: 5px 8px !important;
+    margin-bottom: 6px !important;
+    font-size: 11px !important;
+  }
+  #titleHub #hubCareerCard .hub-career-top,
+  #titleHub #hubCareerCard .hub-career-sub {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+    width: 100% !important;
+  }
+  #titleHub .hub-menu-list {
+    flex-direction: column !important;
+    overflow-x: visible !important;
+  }
+  #titleHub .hub-menu-btn {
+    width: 100% !important;
+    min-height: 36px !important;
+    border-radius: 9px !important;
+    padding: 5px 8px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+}
+
+/* =========================================================================
+   2. Sky-First Clean In-Flight Mobile HUD
+   ========================================================================= */
+body.mobile-mode.flight-ui .geo-credit {
+  display: none !important;
+}
+
+body.mobile-mode.flight-ui header {
+  gap: 5px !important;
+  align-items: center !important;
+}
+
+body.mobile-mode.flight-ui #flightAircraft {
+  padding: 5px 10px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  max-width: 38vw !important;
+  background: rgba(8, 20, 34, 0.78) !important;
+  border: 1px solid rgba(125, 210, 245, 0.28) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.mobile-mode.flight-ui #flightBar button,
+body.mobile-mode.flight-ui #headerMpBtn {
+  min-height: 36px !important;
+  padding: 5px 10px !important;
+  font-size: 12.5px !important;
+  border-width: 1px !important;
+  border-radius: 999px !important;
+  background: rgba(8, 20, 34, 0.78) !important;
+  border-color: rgba(135, 205, 240, 0.38) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+body.mobile-mode.flight-ui #flightBar button:first-child {
+  background: rgba(14, 58, 86, 0.85) !important;
+  border-color: rgba(123, 201, 237, 0.65) !important;
+}
+
+body.mobile-mode.flight-ui #flightBar #menu {
+  background: rgba(135, 42, 42, 0.88) !important;
+  border-color: rgba(244, 154, 144, 0.65) !important;
+}
+
+/* Collapsed mini-radar: sleek compact glass card */
+body.mobile-mode.flight-ui #hud[data-mobile-panel=""] #flightNavigation {
+  top: calc(var(--hdr-h, 52px) + 6px) !important;
+  left: max(6px, env(safe-area-inset-left)) !important;
+  width: 112px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(140, 205, 240, 0.4) !important;
+  background: rgba(8, 21, 34, 0.84) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42) !important;
+}
+
+body.mobile-mode.flight-ui #hud[data-mobile-panel=""] #flightNavigation #radar {
+  height: 76px !important;
+}
+
+body.mobile-mode.flight-ui #hud[data-mobile-panel=""] #flightNavigation #expandMini {
+  font-size: 11px !important;
+  padding: 3px 5px !important;
+}
+
+body.mobile-mode.flight-ui.mobile-hide-mini-radar #hud[data-mobile-panel=""] #flightNavigation {
+  display: none !important;
+}
+
+/* Hide Ground Explorer mode bar while airborne */
+body.mobile-mode.flight-ui:not(.ge-ground-active) #geModeBar {
+  display: none !important;
+}
+
+/* Portrait FMA bar: sit cleanly below header on the right side without touching #flightBar or mini-radar */
+body.mobile-mode.flight-panel-open .ap-mcp-wrap {
+  display: none !important;
+}
+@media (orientation: portrait) {
+  body.mobile-mode.flight-ui .ap-mcp-wrap {
+    top: calc(var(--hdr-h, 52px) + 6px) !important;
+    left: auto !important;
+    right: 0 !important;
+    transform: none !important;
+    align-items: flex-end !important;
+    max-width: calc(100vw - 134px) !important;
+    z-index: 5 !important;
+  }
+}
+
+/* Decluttered Quick Actions beside vertical throttle */
+body.mobile-mode.flight-ui #touchQuick:not(.expanded) #touchAssist,
+body.mobile-mode.flight-ui #touchQuick:not(.expanded) #touchGlide {
+  display: none !important;
+}
+
+body.mobile-mode.flight-ui #touchQuick {
+  right: calc(var(--throttle-width) + 6px) !important;
+  width: min(178px, 47vw) !important;
+  max-width: 47vw !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+
+body.mobile-mode.flight-ui #touchQuick button {
+  min-height: 38px !important;
+  padding: 4px 5px !important;
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(175, 215, 235, 0.38) !important;
+  background: rgba(9, 24, 38, 0.82) !important;
+}
+
+body.mobile-mode.flight-ui #touchQuick #touchQuickMoreBtn {
+  background: rgba(18, 52, 78, 0.88) !important;
+  border-color: rgba(101, 220, 255, 0.55) !important;
+  color: #9be4ff !important;
+  font-weight: 800 !important;
+}
+
+body.mobile-mode.flight-ui #touchQuick.expanded #touchQuickMoreBtn {
+  background: rgba(25, 82, 92, 0.94) !important;
+  border-color: #8fffc6 !important;
+  color: #d7ffec !important;
+}
+
+@media (orientation: landscape) and (max-height: 550px) {
+  body.mobile-mode.flight-ui #touchQuick {
+    width: min(216px, 32vw) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+  body.mobile-mode.flight-ui #touchQuick button {
+    min-height: 36px !important;
+    font-size: 11.5px !important;
+    padding: 3px 4px !important;
+  }
+  body.mobile-mode.flight-ui #touchRudderControl {
+    width: min(195px, 24vw) !important;
+    bottom: calc(var(--flight-bottom) + var(--throttle-height) + 24px) !important;
+    font-size: 11px !important;
+  }
+  body.mobile-mode.flight-ui #touchRudder {
+    height: 34px !important;
+  }
+  body.mobile-mode.flight-ui #flightGuide,
+  body.mobile-mode.flight-ui #gateGuide,
+  body.mobile-mode.flight-ui #tacticalGuide {
+    left: 112px !important;
+    right: calc(var(--throttle-width) + 236px) !important;
+    transform: none !important;
+    width: fit-content !important;
+    max-width: calc(100vw - 368px) !important;
+    margin-inline: auto !important;
+    bottom: calc(var(--flight-bottom) + 34px) !important;
+  }
+  body.mobile-mode.flight-ui #stats {
+    left: 112px !important;
+    right: calc(var(--throttle-width) + 236px) !important;
+    transform: none !important;
+    width: fit-content !important;
+    max-width: calc(100vw - 368px) !important;
+    margin-inline: auto !important;
+    bottom: var(--flight-bottom) !important;
+  }
+  body.mobile-mode.flight-ui #flightLoad {
+    font-size: 10.5px !important;
+    padding: 3px 7px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+
+@media (orientation: portrait) {
+  body.mobile-mode.flight-ui #hud {
+    --stick-size: min(29vw, 130px);
+    --throttle-height: clamp(124px, 19vh, 146px);
+  }
+  body.mobile-mode.flight-ui #touchRudderControl {
+    width: min(176px, 44vw) !important;
+    bottom: calc(var(--flight-bottom) + 172px) !important;
+    font-size: 11px !important;
+  }
+  body.mobile-mode.flight-ui #touchRudder {
+    height: 32px !important;
+  }
+  body.mobile-mode.flight-ui #flightGuide,
+  body.mobile-mode.flight-ui #gateGuide,
+  body.mobile-mode.flight-ui #tacticalGuide {
+    bottom: calc(var(--flight-bottom) + 230px) !important;
+    left: 50% !important;
+    max-width: min(92vw, 360px) !important;
+  }
+  body.mobile-mode.flight-ui #stats {
+    left: 6px !important;
+    transform: none !important;
+    bottom: calc(var(--stick-size) + var(--flight-bottom) + 8px) !important;
+    max-width: 44vw !important;
+  }
+}
+
+/* =========================================================================
+   3. Grouped Clean Drawer (#mobileExtras)
+   ========================================================================= */
+body.mobile-mode.flight-ui #mobileExtras {
+  width: min(344px, calc(100vw - 16px)) !important;
+  max-width: calc(100vw - 16px) !important;
+  top: calc(var(--hdr-h, 50px) + 4px) !important;
+  right: 0 !important;
+  left: auto !important;
+  border-radius: 16px !important;
+  padding: 12px !important;
+  background: rgba(8, 21, 34, 0.96) !important;
+  border: 1px solid rgba(125, 210, 245, 0.34) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65) !important;
+}
+
+.mob-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(125, 210, 245, 0.2);
+}
+
+.mob-drawer-header strong {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: #eaf7ff;
+}
+
+.mob-drawer-header .flight-panel-close {
+  margin: 0 !important;
+  min-height: 34px !important;
+  padding: 4px 12px !important;
+  font-size: 12px !important;
+  position: static !important;
+}
+
+.mob-drawer-section {
+  background: rgba(14, 34, 52, 0.78);
+  border: 1px solid rgba(112, 200, 240, 0.2);
+  border-radius: 12px;
+  padding: 9px 10px;
+  margin-bottom: 9px;
+}
+
+.mob-drawer-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+  margin: 0 0 7px;
+}
+
+.mob-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mob-drawer-grid.cols-3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mob-drawer-grid button {
+  min-height: 40px !important;
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(135, 205, 240, 0.3) !important;
+  background: rgba(16, 42, 64, 0.88) !important;
+  color: #e8f5ff !important;
+  font-weight: 700 !important;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.mob-drawer-grid button.mob-mode-active,
+.mob-drawer-grid button[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.9), rgba(21, 94, 117, 0.92)) !important;
+  border-color: #7affbe !important;
+  color: #ffffff !important;
+}
+
+.flight-ui #mobileExtras #flightTimeControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.flight-ui #mobileExtras #flightTimeControls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.flight-ui #mobileExtras #flightRate {
+  width: auto !important;
+  appearance: menulist !important;
+  min-height: 34px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  background: rgba(16, 42, 64, 0.9) !important;
+  border: 1px solid rgba(135, 205, 240, 0.35) !important;
+}
+
+.mob-help-accordion {
+  background: rgba(11, 28, 44, 0.72);
+  border: 1px solid rgba(112, 200, 240, 0.2);
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b7d7e8;
+}
+
+.mob-help-accordion summary {
+  font-weight: 700;
+  color: #9dd8f2;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+}
+
+.mob-help-accordion p {
+  margin: 6px 0 0 !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+/* =========================================================================
+   4. Clean Mobile Ground Explorer (Drive / Walk / Terminal)
+   ========================================================================= */
+/* When Ground Explorer is active on mobile, hide flight-specific touch HUD overlays */
+body.mobile-mode.ge-ground-active #touchFlight,
+body.mobile-mode.ge-ground-active #flightGuide,
+body.mobile-mode.ge-ground-active #gateGuide,
+body.mobile-mode.ge-ground-active #tacticalGuide,
+body.mobile-mode.ge-ground-active #stats,
+body.mobile-mode.ge-ground-active #glassReadouts,
+body.mobile-mode.ge-ground-active #waypointChip,
+body.mobile-mode.ge-ground-active #apFmaWrap,
+body.mobile-mode.ge-ground-active .ap-mcp-wrap,
+body.mobile-mode.ge-ground-active #hud[data-mobile-panel=""] #flightNavigation {
+  display: none !important;
+}
+
+body.mobile-mode.ge-ground-active #geModeBar {
+  top: calc(var(--hdr-h, 48px) + 6px) !important;
+  padding: 3px 6px !important;
+  gap: 4px !important;
+  font-size: 11.5px !important;
+  max-width: calc(100vw - 16px) !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+}
+
+body.mobile-mode.ge-ground-active #geModeBar button {
+  padding: 5px 9px !important;
+  white-space: nowrap !important;
+}
+
+body.mobile-mode #geHud {
+  width: calc(100vw - 16px) !important;
+  bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+}
+
+body.mobile-mode #geHud .ge-top {
+  margin-bottom: 6px !important;
+  gap: 6px !important;
+}
+
+body.mobile-mode #geHud .ge-speed {
+  font-size: 26px !important;
+}
+
+body.mobile-mode #geHud #geKeyHint {
+  display: none !important;
+}
+
+body.mobile-mode #geHud .ge-picker-row {
+  display: none;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(11, 28, 46, 0.85);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+}
+
+body.mobile-mode #geHud.ge-pickers-open .ge-picker-row {
+  display: grid !important;
+}
+
+body.mobile-mode #geHud .ge-picker-row select {
+  width: 100%;
+  min-height: 38px;
+}
+
+#geHud:not(.ge-pickers-open) .ge-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.mobile-mode.ge-ground-active #geTouchPad {
+  display: flex !important;
+  margin-top: 8px !important;
+  gap: 6px !important;
+}
+
+body.mobile-mode.ge-ground-active #geTouchPad button {
+  min-height: 48px !important;
+  min-width: 52px !important;
+  padding: 10px 14px !important;
+  border-radius: 12px !important;
+  font-size: 14.5px !important;
+  font-weight: 700 !important;
+}

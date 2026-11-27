@@ -283,7 +283,7 @@ const skyMapCore=(()=>{
       ctx.strokeStyle=isSatTiles?'rgba(160,215,245,.09)':'rgba(180,220,245,.10)';
       ctx.lineWidth=1;ctx.beginPath();
       const step=z<3?30:z<12?10:2;
-      for(let lon=-180;lon<=360;lon+=step){const x=sx(mx(lon));if(x>-2&&x<w+2){ctx.moveTo(x,0);ctx.lineTo(x,h);}}
+      for(let lon=-360;lon<=360;lon+=step){const x=sx(mx(lon));if(x>-2&&x<w+2){ctx.moveTo(x,0);ctx.lineTo(x,h);}}
       for(let lat=-60;lat<=84;lat+=step){const y=sy(my(lat));if(y>-2&&y<h+2){ctx.moveTo(0,y);ctx.lineTo(w,y);}}
       ctx.stroke();
 
@@ -305,28 +305,16 @@ const skyMapCore=(()=>{
         ctx.strokeStyle='rgba(255,236,190,.55)';ctx.lineWidth=.8;ctx.stroke();
       }
 
-      // 5. Country & City Labels (when not already rendered by Google Hybrid tiles)
-      ctx.textAlign='center';ctx.textBaseline='middle';
-      if(!isHybridTiles){
-        const maxRank=z<2?1:z<3.5?3:z<7?5:z<14?7:10;
-        ctx.font='600 '+Math.round(10+Math.min(5,z*.35))+'px system-ui,"Noto Sans TC",sans-serif';
-        for(const [name,lon,lat,rank] of asiaMapData.countries){
-          if(rank>maxRank) continue;
-          let x=mx(lon);const d=x-view.cx;if(d>Math.PI)x-=TAU;else if(d<-Math.PI)x+=TAU;
-          const px=sx(x),py=sy(my(lat));if(px<-50||py<-20||px>w+50||py>h+20) continue;
-          ctx.strokeStyle='rgba(4,14,22,.88)';ctx.lineWidth=3.2;ctx.strokeText(name,px,py);
-          ctx.fillStyle='rgba(244,250,255,.94)';ctx.fillText(name,px,py);
+      // 5. Screen-space label declutter registry (reserves scale-bar corner)
+      const placedLabels=[[8,h-40,150,h-4]];
+      const labelCollides=(x0,y0,x1,y1)=>{
+        for(let i=0;i<placedLabels.length;i++){
+          const b=placedLabels[i];
+          if(x0<b[2]&&x1>b[0]&&y0<b[3]&&y1>b[1]) return true;
         }
-        if(z>=9){
-          ctx.font='500 10px system-ui,sans-serif';
-          for(const [name,lon,lat] of asiaMapData.cities){
-            let x=mx(lon);const d=x-view.cx;if(d>Math.PI)x-=TAU;else if(d<-Math.PI)x+=TAU;
-            const px=sx(x),py=sy(my(lat));if(px<0||py<0||px>w||py>h) continue;
-            ctx.fillStyle='rgba(255,255,255,.88)';ctx.beginPath();ctx.arc(px,py,2,0,7);ctx.fill();
-            ctx.strokeStyle='rgba(4,14,22,.88)';ctx.lineWidth=2.5;ctx.strokeText(name,px,py-8);ctx.fillStyle='#fff';ctx.fillText(name,px,py-8);
-          }
-        }
-      }
+        return false;
+      };
+      const reserveLabel=(x0,y0,x1,y1)=>placedLabels.push([x0,y0,x1,y1]);
 
       // 6. Great-Circle Flight Route Overlay
       const list=airports();
@@ -339,29 +327,110 @@ const skyMapCore=(()=>{
         }
       }
 
-      // 7. Airports (clustered when zoomed out)
+      // 7. Airports (clustered when zoomed out, with oriented primary & secondary runway symbols)
+      const drawRunwayBar=(rx,ry,len,wid,hd,isPrimary)=>{
+        ctx.save();ctx.translate(rx,ry);ctx.rotate((hd||0)-Math.PI/2);
+        ctx.fillStyle=isPrimary?'rgba(20,28,36,.96)':'rgba(32,42,52,.90)';
+        ctx.fillRect(-len/2,-wid/2,len,wid);
+        ctx.strokeStyle=isPrimary?'#fff':'rgba(220,235,245,.82)';ctx.lineWidth=isPrimary?1:0.8;
+        ctx.strokeRect(-len/2,-wid/2,len,wid);
+        ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.setLineDash([4,3]);
+        ctx.beginPath();ctx.moveTo(-len/2+4,0);ctx.lineTo(len/2-4,0);ctx.stroke();ctx.setLineDash([]);
+        // Threshold piano-key bars
+        ctx.fillStyle='rgba(255,255,255,.88)';
+        ctx.fillRect(-len/2+1.5,-wid/2+1,1.6,wid-2);
+        ctx.fillRect(len/2-3.1,-wid/2+1,1.6,wid-2);
+        ctx.restore();
+      };
       lastClusters=clusters(list,z<7?30:z<16?18:0);
+      const pendingAirportLabels=[];
       ctx.font='700 11px system-ui,sans-serif';
       for(const c of lastClusters){
         if(c.items.length>1){
           ctx.beginPath();ctx.arc(c.x,c.y,12.5,0,7);ctx.fillStyle='rgba(255,222,106,.95)';ctx.fill();ctx.strokeStyle='#06141e';ctx.lineWidth=1.8;ctx.stroke();
-          ctx.fillStyle='#0d1b26';ctx.textAlign='center';ctx.fillText(String(c.items.length),c.x,c.y+.5);continue;
+          ctx.fillStyle='#0d1b26';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(c.items.length),c.x,c.y+.5);
+          reserveLabel(c.x-13,c.y-13,c.x+13,c.y+13);
+          continue;
         }
         const a=c.items[0],isDep=a===sel.dep,isDst=a===sel.dst,isFocus=a===sel.focus;
-        const r=isFocus?7.8:isDep||isDst?6.8:4.4;
+        const showRwy=isFocus||(z>=12&&(isDep||isDst))||z>=28;
+        if(showRwy){
+          const len=isFocus?46:32,wid=isFocus?7:5;
+          if(Array.isArray(a.additionalRunways)&&(isFocus||z>=18)){
+            for(const rw of a.additionalRunways){
+              let rx=c.x,ry=c.y;
+              if(typeof latLon==='function'&&Number.isFinite(rw.x)&&Number.isFinite(rw.z)){
+                const rll=latLon(rw.x,rw.z);
+                if(rll)[rx,ry]=project(rll);
+              }
+              drawRunwayBar(rx,ry,len*0.85,Math.max(4,wid-1),rw.heading,false);
+            }
+          }
+          drawRunwayBar(c.x,c.y,len,wid,a.heading,true);
+        }
+        const r=isFocus?7.4:isDep||isDst?6.4:4.4;
         ctx.beginPath();ctx.arc(c.x,c.y,r,0,7);ctx.fillStyle=isDep?'#ff9d3d':isDst?'#59c2ff':'#ffe27a';ctx.fill();ctx.strokeStyle='#06141e';ctx.lineWidth=1.6;ctx.stroke();
         if(isFocus){
           const t=(pulse%1);ctx.beginPath();ctx.arc(c.x,c.y,10+t*26,0,7);ctx.strokeStyle='rgba(255,255,255,'+(.85*(1-t))+')';ctx.lineWidth=2.2;ctx.stroke();
         }
         if(isFocus||((isDep||isDst)&&z>=2.5)||z>=6||list.length<8){
-          ctx.textAlign='left';ctx.strokeStyle='rgba(4,14,22,.92)';ctx.lineWidth=3.2;
-          const tag=a.code+(isDep?' 出發':isDst?' 目的':'');ctx.strokeText(tag,c.x+9,c.y);ctx.fillStyle='#fff';ctx.fillText(tag,c.x+9,c.y);ctx.textAlign='center';
+          const priority=isFocus?3:(isDep||isDst)?2:1;
+          pendingAirportLabels.push({c,a,isDep,isDst,isFocus,priority});
         }
-        if(isFocus||(z>=18&&(isDep||isDst))||z>=36){
-          const len=isFocus?46:32,wid=isFocus?7:5,hd=a.heading||0;
-          ctx.save();ctx.translate(c.x,c.y);ctx.rotate(hd-Math.PI/2);
-          ctx.fillStyle='rgba(24,30,38,.96)';ctx.fillRect(-len/2,-wid/2,len,wid);ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(-len/2,-wid/2,len,wid);
-          ctx.fillStyle='#fff';ctx.fillRect(-len/2+4,-.5,len-8,1);ctx.restore();
+      }
+      pendingAirportLabels.sort((u,v)=>v.priority-u.priority);
+      ctx.font='700 11px system-ui,sans-serif';ctx.textBaseline='middle';
+      for(const item of pendingAirportLabels){
+        const {c,a,isDep,isDst,priority}=item;
+        const tag=a.code+(isDep?' 出發':isDst?' 目的':'');
+        const tw=ctx.measureText(tag).width+6,th=14;
+        const slots=[
+          [c.x+10,c.y,'left',c.x+8,c.y-th/2,c.x+10+tw,c.y+th/2],
+          [c.x-10,c.y,'right',c.x-10-tw,c.y-th/2,c.x-8,c.y+th/2],
+          [c.x,c.y-14,'center',c.x-tw/2,c.y-14-th/2,c.x+tw/2,c.y-14+th/2],
+          [c.x,c.y+15,'center',c.x-tw/2,c.y+15-th/2,c.x+tw/2,c.y+15+th/2]
+        ];
+        let chosen=null;
+        for(const s of slots){
+          if(s[3]<4||s[5]>w-4||s[4]<4||s[6]>h-4) continue;
+          if(!labelCollides(s[3],s[4],s[5],s[6])){chosen=s;break;}
+        }
+        if(!chosen&&priority>=2) chosen=slots[0];
+        if(!chosen) continue;
+        ctx.textAlign=chosen[2];ctx.strokeStyle='rgba(4,14,22,.92)';ctx.lineWidth=3.2;
+        ctx.strokeText(tag,chosen[0],chosen[1]);
+        ctx.fillStyle=isDep?'#ffd8a8':isDst?'#c2ecff':'#fff';
+        ctx.fillText(tag,chosen[0],chosen[1]);
+        reserveLabel(chosen[3],chosen[4],chosen[5],chosen[6]);
+      }
+
+      // 8. Country & City Labels (when not already rendered by Google Hybrid tiles, decluttered against airports)
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      if(!isHybridTiles){
+        if(z>=9){
+          ctx.font='500 10px system-ui,sans-serif';
+          for(const [name,lon,lat] of asiaMapData.cities){
+            let x=mx(lon);const d=x-view.cx;if(d>Math.PI)x-=TAU;else if(d<-Math.PI)x+=TAU;
+            const px=sx(x),py=sy(my(lat));if(px<8||py<8||px>w-8||py>h-8) continue;
+            const tw=ctx.measureText(name).width+6;
+            if(labelCollides(px-tw/2,py-15,px+tw/2,py-1)) continue;
+            ctx.fillStyle='rgba(255,255,255,.88)';ctx.beginPath();ctx.arc(px,py,2,0,7);ctx.fill();
+            ctx.strokeStyle='rgba(4,14,22,.88)';ctx.lineWidth=2.5;ctx.strokeText(name,px,py-8);ctx.fillStyle='#fff';ctx.fillText(name,px,py-8);
+            reserveLabel(px-tw/2,py-15,px+tw/2,py-1);
+          }
+        }
+        const maxRank=z<2?1:z<3.5?3:z<7?5:z<14?7:10;
+        const cSize=Math.round(10+Math.min(5,z*.35));
+        ctx.font='600 '+cSize+'px system-ui,"Noto Sans TC",sans-serif';
+        for(const [name,lon,lat,rank] of asiaMapData.countries){
+          if(rank>maxRank) continue;
+          let x=mx(lon);const d=x-view.cx;if(d>Math.PI)x-=TAU;else if(d<-Math.PI)x+=TAU;
+          const px=sx(x),py=sy(my(lat));if(px<-50||py<-20||px>w+50||py>h+20) continue;
+          const tw=ctx.measureText(name).width+8,th=cSize+4;
+          if(labelCollides(px-tw/2,py-th/2,px+tw/2,py+th/2)) continue;
+          ctx.strokeStyle='rgba(4,14,22,.88)';ctx.lineWidth=3.2;ctx.strokeText(name,px,py);
+          ctx.fillStyle='rgba(244,250,255,.94)';ctx.fillText(name,px,py);
+          reserveLabel(px-tw/2,py-th/2,px+tw/2,py+th/2);
         }
       }
 
@@ -398,9 +467,22 @@ const skyMapCore=(()=>{
     function kForSpanKm(km){return Math.max(view.minK,Math.min(view.minK*220,w/(Math.max(km,180)/6371)));}
     function flyToAirport(a,spanKm=380,ms=1700,done,padTo){animateTo(mx(a.lon),my(a.lat),kForSpanKm(spanKm),ms,done,padTo);}
     function flyToBox(points,padKm=120,ms=1400){
-      const lons=points.map(p=>p.lon),lats=points.map(p=>p.lat);
-      const cLon=(Math.min(...lons)+Math.max(...lons))/2,cLat=(Math.min(...lats)+Math.max(...lats))/2;
-      const spanKm=Math.max(padKm,(Math.max(...lons)-Math.min(...lons))*111*Math.cos(cLat*RAD)*1.8,(Math.max(...lats)-Math.min(...lats))*111*1.8);
+      if(!points||!points.length) return;
+      const lats=points.map(p=>p.lat);
+      const cLat=(Math.min(...lats)+Math.max(...lats))/2;
+      // Shortest longitudinal arc across the ±180° International Date Line
+      const normLons=points.map(p=>((p.lon+180)%360+360)%360-180).sort((a,b)=>a-b);
+      let maxGap=-1,gapIdx=0;
+      for(let i=0;i<normLons.length;i++){
+        const next=i+1<normLons.length?normLons[i+1]:normLons[0]+360;
+        const gap=next-normLons[i];
+        if(gap>maxGap){maxGap=gap;gapIdx=i;}
+      }
+      const lonSpan=Math.max(0,360-maxGap);
+      const startLon=normLons[(gapIdx+1)%normLons.length];
+      let cLon=startLon+lonSpan/2;
+      if(cLon>180) cLon-=360;
+      const spanKm=Math.max(padKm,lonSpan*111*Math.max(0.2,Math.cos(cLat*RAD))*1.8,(Math.max(...lats)-Math.min(...lats))*111*1.8);
       animateTo(mx(cLon),my(cLat),kForSpanKm(spanKm),ms);
     }
     function zoomAt(px,py,factor){

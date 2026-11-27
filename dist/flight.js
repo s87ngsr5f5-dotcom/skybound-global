@@ -144,22 +144,23 @@ function initialize(){
   }
   renderer.domElement.className = 'world';
   document.body.prepend(renderer.domElement);
-  const ambient=new THREE.HemisphereLight(0xeef6ff,0x8d9886,2.45);
+  const ambient=new THREE.HemisphereLight(0x6d97cc,0x4a4134,.86);
   scene.add(ambient);
-  const sunlight = new THREE.DirectionalLight(0xffeed4,2.4);
+  const sunlight = new THREE.DirectionalLight(0xffe4bd,2.85);
   sunlight.position.set(-500,800,-360);
   const sunDirection=sunlight.position.clone();
   scene.add(sunlight,sunlight.target);
+  renderer.shadowMap.enabled=!renderer.instrumentOnly;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   sunlight.castShadow=true;
   sunlight.shadow.mapSize.set(2048,2048);
-  Object.assign(sunlight.shadow.camera,{left:-460,right:460,top:460,bottom:-460,near:1,far:1800});
+  Object.assign(sunlight.shadow.camera,{left:-420,right:420,top:420,bottom:-420,near:10,far:2100});
   sunlight.shadow.camera.updateProjectionMatrix();
   sunlight.shadow.normalBias=.08;
-  sunlight.shadow.bias=-0.00015;
+  sunlight.shadow.bias=-0.00018;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.18;
+  renderer.toneMappingExposure=1.08;
   const sky=document.createElement('canvas');sky.width=1024;sky.height=512;
   const skyInk=sky.getContext('2d'),skyFade=skyInk.createLinearGradient(0,0,0,512);
   skyFade.addColorStop(0,'#2e78c2');skyFade.addColorStop(.28,'#68b2ec');skyFade.addColorStop(.47,'#e8f4fc');
@@ -182,7 +183,7 @@ function initialize(){
   }
   function terrainHeight(x,z){
     const natural=regionalHeight(x,z);
-    for(const airport of airports){
+    for(const airport of nearbyRunwayAirports(x,z)){
       const half=airport.length/2;
       if(Math.abs(x-airport.x)>half+1150||Math.abs(z-airport.z)>half+1150) continue;
       const {along,cross}=runwayCoordinates(x,z,airport);
@@ -197,7 +198,10 @@ function initialize(){
       const apronLimit=Math.sign(airport.apron)*cross>0?Math.abs(airport.apron)+185:airport.width/2+36;
       const edge=Math.max(Math.abs(along)-half-420,Math.abs(cross)-apronLimit-420);
       const blend=1-clamp(edge/220,0,1);
-      if(blend>0) return natural+(airport.elevation-natural)*blend;
+      if(blend>0){
+        const flattened=natural+(airport.elevation-natural)*blend;
+        return additionalRunwayTerrain(x,z,flattened)??flattened;
+      }
     }
     return natural;
   }
@@ -205,12 +209,12 @@ function initialize(){
   const atlas = document.createElement('canvas');
   atlas.width = atlas.height = 1024;
   const paint = atlas.getContext('2d');
-  paint.fillStyle = '#7b856b';
+  paint.fillStyle = '#5d674a';
   paint.fillRect(0,0,1024,1024);
   for(let scale=128;scale>=2;scale/=2){
     for(let y=0;y<1024;y+=scale)for(let x=0;x<1024;x+=scale){
-      const shade=80+Math.floor(random()*80);
-      paint.fillStyle='rgba('+shade+','+(shade+10)+','+(shade-12)+','+(scale>16?.08:.035)+')';
+      const shade=64+Math.floor(random()*68);
+      paint.fillStyle='rgba('+(shade+6)+','+(shade+8)+','+(shade-14)+','+(scale>16?.085:.04)+')';
       paint.fillRect(x,y,scale,scale);
     }
   }
@@ -235,17 +239,38 @@ function initialize(){
     fade:{value:new THREE.Vector2(53200,85800)},
     color:{value:new THREE.Color('#85bfe6')}
   };
-  // Continuous 440 km infinite Earth/Ocean horizon skirt below terrainChunks (eliminates white horizon voids from Frame 1)
-  const horizonSkirtMat=new THREE.MeshBasicMaterial({color:0x245074,fog:true});
-  horizonSkirtMat.customProgramCacheKey=()=>'horizonSkirtV1';
+  // Continuous 440 km infinite Physical Ocean horizon skirt below terrainChunks (eliminates white horizon voids & flat canvas look)
+  const horizonSkirtMat=new THREE.MeshBasicMaterial({color:0x0e3b62,fog:true});
+  horizonSkirtMat.customProgramCacheKey=()=>'horizonOceanV2';
   horizonSkirtMat.onBeforeCompile=shader=>{
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
     shader.uniforms.uHorizonColor=terrainHorizonUniforms.color;
-    shader.vertexShader='varying vec2 skirtXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n skirtXZ=(modelMatrix*vec4(transformed,1.0)).xz;');
-    shader.fragmentShader='varying vec2 skirtXZ;\nuniform vec2 uCamXZ,uHorizonFade;\nuniform vec3 uHorizonColor;\n'+
-      shader.fragmentShader.replace('#include <fog_fragment>',`#include <fog_fragment>
+    shader.uniforms.uSeaTime=seaRayUniforms.skyTime;
+    shader.uniforms.uSeaSunDir=seaRayUniforms.sunDir;
+    shader.uniforms.uSeaDay=seaRayUniforms.dayRatio;
+    shader.vertexShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n skirtWP=(modelMatrix*vec4(transformed,1.0)).xyz;\n skirtXZ=skirtWP.xz;');
+    shader.fragmentShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\nuniform vec2 uCamXZ,uHorizonFade;\nuniform vec3 uHorizonColor,uSeaSunDir;\nuniform float uSeaTime,uSeaDay;\n'+
+      shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        {
+          vec2 sw=skirtXZ*0.0018;
+          float s1=sin(sw.x*1.7+sw.y*1.2+uSeaTime*0.36)*cos(sw.y*1.5-sw.x*0.9-uSeaTime*0.28);
+          float s2=sin(sw.x*4.3-sw.y*3.6+uSeaTime*0.62)*0.5+0.5;
+          vec3 abyss=vec3(0.014,0.085,0.22);
+          vec3 pelagic=vec3(0.032,0.22,0.40);
+          vec3 baseCol=mix(abyss,pelagic,clamp(s1*0.35+0.55,0.0,1.0))*max(0.12,uSeaDay);
+          vec3 vVec=normalize(cameraPosition-skirtWP);
+          vec3 wN=normalize(vec3(cos(sw.x*1.7+uSeaTime*0.4)*0.045,1.0,sin(sw.y*1.5-uSeaTime*0.35)*0.045));
+          float fres=0.02+0.98*pow(1.0-max(0.0,dot(wN,vVec)),5.0);
+          vec3 skyRef=mix(vec3(0.92,0.58,0.38),vec3(0.48,0.78,0.96),smoothstep(0.14,0.55,uSeaDay))*max(0.14,uSeaDay);
+          baseCol=mix(baseCol,skyRef,clamp(fres*0.82+0.08,0.0,0.88));
+          vec3 rDir=reflect(-vVec,wN);
+          float gDot=max(0.0,dot(rDir,normalize(uSeaSunDir)));
+          baseCol+=vec3(1.0,0.92,0.72)*(pow(gDot,26.0)*0.55+pow(gDot,120.0)*1.5)*uSeaDay;
+          diffuseColor.rgb=mix(baseCol,diffuseColor.rgb,0.18*s2);
+        }
+      `).replace('#include <fog_fragment>',`#include <fog_fragment>
         {
           float hDist=length(skirtXZ-uCamXZ);
           float edgeDissolve=smoothstep(uHorizonFade.x,uHorizonFade.y,hDist);
@@ -259,7 +284,7 @@ function initialize(){
   };
   const horizonSkirt=new THREE.Mesh(new THREE.CircleGeometry(440000,64),horizonSkirtMat);
   horizonSkirt.rotation.x=-Math.PI/2;
-  horizonSkirt.position.set(0,-3.5,0);
+  horizonSkirt.position.y=-128;
   horizonSkirt.frustumCulled=false;
   horizonSkirt.renderOrder=-1;
   if(!renderer.instrumentOnly) scene.add(horizonSkirt);
@@ -285,28 +310,47 @@ function initialize(){
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
     shader.uniforms.uHorizonColor=terrainHorizonUniforms.color;
-    shader.vertexShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n terrainWorldPos=(modelMatrix * vec4(transformed,1.0)).xyz;\n terrainXZ=terrainWorldPos.xz;');
-    shader.fragmentShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nuniform sampler2D taipeiImage,regionalImage,midDetailImage,detailImage,atlasImage;\n'+
+    shader.vertexShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nuniform float seaSkyTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       vec3 _wp0=(modelMatrix * vec4(transformed,1.0)).xyz;
+       vWaveCrest=0.0;
+       if(_wp0.y<0.22){
+         float _seaMask=1.0-smoothstep(-0.08,0.22,_wp0.y);
+         float _camDist=length(cameraPosition.xz-_wp0.xz);
+         float _lodW=1.0-smoothstep(4500.0,32000.0,_camDist);
+         vec2 _p=_wp0.xz;
+         float _ph1=dot(_p,vec2(0.022,0.015))+seaSkyTime*1.15;
+         float _ph2=dot(_p,vec2(-0.031,0.026))-seaSkyTime*0.92;
+         float _ph3=dot(_p,vec2(0.058,-0.044))+seaSkyTime*1.65;
+         float _ph4=dot(_p,vec2(-0.095,-0.072))-seaSkyTime*2.10;
+         float _dy=(sin(_ph1)*0.68+sin(_ph2)*0.44+sin(_ph3)*0.22+sin(_ph4)*0.11)*_seaMask*_lodW;
+         transformed.y+=_dy;
+         transformed.x+=(cos(_ph1)*0.28-cos(_ph2)*0.18)*_seaMask*_lodW;
+         transformed.z+=(cos(_ph1)*0.20+cos(_ph2)*0.16)*_seaMask*_lodW;
+         vWaveCrest=clamp((_dy+0.65)/1.45,0.0,1.0)*_seaMask;
+       }
+       terrainWorldPos=(modelMatrix * vec4(transformed,1.0)).xyz;
+       terrainXZ=terrainWorldPos.xz;`);
+    shader.fragmentShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nuniform sampler2D taipeiImage,regionalImage,midDetailImage,detailImage,atlasImage;\n'+
       'uniform float taipeiImageReady,regionalImageReady,midDetailReady,detailImageReady,atlasReady,seaRtEnabled,seaDayRatio,seaSkyTime;\nuniform vec2 regionalImageOrigin,uCamXZ,uHorizonFade;\nuniform vec3 seaSunDir,uHorizonColor;\nuniform vec4 atlasBounds,midDetailBounds,detailBounds;\n'+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         vec2 atlasUV=(terrainXZ-atlasBounds.xy)/atlasBounds.zw;
         if(atlasReady>0.5&&all(greaterThanEqual(atlasUV,vec2(0.0)))&&all(lessThanEqual(atlasUV,vec2(1.0)))){
           vec4 atlas=texture2D(atlasImage,vec2(atlasUV.x,1.0-atlasUV.y));
-          diffuseColor.rgb=mix(diffuseColor.rgb,atlas.rgb*1.12,atlas.a);
+          diffuseColor.rgb=mix(diffuseColor.rgb,atlas.rgb*0.94,atlas.a);
         }
         if(regionalImageReady>0.5){
           vec2 tileUV=clamp((terrainXZ-regionalImageOrigin)/11520.0,0.0,1.0);
           vec4 regional=texture2D(regionalImage,vec2(tileUV.x,1.0-tileUV.y));
           float landMask=smoothstep(-0.35,0.45,terrainWorldPos.y);
           float visiblePhoto=regional.a*smoothstep(.0006,.002,max(regional.r,max(regional.g,regional.b)))*mix(0.35,1.0,landMask);
-          diffuseColor.rgb=mix(diffuseColor.rgb,regional.rgb*1.12,visiblePhoto);
+          diffuseColor.rgb=mix(diffuseColor.rgb,regional.rgb*0.94,visiblePhoto);
         }
         vec2 imageUV=(terrainXZ-vec2(-20000.0,-18000.0))/vec2(39000.0,33500.0);
         float imageEdge=min(min(imageUV.x,imageUV.y),1.0-max(imageUV.x,imageUV.y));
         if(taipeiImageReady>0.5 && imageEdge>0.0){
           vec3 photo=texture2D(taipeiImage,vec2(imageUV.x,1.0-imageUV.y)).rgb;
-          diffuseColor.rgb=mix(diffuseColor.rgb,photo*1.12,smoothstep(0.0,0.035,imageEdge));
+          diffuseColor.rgb=mix(diffuseColor.rgb,photo*0.94,smoothstep(0.0,0.035,imageEdge));
         }
         if(midDetailReady>0.5){
           vec2 mUV=(terrainXZ-midDetailBounds.xy)/midDetailBounds.zw;
@@ -314,7 +358,7 @@ function initialize(){
           if(mEdge>0.0){
             vec4 mid=texture2D(midDetailImage,vec2(mUV.x,1.0-mUV.y));
             float mMask=smoothstep(0.0,0.10,mEdge)*mid.a*smoothstep(.0006,.002,max(mid.r,max(mid.g,mid.b)))*mix(0.42,1.0,smoothstep(-0.35,0.45,terrainWorldPos.y));
-            diffuseColor.rgb=mix(diffuseColor.rgb,mid.rgb*1.12,mMask);
+            diffuseColor.rgb=mix(diffuseColor.rgb,mid.rgb*0.94,mMask);
           }
         }
         if(detailImageReady>0.5){
@@ -323,8 +367,16 @@ function initialize(){
           if(dEdge>0.0){
             vec4 det=texture2D(detailImage,vec2(dUV.x,1.0-dUV.y));
             float dMask=smoothstep(0.0,0.12,dEdge)*det.a*smoothstep(.0006,.002,max(det.r,max(det.g,det.b)))*mix(0.42,1.0,smoothstep(-0.35,0.45,terrainWorldPos.y));
-            diffuseColor.rgb=mix(diffuseColor.rgb,det.rgb*1.12,dMask);
+            diffuseColor.rgb=mix(diffuseColor.rgb,det.rgb*0.94,dMask);
           }
+        }
+        if(terrainWorldPos.y>0.28&&terrainWorldPos.y<3050.0&&diffuseColor.b<=diffuseColor.r*1.32){
+          // Photorealistic earthy olive/ochre satellite ground color grading (tames pale blue-white washout)
+          float luma=dot(diffuseColor.rgb,vec3(0.299,0.587,0.114));
+          vec3 graded=mix(vec3(luma),diffuseColor.rgb,1.14);
+          graded*=vec3(0.95,0.94,0.84);
+          graded=pow(max(graded,vec3(0.001)),vec3(1.10));
+          diffuseColor.rgb=clamp(graded,0.0,1.0);
         }
         float closeFade=1.0-smoothstep(2800.0,28500.0,length(vViewPosition));
         if(closeFade>0.005){
@@ -342,45 +394,70 @@ function initialize(){
           float detailGain=1.0+closeFade*(fine*(hasRealPhoto>0.5?0.055:0.14)+coarsePatch*(hasRealPhoto>0.5?0.03:0.10)+fieldQuilt+ridgeStrata-parcelEdge*0.068-blockEdge*0.052);
           diffuseColor.rgb=clamp(diffuseColor.rgb*detailGain,0.0,1.0);
         }
-        if(terrainWorldPos.y>0.08&&terrainWorldPos.y<4.2&&diffuseColor.b<=diffuseColor.r*1.38){
-          float beachMix=1.0-smoothstep(0.4,3.8,terrainWorldPos.y);
-          float surfFoam=terrainWorldPos.y<1.35?(0.55+0.45*sin(terrainXZ.x*0.08+terrainXZ.y*0.08+seaSkyTime*2.1)):0.0;
-          diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.83,0.78,0.65),vec3(0.94,0.97,1.0),surfFoam*0.45),beachMix*0.58);
+        if(terrainWorldPos.y>0.06&&terrainWorldPos.y<4.5&&diffuseColor.b<=diffuseColor.r*1.38){
+          float beachMix=1.0-smoothstep(0.35,4.2,terrainWorldPos.y);
+          float surfPhase=terrainWorldPos.y*2.6-seaSkyTime*2.15+sin(terrainXZ.x*0.035+terrainXZ.y*0.028)*1.8;
+          float surfLine=terrainWorldPos.y<1.85?smoothstep(0.55,0.95,sin(surfPhase)*0.5+0.5)*(1.0-smoothstep(0.6,1.85,terrainWorldPos.y)):0.0;
+          vec3 wetSand=mix(vec3(0.52,0.47,0.38),vec3(0.84,0.79,0.66),smoothstep(0.15,1.6,terrainWorldPos.y));
+          diffuseColor.rgb=mix(diffuseColor.rgb,mix(wetSand,vec3(0.95,0.98,1.0),surfLine*0.72),beachMix*0.64);
         }
         if(terrainWorldPos.y>3050.0){
           float snowMix=smoothstep(3050.0,3480.0,terrainWorldPos.y+sin(terrainXZ.x*0.008)*85.0);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.95,0.97,1.0),snowMix*0.88);
         }
-        if(diffuseColor.b>diffuseColor.r*1.45&&diffuseColor.b>0.35){
-          vec2 waveCoord=terrainXZ*0.0068;
-          float wave1=sin(waveCoord.x*2.4+waveCoord.y*1.7+seaSkyTime*0.48)*cos(waveCoord.y*2.1-waveCoord.x*1.3-seaSkyTime*0.35);
-          float wave2=sin(waveCoord.x*6.8-waveCoord.y*5.1+seaSkyTime*0.95)*0.5+0.5;
-          float wave3=sin(waveCoord.x*15.5+waveCoord.y*12.2-seaSkyTime*1.45)*0.5+0.5;
-          vec3 abyssSea=vec3(0.018,0.10,0.24);
-          vec3 deepSea=vec3(0.025,0.25,0.43);
-          vec3 shallowSea=vec3(0.08,0.52,0.64);
-          float coastalShelf=clamp(1.0-length(fract(terrainXZ*0.00018)-0.5)*1.4,0.0,1.0);
-          vec3 waterBase=mix(abyssSea,deepSea,clamp(wave1*0.32+0.55,0.0,1.0));
-          diffuseColor.rgb=mix(waterBase,shallowSea,clamp(wave1*0.18+wave2*0.16+coastalShelf*0.24,0.0,1.0));
-          float whitecap=smoothstep(0.74,0.93,wave1*0.45+wave2*0.35+wave3*0.28);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.90,0.96,1.0)*max(0.25,seaDayRatio),whitecap*0.28);
+        if((diffuseColor.b>diffuseColor.r*1.40&&diffuseColor.b>0.30)||(terrainWorldPos.y<0.24&&diffuseColor.b>diffuseColor.r*1.12)){
+          float camDistW=length(cameraPosition-terrainWorldPos);
+          float microFade=1.0-smoothstep(400.0,14000.0,camDistW);
+          float midFade=1.0-smoothstep(3000.0,55000.0,camDistW);
+          vec2 pW=terrainXZ;
+          // 6-octave directional Gerstner swells + cross-sea + wind chop + capillary ripples
+          float ph1=dot(pW,vec2(0.022,0.015))+seaSkyTime*1.15;
+          float ph2=dot(pW,vec2(-0.031,0.026))-seaSkyTime*0.92;
+          float ph3=dot(pW,vec2(0.068,-0.052))+seaSkyTime*1.65;
+          float ph4=dot(pW,vec2(-0.145,0.118))-seaSkyTime*2.15;
+          float ph5=dot(pW,vec2(0.34,0.27))+seaSkyTime*2.95;
+          float ph6=dot(pW,vec2(-0.62,0.48))-seaSkyTime*3.60;
+          float swell=sin(ph1)*0.52+sin(ph2)*0.34+sin(ph3)*0.14;
+          float chop=(sin(ph4)*0.55+sin(ph5)*0.45)*0.5+0.5;
+          float cap=(sin(ph6)*cos(ph5*1.3))*0.5+0.5;
+          // Beer-Lambert depth absorption: abyssal indigo -> pelagic cobalt -> turquoise coastal shelf
+          vec3 abyssSea=vec3(0.012,0.075,0.20);
+          vec3 deepSea=vec3(0.020,0.21,0.39);
+          vec3 shallowSea=vec3(0.055,0.48,0.58);
+          float nearCoast=clamp(1.0-smoothstep(-0.35,0.25,abs(terrainWorldPos.y))*0.45,0.0,1.0)*smoothstep(-0.4,0.22,terrainWorldPos.y);
+          float shelfPattern=clamp(0.45+0.35*sin(pW.x*0.00024+cos(pW.y*0.00021)*1.5),0.0,1.0);
+          vec3 waterBase=mix(abyssSea,deepSea,clamp(swell*0.30+0.55,0.0,1.0));
+          waterBase=mix(waterBase,shallowSea,clamp(nearCoast*0.58+shelfPattern*0.18+chop*0.08,0.0,0.82));
+          vec3 viewVec=normalize(cameraPosition-terrainWorldPos);
+          vec3 sunN=normalize(seaSunDir);
+          // Analytical 3D perturbed ocean normal (anti-aliased with distance)
+          float nx=(cos(ph1)*0.088-cos(ph2)*0.068+cos(ph3)*0.052*midFade-cos(ph4)*0.042*microFade+cos(ph5)*0.028*microFade-cos(ph6)*0.018*microFade);
+          float nz=(cos(ph1)*0.060+cos(ph2)*0.058-cos(ph3)*0.040*midFade+cos(ph4)*0.035*microFade+cos(ph5)*0.024*microFade+cos(ph6)*0.015*microFade);
+          vec3 waveN=normalize(vec3(nx,1.0,nz));
+          // Subsurface Scattering (emerald-turquoise glow through backlit wave crests)
+          float sssFactor=pow(clamp(dot(viewVec,-sunN+waveN*0.52),0.0,1.0),3.2)*clamp(vWaveCrest*0.85+swell*0.4+0.35,0.0,1.0);
+          waterBase+=vec3(0.04,0.42,0.46)*sssFactor*seaDayRatio*0.62;
+          // True Schlick Fresnel reflection (F0=0.02)
+          float ndotv=max(0.0,dot(waveN,viewVec));
+          float fresnel=0.02+0.98*pow(1.0-ndotv,5.0);
+          vec3 zenithSky=mix(vec3(0.06,0.10,0.22),vec3(0.24,0.56,0.88),smoothstep(0.10,0.55,seaDayRatio));
+          vec3 horizSky=mix(vec3(0.95,0.54,0.34),vec3(0.62,0.84,0.98),smoothstep(0.14,0.58,seaDayRatio));
+          vec3 reflDir=reflect(-viewVec,waveN);
+          vec3 skyRefl=mix(horizSky,zenithSky,clamp(reflDir.y*1.4,0.0,1.0));
+          float cloudRefl=smoothstep(0.52,0.88,sin(pW.x*0.00042+seaSkyTime*0.07)*cos(pW.y*0.00038-seaSkyTime*0.05)*0.5+0.5)*0.30*seaDayRatio;
+          diffuseColor.rgb=mix(waterBase,(skyRefl+vec3(cloudRefl))*max(0.16,seaDayRatio),clamp(fresnel*0.86+0.06,0.0,0.92));
+          // Dynamic wind whitecaps on Gerstner wave crests + breaking coastal foam
+          float whitecap=smoothstep(0.70,0.95,swell*0.42+chop*0.36+cap*0.24+vWaveCrest*0.32);
+          float coastFoam=nearCoast*smoothstep(0.50,0.90,sin(pW.x*0.045+pW.y*0.040-seaSkyTime*2.0)*0.5+0.5)*0.55;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.97,1.0)*max(0.22,seaDayRatio),clamp(whitecap*0.36+coastFoam,0.0,0.75));
           if(seaRtEnabled>0.5){
-            vec3 viewVec=normalize(cameraPosition-terrainWorldPos);
-            vec3 waveN=normalize(vec3(
-              cos(waveCoord.x*2.4+seaSkyTime*0.7)*0.075+cos(waveCoord.x*6.8-seaSkyTime*1.1)*0.045+sin(waveCoord.x*15.5+seaSkyTime*1.5)*0.02,
-              1.0,
-              sin(waveCoord.y*2.1+seaSkyTime*0.6)*0.075+sin(waveCoord.y*5.1-seaSkyTime*0.9)*0.045+cos(waveCoord.y*12.2-seaSkyTime*1.4)*0.02
-            ));
-            vec3 reflDir=reflect(-viewVec,waveN);
-            float fresnel=pow(1.0-max(0.0,viewVec.y),2.6);
-            vec3 skyRefl=mix(vec3(0.95,0.62,0.42),vec3(0.56,0.82,0.98),smoothstep(0.15,0.55,seaDayRatio));
-            float cloudRefl=smoothstep(0.55,0.88,sin(terrainXZ.x*0.00045+seaSkyTime*0.08)*cos(terrainXZ.y*0.00042-seaSkyTime*0.06)*0.5+0.5)*0.34*seaDayRatio;
-            diffuseColor.rgb=mix(diffuseColor.rgb,(skyRefl+vec3(cloudRefl))*max(0.18,seaDayRatio),clamp(fresnel*0.66+0.12,0.0,0.78));
-            float glintDot=max(0.0,dot(reflDir,normalize(seaSunDir)));
-            float sunTrail=pow(glintDot,28.0)*0.85+pow(glintDot,140.0)*2.35;
-            diffuseColor.rgb+=vec3(1.0,0.93,0.76)*sunTrail*seaDayRatio;
-            float moonTrail=pow(max(0.0,dot(reflDir,normalize(vec3(-seaSunDir.x,abs(seaSunDir.y)+.35,seaSunDir.z)))),28.0);
-            diffuseColor.rgb+=vec3(0.42,0.54,0.76)*moonTrail*(1.0-seaDayRatio)*0.62;
+            // GGX-inspired dual-lobe solar glitter path + silver moonpath
+            float glintDot=max(0.0,dot(reflDir,sunN));
+            float sunTrail=pow(glintDot,32.0)*0.78+pow(glintDot,220.0)*3.10;
+            diffuseColor.rgb+=vec3(1.0,0.94,0.78)*sunTrail*seaDayRatio;
+            vec3 moonDir=normalize(vec3(-sunN.x,abs(sunN.y)+0.35,sunN.z));
+            float moonTrail=pow(max(0.0,dot(reflDir,moonDir)),36.0)*0.68+pow(max(0.0,dot(reflDir,moonDir)),160.0)*1.35;
+            diffuseColor.rgb+=vec3(0.46,0.60,0.84)*moonTrail*(1.0-seaDayRatio);
           }
         }
       `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -515,7 +592,7 @@ function initialize(){
   }
   function updateTerrain(x,z){
     if(renderer.instrumentOnly) return;
-    horizonSkirt.position.set(x,-3.5,z);
+    horizonSkirt.position.set(x,horizonSkirt.position.y,z);
     loadTaipeiImagery(x,z);
     camera.getWorldDirection(terrainLookDir);
     const lookX=terrainLookDir.x, lookZ=terrainLookDir.z;
@@ -568,6 +645,22 @@ function initialize(){
         }
       }
       terrainQueue.sort((a,b)=>a.distance-b.distance);
+      const centerIdx=terrainQueue.findIndex(item=>item.col===cx&&item.row===cz);
+      if(centerIdx>0){
+        const [centerItem]=terrainQueue.splice(centerIdx,1);
+        terrainQueue.unshift(centerItem);
+      }
+      const fastCovers=[];
+      for(const item of terrainQueue){
+        if((item.col!==cx||item.row!==cz)&&item.step<480&&!terrainChunks.has(item.key)&&item.distance<1.35){
+          // Cover adjacent surrounding chunks while the full-resolution center chunk builds first.
+          fastCovers.push({...item,step:480});
+        }
+      }
+      if(fastCovers.length){
+        const insertAt=(terrainQueue[0]&&terrainQueue[0].col===cx&&terrainQueue[0].row===cz)?1:0;
+        terrainQueue.splice(insertAt,0,...fastCovers);
+      }
       if(terrainBuild){
         terrainBuild.mesh.dispose();
         terrainBuild=null;
@@ -579,8 +672,12 @@ function initialize(){
         terrainChunks.delete(key);
       }
     }
-    // Build nearest 120m & forward line-of-sight patches first within a tight 3.2 ms zero-lag budget.
-    const deadline=performance.now()+3.2;
+    // Build the nearest patches first; when the center chunk under the camera is missing, coarse, or stale, build full-res synchronously.
+    const centerKey=cx+':'+cz;
+    const centerPatch=terrainChunks.get(centerKey);
+    const missingCenter=!centerPatch||centerPatch.userData?.colorRevision!==terrainColorRevision||(centerPatch.userData?.step??999)>120;
+    const batchSize=missingCenter?2400:64;
+    const deadline=performance.now()+(missingCenter?140:3.2);
     while(terrainBuild||terrainQueue.length){
       if(!terrainBuild){
         const {col,row,key,step,mountain}=terrainQueue.shift();
@@ -597,11 +694,11 @@ function initialize(){
             if(nearInfo.dist<radM+span) chunkCity={x:cObj.x,z:cObj.z,r2:radM*radM};
           }
         }
-        terrainBuild={key,col,row,mesh,step,mountain,px,pz,chunkHubs,chunkCity,index:0,
+        terrainBuild={key,col,row,mesh,step,mountain,px,pz,chunkHubs,chunkCity,lowAirfields:chunkHubs.filter(a=>a.elevation<0),index:0,
           colors:new THREE.BufferAttribute(new Float32Array(mesh.attributes.position.count*3),3)};
       }
-      const {key,col,row,mesh,step,mountain,px,pz,chunkHubs,chunkCity,colors}=terrainBuild,pos=mesh.attributes.position;
-      const end=Math.min(pos.count,terrainBuild.index+384);
+      const {key,col,row,mesh,step,mountain,px,pz,chunkHubs,chunkCity,lowAirfields,colors}=terrainBuild,pos=mesh.attributes.position;
+      const end=Math.min(pos.count,terrainBuild.index+batchSize);
       for(let i=terrainBuild.index;i<end;i++){
         const worldX=px+pos.getX(i),worldZ=pz+Math.round(pos.getZ(i));
         const height=stitchedHeight(worldX,worldZ,step);
@@ -616,33 +713,37 @@ function initialize(){
         const cBiome=cInfo?.biome||null;
         const microVar=(Math.sin(worldX*0.00065+worldZ*0.00042)*Math.cos(worldZ*0.00058-worldX*0.00031))*0.055;
         const highLatSnow=ll&&Math.abs(ll.lat)>46?2150:3150;
-        if(height<.7) colors.setXYZ(i,.15,.44,.84);
+        const belowSeaAirfield=height<.7&&lowAirfields.some(a=>
+          Math.abs(worldX-a.x)<9000&&Math.abs(worldZ-a.z)<9000)&&
+          (height<-.15||inMappedAirportPavement(worldX,worldZ));
+        if(belowSeaAirfield) colors.setXYZ(i,.56+microVar*.6,.60+microVar*.6,.44+microVar*.4);
+        else if(height<.7) colors.setXYZ(i,.13,.38,.74);
         else if(height>highLatSnow){
           const snow=clamp((height-highLatSnow)/420,0,1);
-          colors.setXYZ(i,.68+.26*snow,.66+.29*snow,.62+.35*snow);
+          colors.setXYZ(i,.56+.34*snow,.55+.36*snow,.51+.42*snow);
         }else if(nearCatalogCity&&height<240){
-          colors.setXYZ(i,.68+microVar*.35,.71+microVar*.35,.72+microVar*.35);
+          colors.setXYZ(i,.52+microVar*.32,.51+microVar*.32,.49+microVar*.32);
         }else if(cBiome==='arid'){
           const canyon=clamp((height-180)/650,0,1)*0.12;
-          colors.setXYZ(i,.82+microVar-canyon*.3,.71+microVar-canyon*.5,.52+microVar*.6-canyon*.4);
+          colors.setXYZ(i,.68+microVar-canyon*.3,.56+microVar-canyon*.5,.39+microVar*.6-canyon*.4);
         }else if(cBiome==='mediterranean'){
-          colors.setXYZ(i,.72+microVar,.79+microVar*.8,.60+microVar*.5);
+          colors.setXYZ(i,.56+microVar,.58+microVar*.8,.41+microVar*.5);
         }else if(cBiome==='tropical'){
-          colors.setXYZ(i,.46+microVar*.6,.76+microVar*.8,.48+microVar*.5);
+          colors.setXYZ(i,.34+microVar*.5,.54+microVar*.7,.31+microVar*.4);
         }else if(mountain&&height>350){
           const slope=Math.hypot(terrainVertex(worldX+120,worldZ)-height,terrainVertex(worldX,worldZ+120)-height)/120;
           const rock=Math.max(clamp((height-2650)/1100,0,1)*.68,clamp((slope-.68)/1.05,0,.88));
           const canopy=height<3150?Math.max(forest,.54):.25;
-          const r=.67-.39*canopy,g=.84-.42*canopy,b=.62-.34*canopy;
-          colors.setXYZ(i,r+(.66-r)*rock,g+(.64-g)*rock,b+(.58-b)*rock);
-        }else if(forest>.08) colors.setXYZ(i,.74-.43*forest,.89-.44*forest,.73-.46*forest);
+          const r=.48-.24*canopy,g=.58-.27*canopy,b=.38-.19*canopy;
+          colors.setXYZ(i,r+(.50-r)*rock,g+(.48-g)*rock,b+(.43-b)*rock);
+        }else if(forest>.08) colors.setXYZ(i,.52-.26*forest,.61-.28*forest,.41-.22*forest);
         else if(height>850){
           const alpine=clamp((height-850)/1400,0,1);
-          colors.setXYZ(i,.64+.06*alpine+microVar*.5,.73-.05*alpine+microVar*.5,.65-.03*alpine+microVar*.5);
-        }else if(urban) colors.setXYZ(i,.68,.72,.72);
-        else if(cBiome==='boreal') colors.setXYZ(i,.52+microVar*.5,.67+microVar*.6,.56+microVar*.4);
-        else if(isGlobalLand) colors.setXYZ(i,.68+microVar,.85+microVar*.9,.66+microVar*.6);
-        else colors.setXYZ(i,.76,.91,.75);
+          colors.setXYZ(i,.48+.05*alpine+microVar*.4,.52-.05*alpine+microVar*.4,.42-.03*alpine+microVar*.4);
+        }else if(urban) colors.setXYZ(i,.51,.51,.49);
+        else if(cBiome==='boreal') colors.setXYZ(i,.38+microVar*.5,.49+microVar*.6,.37+microVar*.4);
+        else if(isGlobalLand) colors.setXYZ(i,.54+microVar,.61+microVar*.8,.43+microVar*.5);
+        else colors.setXYZ(i,.56+microVar*.7,.63+microVar*.7,.44+microVar*.5);
       }
       terrainBuild.index=end;
       if(end===pos.count){
@@ -659,7 +760,8 @@ function initialize(){
         scene.add(patch);
         terrainBuild=null;
       }
-      if(performance.now()>=deadline) break;
+      const buildingCenter=(terrainBuild&&terrainBuild.key===centerKey)||(!terrainBuild&&terrainQueue[0]?.key===centerKey&&terrainQueue[0]?.step<=120);
+      if(!buildingCenter&&performance.now()>=deadline) break;
     }
   }
   landTexture.repeat.set(9,9);
@@ -772,6 +874,116 @@ function initialize(){
   const rabbitStrobe=new THREE.Mesh(new THREE.SphereGeometry(2.6,10,8),rabbitStrobeMat);
   approachTunnelGroup.add(rabbitStrobe);
   scene.add(approachTunnelGroup);
+  function batchAirportBoxes(group){
+    const byMaterial=new Map();
+    for(const child of group.children){
+      if(child.geometry?.type!=='BoxGeometry') continue;
+      const batch=byMaterial.get(child.material)||[];
+      batch.push(child);byMaterial.set(child.material,batch);
+    }
+    const transform=new THREE.Object3D();
+    for(const [mat,batch] of byMaterial){
+      const instances=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,batch.length);
+      batch.forEach((mesh,i)=>{
+        const {width,height,depth}=mesh.geometry.parameters;
+        transform.position.copy(mesh.position);
+        transform.quaternion.copy(mesh.quaternion);
+        transform.scale.set(width,height,depth).multiply(mesh.scale);
+        transform.updateMatrix();
+        instances.setMatrixAt(i,transform.matrix);
+        group.remove(mesh);
+        mesh.geometry.dispose();
+      });
+      group.add(instances);
+    }
+  }
+  function addRunwayMarkings(group,airport,local,sideOfApron,approachLights=true){
+    const half=airport.length/2, width=airport.width;
+    const thresholdZ=end=>-runwayThresholdAlong(airport,end);
+    for(const side of [-1,1]){
+      box(group,white,1.05,.035,airport.length-38,side*(width/2-2),.08,0);
+      for(const end of [-1,1]){
+        if(!local) box(group,white,Math.min(8,width*.13),.035,48,side*width*.22,.086,thresholdZ(end)-end*315);
+        // GTA / MSFS realistic rubber touchdown tire skid marks across the touchdown zone
+        if(!local&&!airport.carrier){
+          const skid=new THREE.Mesh(new THREE.PlaneGeometry(width*0.36,210),skidMat);
+          skid.rotation.x=-Math.PI/2;
+          skid.position.set(side*width*0.11,0.095,thresholdZ(end)-end*285);
+          group.add(skid);
+        }
+        const tdz=local?[[145,1]]:airport.length>=2400?[[150,3],[450,2],[600,2],[750,1],[900,1]]:
+          airport.length>=1500?[[150,3],[450,2],[600,1]]:[[145,1]];
+        for(const [distance,stripes] of tdz){
+          for(let s=0;s<stripes;s++) box(group,white,1.9,.035,21,side*width*(.25+s*.08),.086,thresholdZ(end)-end*distance);
+        }
+      }
+      for(let i=0;i<(width<50?6:8);i++){
+        for(const end of [-1,1]) box(group,white,1.55,.03,30,side*(2.6+i*width/21),.085,thresholdZ(end)-end*40);
+      }
+      for(let z=-half+38;z<half;z+=60) box(group,lampMaterial,.31,.13,.31,side*(width/2+.45),.09,z);
+    }
+    for(let z=thresholdZ(-1)+160;z<thresholdZ(1)-155;z+=65) box(group,white,1.18,.035,34,0,.08,z);
+    for(let z=-half+50;z<half-50;z+=30) box(group,lampMaterial,.28,.04,.28,0,.088,z);
+    if(approachLights&&!local&&!airport.carrier){
+      for(const end of [-1,1]){
+        for(let i=1;i<=14;i++) box(group,lampMaterial,.34,.16,.34,0,.1,end*(half+10+i*30));
+        for(let k=-6;k<=6;k++) if(k) box(group,lampMaterial,.34,.16,.34,k*1.5,.1,end*(half+10+10*30));
+      }
+    }
+    const papiDark=material('#262a2e');
+    const papiWhite=new THREE.MeshBasicMaterial({color:0xffffff});
+    const papiRed=new THREE.MeshBasicMaterial({color:0xff2222});
+    const thresholdGreen=new THREE.MeshBasicMaterial({color:0x6dffc0});
+    for(const end of [-1,1]){
+      const papiZ=thresholdZ(end)-end*320;
+      for(let p=0;p<4;p++){
+        const px=-sideOfApron*(width/2+12+p*4.2);
+        box(group,papiDark,1.1,.55,1.1,px,.28,papiZ);
+        box(group,p<2?papiWhite:papiRed,.65,.22,.15,px,.38,papiZ-end*.48);
+      }
+    }
+    for(const [direction,text] of [[1,airport.designator],[-1,airport.reciprocal]]){
+      const threshold=thresholdZ(direction);
+      const displacement=half-direction*threshold;
+      if(displacement>20){
+        box(group,white,width-4,.035,1.6,0,.087,threshold);
+        for(let approach=28;approach<displacement-12;approach+=65){
+          const z=threshold+direction*approach;
+          box(group,white,.72,.035,13,0,.087,z);
+          for(const side of [-1,1]){
+            const head=box(group,white,.9,.035,6.2,side*1.55,.087,z-direction*5);
+            head.rotation.y=side*direction*.56;
+          }
+        }
+      }
+      const marking=new THREE.Mesh(new THREE.PlaneGeometry(width*.67,24),new THREE.MeshBasicMaterial({
+        map:labelTexture(text,'#ffffff'),transparent:true,depthWrite:false
+      }));
+      marking.rotation.x=-Math.PI/2;
+      if(direction<0) marking.rotateZ(Math.PI);
+      marking.position.set(0,.11,threshold-direction*106);
+      group.add(marking);
+      for(let x=-width/2;x<=width/2;x+=4){
+        box(group,thresholdGreen,.29,.15,.35,x,.105,threshold);
+        if(displacement>20)box(group,papiRed,.29,.15,.35,x,.105,direction*(half-1));
+      }
+    }
+  }
+  function addAdditionalRunways(group,airport){
+    for(const [index,runway] of (airport.additionalRunways||[]).entries()){
+      const strip=new THREE.Group();
+      strip.name='Runway '+runway.designator+'/'+runway.reciprocal;
+      const {along,cross}=runwayCoordinates(runway.x,runway.z,airport);
+      // Raise layers by millimetres at shared pavement intersections.
+      strip.position.set(cross,runway.elevation-airport.elevation+.012*(index+1),-along);
+      strip.rotation.y=airport.heading-runway.heading;
+      box(strip,concrete,runway.width+15,.08,runway.length+28,0,-.008,0);
+      box(strip,runway.concrete?concrete:asphalt,runway.width,.12,runway.length,0,0,0);
+      addRunwayMarkings(strip,runway,false,-1,false);
+      batchAirportBoxes(strip);
+      group.add(strip);
+    }
+  }
   for(const airport of airports){
     const half=airport.length/2, width=airport.width, apron=airport.apron, sideOfApron=Math.sign(apron);
     const local=airport.shortField, apronZ=local?-airport.parkingAlong:-65;
@@ -787,7 +999,12 @@ function initialize(){
     group.rotation.y = -airport.heading;
     scene.add(group);
     const airportLayout={terminalX,terminalWidth,height:local?5:large?15:10,buildingLength:gates*gatePitch+(local?13:25),apronZ,gateWall};
-    airportGroups.push({group,airport,local,layout:airportLayout,surroundingsBuilt:false});
+    const shell=new THREE.Group();
+    group.add(shell);
+    const towerShell=new THREE.Group();
+    group.add(towerShell);
+    const airportGroup={group,shell,towerShell,airport,local,layout:airportLayout,surroundingsBuilt:false};
+    airportGroups.push(airportGroup);
     box(group,concrete,width+15,.08,airport.length+28,0,-.008,0);
     box(group,airport.code==='RCLY'?concrete:asphalt,width,.12,airport.length,0,0,0);
     if(!local) box(group,concrete,24,.10,airport.length-180,apron,0,0);
@@ -808,63 +1025,12 @@ function initialize(){
       }
       airportSign(group,airport.designator+'-'+airport.reciprocal,hold+sideOfApron*6,z-12,8,1.40);
     }
-    for(const side of [-1,1]){
-      box(group,white,1.05,.035,airport.length-38,side*(width/2-2),.08,0);
-      for(const end of [-1,1]){
-        if(!local) box(group,white,Math.min(8,width*.13),.035,48,side*width*.22,.086,end*(half-315));
-        // GTA / MSFS realistic rubber touchdown tire skid marks across the touchdown zone
-        if(!local&&!airport.carrier){
-          const skid=new THREE.Mesh(new THREE.PlaneGeometry(width*0.36,210),skidMat);
-          skid.rotation.x=-Math.PI/2;
-          skid.position.set(side*width*0.11,0.095,end*(half-285));
-          group.add(skid);
-        }
-        const tdz=local?[[145,1]]:airport.length>=2400?[[150,3],[450,2],[600,2],[750,1],[900,1]]:
-          airport.length>=1500?[[150,3],[450,2],[600,1]]:[[145,1]];
-        for(const [distance,stripes] of tdz){
-          for(let s=0;s<stripes;s++) box(group,white,1.9,.035,21,side*width*(.25+s*.08),.086,end*(half-distance));
-        }
-      }
-      for(let i=0;i<(width<50?6:8);i++){
-        for(const end of [-1,1]) box(group,white,1.55,.03,30,side*(2.6+i*width/21),.085,end*(half-40));
-      }
-      for(let z=-half+38;z<half;z+=60) box(group,lampMaterial,.31,.13,.31,side*(width/2+.45),.09,z);
-    }
-    for(let z=-half+160;z<half-155;z+=65) box(group,white,1.18,.035,34,0,.08,z);
-    for(let z=-half+50;z<half-50;z+=30) box(group,lampMaterial,.28,.04,.28,0,.088,z);
-    if(!local&&!airport.carrier){
-      for(const end of [-1,1]){
-        for(let i=1;i<=14;i++) box(group,lampMaterial,.34,.16,.34,0,.1,end*(half+10+i*30));
-        for(let k=-6;k<=6;k++) if(k) box(group,lampMaterial,.34,.16,.34,k*1.5,.1,end*(half+10+10*30));
-      }
-    }
-    const papiDark=material('#262a2e');
-    const papiWhite=new THREE.MeshBasicMaterial({color:0xffffff});
-    const papiRed=new THREE.MeshBasicMaterial({color:0xff2222});
-    for(const end of [-1,1]){
-      const papiZ=end*(half-320);
-      for(let p=0;p<4;p++){
-        const px=-sideOfApron*(width/2+12+p*4.2);
-        box(group,papiDark,1.1,.55,1.1,px,.28,papiZ);
-        box(group,p<2?papiWhite:papiRed,.65,.22,.15,px,.38,papiZ-end*.48);
-      }
-    }
-    for(const [direction,text] of [[1,airport.designator],[-1,airport.reciprocal]]){
-      const marking=new THREE.Mesh(new THREE.PlaneGeometry(width*.67,24),new THREE.MeshBasicMaterial({
-        map:labelTexture(text,'#ffffff'),transparent:true,depthWrite:false
-      }));
-      marking.rotation.x=-Math.PI/2;
-      if(direction<0) marking.rotateZ(Math.PI);
-      marking.position.set(0,.11,direction*(half-106));
-      group.add(marking);
-      const edge=new THREE.MeshBasicMaterial({color:direction===1?0x6dffc0:0xf66c62});
-      for(let x=-width/2;x<=width/2;x+=4) box(group,edge,.29,.15,.35,x,.105,direction*(half-10));
-    }
+    addRunwayMarkings(group,airport,local,sideOfApron);
     const buildingLength=gates*gatePitch+(local?13:25);
     const height=local?6:large?20:14;
-    box(group,roof,terminalWidth,height,buildingLength,terminalX,height/2,apronZ);
-    box(group,glass,terminalWidth+.12,height*.44,buildingLength-3,terminalX,height*.55,apronZ);
-    box(group,roof,terminalWidth+5,.86,buildingLength+4,terminalX,height+.35,apronZ);
+    box(shell,roof,terminalWidth,height,buildingLength,terminalX,height/2,apronZ);
+    box(shell,glass,terminalWidth+.12,height*.44,buildingLength-3,terminalX,height*.55,apronZ);
+    box(shell,roof,terminalWidth+5,.86,buildingLength+4,terminalX,height+.35,apronZ);
     for(let gate=0;gate<gates;gate++){
       const z=apronZ+(gate-Math.floor(gates/2))*gatePitch;
       box(group,roof,9,.34,gatePitch*.76,gateWall-sideOfApron*4,height*.69,z);
@@ -879,10 +1045,14 @@ function initialize(){
       }
     }
     const towerZ=apronZ-buildingLength/2-(local?10:56);
+    airportLayout.towerX=terminalX+sideOfApron*(local?2:15);
+    airportLayout.towerZ=towerZ;
     const towerHeight=local?8:large?38:28;
-    box(group,roof,8,towerHeight,8,terminalX+sideOfApron*(local?2:15),towerHeight/2,towerZ);
-    box(group,glass,local?9:14,local?2.5:6,local?9:14,terminalX+sideOfApron*(local?2:15),towerHeight+(local?1.25:3),towerZ);
-    if(!local) box(group,roof,15.5,.92,15.5,terminalX+sideOfApron*15,towerHeight+6.2,towerZ);
+    box(towerShell,roof,8,towerHeight,8,0,towerHeight/2,0);
+    box(towerShell,glass,local?9:14,local?2.5:6,local?9:14,0,towerHeight+(local?1.25:3),0);
+    if(!local) box(towerShell,roof,15.5,.92,15.5,0,towerHeight+6.2,0);
+    airportGroup.towerShellHeight=towerHeight+(local?2.5:6.66);
+    placeAirportTowerShell(airportGroup,airportLayout.towerX,towerZ,airportGroup.towerShellHeight);
     const terminalLabel=new THREE.Mesh(new THREE.PlaneGeometry(local?13:22,local?3:6),new THREE.MeshBasicMaterial({
       map:labelTexture(airport.code,'#ffffff','#15354b'),side:THREE.DoubleSide
     }));
@@ -902,29 +1072,8 @@ function initialize(){
         const sz=apronZ-buildingLength/2+(sIdx+.5)*sliceLen;
         regBox(terminalX,sz,terminalWidth*.5,sliceLen*.5,height+.8,0);
       }
-      const towerHalf=local?4.6:7.5;
-      regBox(terminalX+sideOfApron*(local?2:15),towerZ,towerHalf,towerHalf,towerHeight+(local?2.5:6.4),0);
     }
-    const byMaterial=new Map();
-    for(const child of group.children){
-      if(child.geometry?.type!=='BoxGeometry') continue;
-      const batch=byMaterial.get(child.material)||[];
-      batch.push(child);byMaterial.set(child.material,batch);
-    }
-    const transform=new THREE.Object3D();
-    for(const [mat,batch] of byMaterial){
-      const instances=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat,batch.length);
-      batch.forEach((mesh,i)=>{
-        const {width,height,depth}=mesh.geometry.parameters;
-        transform.position.copy(mesh.position);
-        transform.scale.set(width,height,depth);
-        transform.updateMatrix();
-        instances.setMatrixAt(i,transform.matrix);
-        group.remove(mesh);
-        mesh.geometry.dispose();
-      });
-      group.add(instances);
-    }
+    batchAirportBoxes(group);
 
     group.traverse(object=>{
       if(object.isMesh&&object.material?.isMeshStandardMaterial){
@@ -932,6 +1081,9 @@ function initialize(){
         object.castShadow=true;
       }
     });
+  }
+  if(typeof SkyboundInteractiveLandmarks!=='undefined'&&SkyboundInteractiveLandmarks.ensureCoords){
+    SkyboundInteractiveLandmarks.ensureCoords((lon,lat)=>geoPoint(lat,lon));
   }
   const taipeiCity=typeof createTaipeiCity==='function'?createTaipeiCity(scene,renderedGround,airports):
     {root:new THREE.Group(),inside:()=>false,update(){}};
@@ -998,7 +1150,7 @@ function initialize(){
   for(const [lat,lon,width,depth,height,tone] of cityLiteVolumes){
     if(taipeiCity.inside(lat,lon)||taiwanCity.inside?.(lat,lon)||worldCity.inside?.(lat,lon))continue;
     const {x,z}=geoPoint(lat,lon),ground=renderedGround(x,z);
-    if(ground<.8||airports.some(a=>{
+    if(ground<.8||inMappedAirportPavement(x,z)||airports.some(a=>{
       const reach=a.length/2+Math.max(width,depth)+460;
       if(Math.abs(a.x-x)>reach||Math.abs(a.z-z)>reach) return false;
       const {along,cross}=runwayCoordinates(x,z,a);
@@ -1064,6 +1216,108 @@ function initialize(){
   touchControls.mode.addEventListener('change',syncSceneryMode);
 
   const atmosphericSky=createAtmosphericSky(scene);
+  if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.init){
+    window.SkyboundGTA6Visuals.init({
+      THREE,renderer,scene,sunlight,ambient,
+      onPresetChange:()=>{activeDay=setEnvironment();}
+    });
+  }
+  if(typeof window!=='undefined'&&window.SkyboundGroundExplorer){
+    window.SkyboundGroundExplorer.init({
+      scene,camera,renderer,renderedGround,
+      getFlight:()=>flight,
+      getAirports:()=>airports,
+      getCurrentAirport:()=>flight?.departure||flight?.destination||selectedAirport('departure'),
+      getAircraftPos:()=>flight?{x:flight.x,y:flight.y,z:flight.z,heading:flight.heading}:null,
+      getTaiwanHighways:()=>typeof taiwanHighways!=='undefined'?taiwanHighways:null,
+      lonLatToWorld:(lon,lat)=>geoPoint(lat,lon),
+      worldToLonLat:(x,z)=>latLon(x,z),
+      isNight:()=>activeDay<.35,
+      startWorld:(opts={})=>{
+        if(flight&&!opts?.forceRestart) return true;
+        if(inspectionMode) closeInspection();
+        if(byId('lesson')) byId('lesson').value='free';
+        if(byId('aircraft')){
+          if(typeof planeCategory!=='undefined'&&planeCategory) planeCategory.value='all';
+          const reqPlane=opts?.aircraftId&&fleet.find(a=>a.id===opts.aircraftId&&aircraftUnlocked(a));
+          const chosen=reqPlane||fleet.find(a=>aircraftUnlocked(a))||fleet[0];
+          if(chosen){
+            if(typeof populateAircraft==='function') populateAircraft(chosen.id);
+            byId('aircraft').value=chosen.id;
+          }
+        }
+        const reqAp=opts?.airportCode&&airports.find(a=>a.code===opts.airportCode);
+        const depCode=reqAp?reqAp.code:'RCSS';
+        const dstCode=depCode==='RCSS'?'RCTP':'RCSS';
+        if(typeof regionFilterEl!=='undefined'&&regionFilterEl) regionFilterEl.value='all';
+        if(typeof searchFilterEl!=='undefined'&&searchFilterEl) searchFilterEl.value='';
+        if(typeof populateAirportSelects==='function') populateAirportSelects(depCode,dstCode);
+        if(byId('departure')) byId('departure').value=depCode;
+        if(byId('destination')) byId('destination').value=dstCode;
+        if(byId('startType')) byId('startType').value=opts?.startType||'runway';
+        if(byId('weather')) byId('weather').value='0';
+        if(byId('waypoints')) byId('waypoints').value='';
+        start(false);
+        return Boolean(flight);
+      },
+      startFlightAt:(aircraftId,target={})=>{
+        if(inspectionMode) closeInspection();
+        if(byId('lesson')) byId('lesson').value='free';
+        if(byId('weather')) byId('weather').value='0';
+        if(byId('waypoints')) byId('waypoints').value='';
+        if(byId('aircraft')){
+          if(typeof planeCategory!=='undefined'&&planeCategory) planeCategory.value='all';
+          const req=aircraftId&&fleet.find(a=>a.id===aircraftId);
+          const chosen=(req&&aircraftUnlocked(req))?req:(fleet.find(a=>aircraftUnlocked(a))||fleet[0]);
+          if(chosen){
+            if(typeof populateAircraft==='function') populateAircraft(chosen.id);
+            byId('aircraft').value=chosen.id;
+          }
+        }
+        const apHit=target?.airportCode&&airports.find(a=>a.code===target.airportCode);
+        let depAp=apHit||airports.find(a=>a.code==='RCSS')||airports[0];
+        if(!apHit&&Number.isFinite(target?.lat)&&Number.isFinite(target?.lon)){
+          const tp=geoPoint(target.lat,target.lon);
+          let bestD2=Infinity;
+          for(const a of airports){
+            const d2=(a.x-tp.x)**2+(a.z-tp.z)**2;
+            if(d2<bestD2){bestD2=d2;depAp=a;}
+          }
+        }
+        const dstAp=airports.find(a=>a.code!==depAp.code&&(a.region||'tw')===(depAp.region||'tw'))||airports.find(a=>a.code!==depAp.code)||depAp;
+        if(typeof regionFilterEl!=='undefined'&&regionFilterEl) regionFilterEl.value='all';
+        if(typeof searchFilterEl!=='undefined'&&searchFilterEl) searchFilterEl.value='';
+        if(typeof populateAirportSelects==='function') populateAirportSelects(depAp.code,dstAp.code);
+        if(byId('departure')) byId('departure').value=depAp.code;
+        if(byId('destination')) byId('destination').value=dstAp.code;
+        const airborneTarget=!apHit&&Number.isFinite(target?.lat)&&Number.isFinite(target?.lon);
+        if(byId('startType')) byId('startType').value=airborneTarget?'air':'runway';
+        start(false);
+        if(flight&&airborneTarget){
+          const p=geoPoint(target.lat,target.lon);
+          if(typeof updateTerrain==='function') updateTerrain(p.x,p.z);
+          const gY=Math.max(0,renderedGround(p.x,p.z),terrainHeight(p.x,p.z));
+          const alt=Math.max(gY+450,600);
+          const hdg=Number.isFinite(target.headingDeg)?target.headingDeg*rad:(flight.heading||0);
+          const spd=flight.aircraft.helicopter?42:Math.max(85,flight.speed||105);
+          Object.assign(flight,{
+            x:p.x,y:alt,z:p.z,heading:hdg,speed:spd,
+            vx:Math.sin(hdg)*spd,vy:0,vz:-Math.cos(hdg)*spd,
+            ground:false,airborne:true,gear:false,parkingBrake:false,
+            power:flight.aircraft.helicopter?.55:.68
+          });
+          if(typeof previousPose!=='undefined'){
+            previousPose.x=flight.x;previousPose.y=flight.y;previousPose.z=flight.z;
+            previousPose.heading=flight.heading;previousPose.pitch=flight.pitch;previousPose.bank=flight.bank;
+          }
+          chaseHeading=null;
+        }
+        return Boolean(flight);
+      },
+      setFlightPaused:(v)=>{paused=Boolean(v);},
+      syncExplorerFocus:(x,y,z)=>{if(typeof updateTerrain==='function')updateTerrain(x,z);}
+    });
+  }
 
   const skinBump=typeof AeroCraft!=='undefined'?AeroCraft.getPanelBumpTexture(THREE):null;
   const fuselage = new THREE.MeshPhysicalMaterial({color:0xe9eef2,roughness:.26,metalness:.18,clearcoat:.9,clearcoatRoughness:.10,envMapIntensity:1.55,bumpMap:skinBump,bumpScale:.013});
@@ -2232,8 +2486,8 @@ function initialize(){
       const llA=latLon(Math.min(wx0,wx1),Math.max(wz0,wz1));
       const llB=latLon(Math.max(wx0,wx1),Math.min(wz0,wz1));
       const boundsLonLat={
-        minLon:Math.max(-180,Math.min(llA.lon,llB.lon)),
-        maxLon:Math.min(180,Math.max(llA.lon,llB.lon)),
+        minLon:Math.min(llA.lon,llB.lon),
+        maxLon:Math.max(llA.lon,llB.lon),
         minLat:Math.max(-82,Math.min(llA.lat,llB.lat)),
         maxLat:Math.min(84,Math.max(llA.lat,llB.lat))
       };
@@ -2459,7 +2713,7 @@ function initialize(){
       planMap.fillStyle='#0c2538';planMap.fillRect(0,0,planW,planH);
       const mercY=latDeg=>{const r=clamp(latDeg,-80,80)*Math.PI/180;return Math.log(Math.tan(Math.PI/4+r/2));};
       const pointLL=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)?{lat:p.lat,lon:p.lon}:latLon(p.x,p.z);
-      let projectLonLat, project;
+      let projectLonLat, project, projectAtlas, atlasBounds;
       if(planMapViewMode==='world'){
         projectLonLat=(lon,lat)=>[12+((lon+180)/360)*(planW-24), 48+((mercY(75)-mercY(lat))/(mercY(75)-mercY(-58)))*(planH-76)];
         project=p=>{const ll=pointLL(p);return projectLonLat(ll.lon,ll.lat);};
@@ -2473,10 +2727,14 @@ function initialize(){
         const spanLon=Math.max(12,maxLon-minLon+padLon*2),spanMy=Math.max(0.2,maxMy-minMy+padMy*2);
         const midLon=(minLon+maxLon)/2, midMy=(minMy+maxMy)/2;
         const degSpan=Math.max(spanLon,spanMy*180/Math.PI);
-        projectLonLat=(lon,lat)=>{
-          const ul=unwrapLon(lon), my=mercY(lat);
-          return [planW/2+((ul-midLon)/degSpan)*(planW-56), planH/2-((my-midMy)/(degSpan*Math.PI/180))*(planH-92)];
+        const xScale=(planW-56)/degSpan, yScale=(planH-92)/(degSpan*Math.PI/180);
+        const invMercY=y=>Math.atan(Math.sinh(y))*180/Math.PI;
+        projectAtlas=(lon,lat)=>[planW/2+(lon-midLon)*xScale,planH/2-(mercY(lat)-midMy)*yScale];
+        atlasBounds={
+          minLon:midLon-planW/(2*xScale),maxLon:midLon+planW/(2*xScale),
+          minLat:invMercY(midMy-planH/(2*yScale)),maxLat:invMercY(midMy+planH/(2*yScale))
         };
+        projectLonLat=(lon,lat)=>projectAtlas(unwrapLon(lon),lat);
         project=p=>{const ll=pointLL(p);return projectLonLat(ll.lon,ll.lat);};
       }else{
         // Aviation Graticule Grid lines
@@ -2490,7 +2748,7 @@ function initialize(){
         projectLonLat=(lon,lat)=>project(geoPoint(lat,lon));
       }
       if(useWorldView&&typeof WorldAtlas!=='undefined'){
-        WorldAtlas.drawVectorWorld(planMap,projectLonLat,planW,planH,{showLabels:planMapViewMode==='world',onTileLoad:()=>{if(!flight)requestAnimationFrame(drawPlan);}});
+        WorldAtlas.drawVectorWorld(planMap,projectAtlas||projectLonLat,planW,planH,{boundsLonLat:atlasBounds,showLabels:planMapViewMode==='world',onTileLoad:()=>{if(!flight)requestAnimationFrame(drawPlan);}});
       }
       if(!useWorldView||planMapViewMode!=='world'){
         drawTaiwanMap(planMap,project,{skipWorldBase:useWorldView,width:planW,height:planH});
@@ -2737,6 +2995,15 @@ function initialize(){
     windowMat.envMapIntensity=rtOn?1.85:.9;
     asphalt.envMapIntensity=wet&&rtOn?1.45:.9;
     concrete.envMapIntensity=wet&&rtOn?1.35:.85;
+    if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.applyEnvironment){
+      const gtaRes=window.SkyboundGTA6Visuals.applyEnvironment({
+        THREE,renderer,scene,sunlight,ambient,sunDirection,
+        atmosphericSky,seaRayUniforms,terrainHorizonUniforms,horizonSkirtMat,
+        hour,weather,rtOn,
+        materials:{fuselage,trim,windowMat,asphalt,concrete}
+      });
+      if(gtaRes&&typeof gtaRes.dayRatio==='number') return gtaRes.dayRatio;
+    }
     return day;
   }
   let activeDay=1,previewNight=false;
@@ -3200,7 +3467,7 @@ function initialize(){
         }
         if(flight.approach){
           const distance=preset==='landing'?9100:3700-destination.length/2;
-          const p=airportPoint(destination,-destination.length/2-distance,0);
+          const p=airportPoint(destination,runwayThresholdAlong(destination)-distance,0);
           const speed=flight.aircraft.approach/knotsPerMps;
           Object.assign(flight,{...p,heading:destination.heading,
             y:destination.elevation+(preset==='landing'?15+distance*Math.tan(Math.PI/60):123),
@@ -4112,16 +4379,18 @@ function initialize(){
     nextResolutionReview=performance.now()+2600;
     renderer.setPixelRatio(basePixelRatio);
     const isHigh=qualitySelect.value==='high';
-    renderer.shadowMap.enabled=ultra||isHigh;
+    const isBalanced=qualitySelect.value!=='low'&&!isLowMemFlight;
+    renderer.shadowMap.enabled=ultra||isHigh||isBalanced;
     if(ultra){
       const maxShadow=renderer.capabilities.maxTextureSize>=4096?3072:2048;
       if(sunlight.shadow.mapSize.x!==maxShadow){
         sunlight.shadow.mapSize.set(maxShadow,maxShadow);
         if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
       }
-    }else if(isHigh){
-      if(sunlight.shadow.mapSize.x!==2048){
-        sunlight.shadow.mapSize.set(2048,2048);
+    }else if(isHigh||isBalanced){
+      const targetShadow=isHigh?2048:1536;
+      if(sunlight.shadow.mapSize.x!==targetShadow){
+        sunlight.shadow.mapSize.set(targetShadow,targetShadow);
         if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
       }
     }
@@ -5298,11 +5567,12 @@ function initialize(){
     // Extended Runway Centerline + ILS Localizer Feather Cone & TOD Marker
     if(destination&&!f.ground){
       const extLen=15000;
-      const thr=airportPoint(destination,-destination.length/2,0);
-      const p1=airportPoint(destination,-destination.length/2-extLen,0);
+      const threshold=runwayThresholdAlong(destination);
+      const thr=airportPoint(destination,threshold,0);
+      const p1=airportPoint(destination,threshold-extLen,0);
       const p2=airportPoint(destination,destination.length/2+extLen,0);
-      const fLeft=airportPoint(destination,-destination.length/2-extLen,-1150);
-      const fRight=airportPoint(destination,-destination.length/2-extLen,1150);
+      const fLeft=airportPoint(destination,threshold-extLen,-1150);
+      const fRight=airportPoint(destination,threshold-extLen,1150);
       const [tx,ty]=project(thr);
       const [flx,fly]=project(fLeft);
       const [frx,fry]=project(fRight);
@@ -5328,7 +5598,7 @@ function initialize(){
       // Top-of-Descent (TOD) ring along approach axis
       const todDist=clamp((f.y-destination.elevation)/.0524,8000,75000);
       if(f.y-destination.elevation>450&&destinationDistance>todDist*0.75){
-        const todPt=airportPoint(destination,-destination.length/2-todDist,0);
+        const todPt=airportPoint(destination,threshold-todDist,0);
         const [tdx,tdy]=project(todPt);
         if(tdx>10&&tdx<width-10&&tdy>10&&tdy<height-14){
           radar.strokeStyle='#38bdf8';radar.lineWidth=1.6;
@@ -5387,7 +5657,9 @@ function initialize(){
       const active=airport===destination&&!f.ground;
       radar.fillStyle=active?'#78effe':'#e6f4f9';
       if(f.ground){
-        mapPath(radar,[airportPoint(airport,-airport.length/2,0),airportPoint(airport,airport.length/2,0)],project,'#d9e2e5',4);
+        for(const runway of [airport,...(airport.additionalRunways||[])]){
+          mapPath(radar,[airportPoint(runway,-runway.length/2,0),airportPoint(runway,runway.length/2,0)],project,'#d9e2e5',4);
+        }
       }else{
         radar.fillRect(x-3,y-3,6,6);
       }
@@ -6289,19 +6561,22 @@ function initialize(){
   scene.add(airportLabel,runwayMarker,markerStem);
   if(typeof carrierOps!=='undefined') carrierOps.buildCarrier3D(scene);
   if(typeof airRefueling!=='undefined') airRefueling.buildTanker3D(THREE, scene);
-  const airportPalsUpdaters=[];
+  const airportPals=[];
   if(typeof airwaysNav!=='undefined'){
     airwaysNav.ensureVORCoordinates(geoPoint);
-    if(typeof taiwanAirports!=='undefined'){
-      for(const ap of taiwanAirports){
-        const pals=airwaysNav.buildPrecisionLighting(THREE,scene,ap);
-        if(pals&&pals.updateRabbit) airportPalsUpdaters.push(pals.updateRabbit);
-      }
+    const allLandAirports=(Array.isArray(airports)&&airports.length)?airports:(typeof taiwanAirports!=='undefined'?taiwanAirports:[]);
+    for(const ap of allLandAirports){
+      if(!ap||ap.carrier) continue;
+      const pals=airwaysNav.buildPrecisionLighting(THREE,scene,ap);
+      if(pals) airportPals.push(pals);
     }
   }
   if(typeof airportInfrastructure!=='undefined'){
     const vorList=typeof airwaysNav!=='undefined'?(typeof airwaysNav.getVORStations==='function'?airwaysNav.getVORStations():(airwaysNav.taiwanVORStations||[])):[];
     airportInfrastructure.init(scene,THREE,airports,vorList,geoPoint);
+  }
+  if(typeof SkyboundWorldBridges!=='undefined'){
+    SkyboundWorldBridges.init(scene,THREE,geoPoint,groundHeight);
   }
   if(typeof cockpitElectrical!=='undefined'){
     cockpitElectrical.initInteraction(renderer.domElement,camera,THREE);
@@ -6349,7 +6624,7 @@ function initialize(){
       gateProgress={runway,departure,along,cross,y:f.y,combo:0,flashUntil:0};
       approachGates.children.forEach((gate,i)=>{
         const distance=gate.userData.distance;
-        const at=departure?runway.length/2+240+i*550:-runway.length/2-distance;
+        const at=departure?runway.length/2+240+i*550:runwayThresholdAlong(runway)-distance;
         const {x,z}=airportPoint(runway,at,0);
         gate.position.set(x,runway.elevation+(departure?48+i*30:15+distance*Math.tan(Math.PI/60)),z);
         gate.rotation.y=-runway.heading;
@@ -6463,7 +6738,12 @@ function initialize(){
       aircraftSkins.reapplyLivery(model,profile,THREE,themeForView);
     }
     const livery=hangarLiveries[profile.id]||!flight&&byId('liveryPreview').checked;
-    if(!renderer.instrumentOnly) updateDownloadedAircraft(model,profile,flight,livery,renderer.capabilities.getMaxAnisotropy());
+    if(!renderer.instrumentOnly){
+      const closeRange=Math.max(100,profile.geometry[2]*18);
+      const showCloseExterior=!flight || (cameraMode===0 && !flight.cabinView &&
+        camera.position.distanceToSquared(model.position)<closeRange*closeRange);
+      updateDownloadedAircraft(model,profile,flight,livery,renderer.capabilities.getMaxAnisotropy(),previewInspection,showCloseExterior,dt,paused||Boolean(replay));
+    }
     model.userData.setLivery?.(livery);
     for(const other of models.values()){
       other.visible=other===model&&(!flight||cameraMode===0)&&!flight?.cabinView;
@@ -6547,7 +6827,7 @@ function initialize(){
               if(wsEl&&!wsEl.hidden) wsEl.hidden=true;
             }
             if(typeof flightRecorder!=='undefined') flightRecorder.step(f,simTick);
-            if(airportPalsUpdaters.length) airportPalsUpdaters.forEach(fn=>fn(f.elapsed));
+
             if(typeof airRefueling!=='undefined'){
               airRefueling.stepRefueling(f,simTick,showPill);
               const pdiHud=byId('aarPdiHud');
@@ -6654,7 +6934,7 @@ function initialize(){
         if(pos.y<minGroundY) pos.y=minGroundY;
       }
       const dir=visualForward.set(Math.sin(heading),0,-Math.cos(heading));
-      updateTerrain(f.x,f.z);
+      if(!(typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight')) updateTerrain(f.x,f.z);
       taxiLamp.intensity=f.voyage&&f.ground&&f.battery&&f.lights?470:0;
       taxiLamp.position.copy(pos).addScaledVector(dir,14);
       taxiLamp.target.position.copy(pos).addScaledVector(dir,62);
@@ -6949,6 +7229,10 @@ function initialize(){
         const camRoof=camHit?camHit.top+2.2:-1e9;
         camera.position.y=Math.max(camera.position.y,camFloor,camRoof);
       }
+      if(typeof window!=='undefined'&&window.SkyboundGroundExplorer){
+        window.SkyboundGroundExplorer.setVisibleBar(true);
+        window.SkyboundGroundExplorer.update(dt);
+      }
       const speeds=flightSpeeds(f);
       const knots=Math.round(speeds.ias*knotsPerMps), live=!f.regional||f.battery;
       if(now>=nextInstrumentDraw){
@@ -6958,7 +7242,8 @@ function initialize(){
         drawLandingCard(f,speeds);
         drawWaypointChip(f);
       }
-      attitudePanel.hidden=!live||Boolean(f.cabinView)||Boolean(f.tow);
+      const geModeActive=typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+      attitudePanel.hidden=geModeActive||!live||Boolean(f.cabinView)||Boolean(f.tow);
       glassCanvas.hidden=attitudePanel.hidden;
       if(!f.regional&&!f.ground&&f.waypoint<4&&Math.hypot(legacyRoute[f.waypoint].x-f.x,legacyRoute[f.waypoint].z-f.z)<420) f.waypoint++;
       const target=f.regional?activeTarget(f):legacyRoute[f.waypoint];
@@ -6993,6 +7278,7 @@ function initialize(){
       }
       if(now>=nextNavDraw){drawNav(f,target);nextNavDraw=now+(byId('hud').dataset.mobilePanel==='nav'?100:400);}
     }else{
+      if(typeof window!=='undefined'&&window.SkyboundGroundExplorer) window.SkyboundGroundExplorer.setVisibleBar(false);
       approachGates.visible=false;
       taxiLamp.intensity=0;
       const airport=planPreviewAirport||selectedAirport('departure');
@@ -7118,7 +7404,8 @@ function initialize(){
         ambient.intensity=.05;sunlight.intensity=.012;
         scene.environment=null;scene.background.setHex(0x030812);
       }else if(previewNight){
-        scene.environment=environment;activeDay=setEnvironment();
+        scene.environment=(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.getActiveEnvMap?.())||environment;
+        activeDay=setEnvironment();
       }
       previewNight=Boolean(night);
       if(hangarMode&&model.visible&&inspection!=='belly'){
@@ -7127,16 +7414,36 @@ function initialize(){
       }
     }
     const px=flight?.x??0,pz=flight?.z??0;
+    const airportQuality=renderingQuality();
+    const surroundingsRange=airportQuality==='ultra'?10000:airportQuality==='high'?7000:4300;
+    let closestUnbuilt=null;
+    let closestUnbuiltDistance=surroundingsRange;
     for(const item of airportGroups){
-      const {group,airport,local,layout}=item;
+      const {group,airport,local}=item;
       const vis=!hangarMode&&(Math.hypot(px-airport.x,pz-airport.z)<24000||!flight&&planPreviewAirport===airport);
       group.visible=vis;
-      if(vis&&!item.surroundingsBuilt){
-        item.surroundingsBuilt=true;
-        if(!local&&typeof createAirportSurroundings==='function'&&typeof naturalTreeCrown==='function'){
-          airportDetails.push(createAirportSurroundings(group,airport,layout));
-        }
+      if(!vis){
+        if(!hangarMode)releaseMappedPavement(item);
+        continue;
       }
+      if(renderer.instrumentOnly) continue;
+      if(!item.runwaysBuilt){
+        addAdditionalRunways(group,airport);
+        item.runwaysBuilt=true;
+      }
+      const distance=Math.hypot(camera.position.x-airport.x,camera.position.y-airport.elevation,camera.position.z-airport.z);
+      updateAirportModel(item,distance,airportQuality,camera.position,activeDay);
+      updateMappedPavement(item,distance,airportQuality,camera.position,terrainHeight);
+      if(!local && !item.surroundingsBuilt && distance<closestUnbuiltDistance){
+        closestUnbuilt=item;
+        closestUnbuiltDistance=distance;
+      }
+    }
+    if(closestUnbuilt && typeof createAirportSurroundings==='function' && typeof naturalTreeCrown==='function'){
+      const item=closestUnbuilt;
+      item.surroundingsBuilt=true;
+      item.surroundings=createAirportSurroundings(item.group,item.airport,item.layout);
+      airportDetails.push(item.surroundings);
     }
     // 3D Glowing Approach Glideslope Tunnel (8 emerald guide gates + chasing Rabbit strobe) & Live Approach Coach
     const coachEl=byId('approachCoach');
@@ -7315,7 +7622,7 @@ function initialize(){
       THREE.MathUtils.lerp(.000030,.0000055,clamp(((flight?.y||0)-2000)/6200,0,1));
     terrainHorizonUniforms.camXZ.value.set(camera.position.x,camera.position.z);
     terrainHorizonUniforms.color.value.copy(scene.fog.color);
-    if(!flight) horizonSkirt.position.set(camera.position.x,-3.5,camera.position.z);
+    if(!flight) horizonSkirt.position.set(camera.position.x,horizonSkirt.position.y,camera.position.z);
     seaRayUniforms.skyTime.value+=dt;
     if(renderer.instrumentOnly&&flight){
       camera.position.set(flight.x,flight.y+1.4,flight.z);
@@ -7324,6 +7631,14 @@ function initialize(){
     }else if(!renderer.instrumentOnly){
       atmosphericSky.update(camera,dt,renderingQuality());
       cumulusField.update(camera.position,dt,activeDay,weather,!hangarMode&&!overviewActive&&renderingQuality()!=='low');
+      if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.update){
+        const geModeNow=Boolean(window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight');
+        window.SkyboundGTA6Visuals.update({
+          camera,sunlight,sunDirection,scene,flight,dt,weather,
+          quality:renderingQuality(),hangarMode,overviewActive,
+          geActive:geModeNow,viewerX,viewerY:model.position.y,viewerZ
+        });
+      }
     }
     crashVFX.update(dt,renderedGround);
     aeroFX.update(dt);
@@ -7364,7 +7679,29 @@ function initialize(){
         cockpitEnhancements.updateCockpitLighting(model,activeDay,time);
       }
       if(typeof airportInfrastructure!=='undefined'){
-        airportInfrastructure.update(camera.position,!activeDay,dt);
+        airportInfrastructure.update(camera.position,activeDay<.35,dt,airportQuality,!hangarMode);
+      }
+      if(typeof SkyboundWorldBridges!=='undefined'){
+        SkyboundWorldBridges.update(camera.position,activeDay<.35,!hangarMode);
+      }
+      if(!hangarMode&&Math.abs(camera.position.x)<320000&&Math.abs(camera.position.z)<420000&&(camera.position.y<3200||(camera.position.y-renderedGround(camera.position.x,camera.position.z))<2200)){
+        const twLonLat=(lon,lat)=>geoPoint(lat,lon);
+        const geActive=typeof window!=='undefined'&&window.SkyboundGroundExplorer&&window.SkyboundGroundExplorer.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+        if(typeof SkyboundTaiwanN1Freeway!=='undefined'&&camera.position.y<2600){
+          SkyboundTaiwanN1Freeway.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
+          if(!geActive)SkyboundTaiwanN1Freeway.updateTraffic(dt,camera.position.x,camera.position.z);
+        }
+        if(typeof SkyboundTaiwanRoads!=='undefined'){
+          SkyboundTaiwanRoads.ensureNlscLoaded?.(twLonLat,renderedGround);
+          SkyboundTaiwanRoads.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
+        }
+        if(typeof SkyboundTaiwanScenic!=='undefined'){
+          SkyboundTaiwanScenic.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround,activeDay<.35);
+          if(!geActive)SkyboundTaiwanScenic.updateEffects(dt,null);
+        }
+        if(typeof SkyboundInteractiveLandmarks!=='undefined'){
+          SkyboundInteractiveLandmarks.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
+        }
       }
       if(typeof cockpitElectrical!=='undefined'){
         cockpitElectrical.update(dt,flight);
@@ -7373,6 +7710,11 @@ function initialize(){
         supermaneuverGforce.update(flight,dt);
       }
     }
+    for(const {palsGroup,updateRabbit} of airportPals){
+      palsGroup.visible=!hangarMode && camera.position.distanceToSquared(palsGroup.position)<18000**2;
+      if(palsGroup.visible)updateRabbit(flight?.elapsed??0);
+    }
+    updateDownloadedCarrierParts(model);
     if(overviewActive) taiwanOverview.draw(renderer,flight);
     else renderer.render(scene,camera);
   }

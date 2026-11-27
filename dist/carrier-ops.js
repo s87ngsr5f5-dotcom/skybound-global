@@ -396,33 +396,40 @@ const carrierOps = (() => {
     flolsLight = meatballMesh;
     root.add(flolsGroup);
 
-    // Local open-water patch guarantees a continuous sea around the offshore carrier.
+    // Local open-water patch guarantees a continuous 3D Gerstner physical sea around the offshore carrier.
     const oceanUniforms={time:{value:0},day:{value:1},lightDir:{value:new THREE.Vector3(.3,.8,.4)}};
     const oceanMat=new THREE.ShaderMaterial({
       uniforms:oceanUniforms,side:THREE.DoubleSide,
-      vertexShader:`varying vec3 wp;uniform float time;void main(){vec3 p=position;p.y+=sin(p.x*.018+time*.7)*.12+sin(p.z*.025-time*.6)*.10;wp=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
-      fragmentShader:`varying vec3 wp;uniform float time,day;uniform vec3 lightDir;
+      vertexShader:`varying vec3 wp;varying float vCrest;uniform float time;void main(){vec3 p=position;float ph1=p.x*.020+p.z*.014+time*1.05;float ph2=-p.x*.029+p.z*.023-time*.88;float ph3=p.x*.052-p.z*.041+time*1.55;float dy=sin(ph1)*.52+sin(ph2)*.34+sin(ph3)*.16;p.y+=dy;p.x+=cos(ph1)*.18-cos(ph2)*.12;p.z+=cos(ph1)*.14+cos(ph2)*.10;vCrest=clamp((dy+.45)/1.1,0.,1.);wp=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+      fragmentShader:`varying vec3 wp;varying float vCrest;uniform float time,day;uniform vec3 lightDir;
       void main(){
        vec2 p=wp.xz;
-       float swell=sin(dot(p,vec2(.023,.017))+time*.8);
-       float crossWave=sin(dot(p,vec2(-.041,.059))-time*.65+swell*1.4);
-       float ripple=sin(dot(p,vec2(.19,.13))+time*1.7+crossWave*2.);
-       float farFade=1.-smoothstep(500.,6000.,distance(cameraPosition,wp));
-       vec3 n=normalize(vec3(swell*.07+crossWave*.045+ripple*.028*farFade,1.,crossWave*.07-swell*.033+cos(dot(p,vec2(-.17,.23))-time*1.5+ripple)*.025*farFade));
-       vec3 v=normalize(cameraPosition-wp);float fres=pow(1.-max(0.,dot(n,v)),4.);
-       vec3 water=mix(vec3(.012,.05,.10),vec3(.025,.20,.29),day);
-       vec3 sky=mix(vec3(.025,.045,.08),vec3(.38,.60,.76),day);
-       vec3 c=mix(water,sky,fres*.78);
-       float sun=pow(max(0.,dot(reflect(-v,n),normalize(lightDir))),100.);
-       c+=vec3(1.,.82,.54)*sun*day*1.6;
-       float foam=smoothstep(.98,1.,sin(p.x*.037+time+crossWave)*sin(p.y*.042-time*.7+swell));
-       c=mix(c,vec3(.70,.82,.86)*(.12+.88*day),foam*.14);
+       float ph1=dot(p,vec2(.022,.015))+time*1.05;
+       float ph2=dot(p,vec2(-.035,.048))-time*.82;
+       float ph3=dot(p,vec2(.16,.12))+time*1.95;
+       float ph4=dot(p,vec2(-.38,.29))-time*2.65;
+       float swell=sin(ph1)*.55+sin(ph2)*.45;
+       float ripple=sin(ph3)*.6+sin(ph4)*.4;
+       float farFade=1.-smoothstep(500.,7000.,distance(cameraPosition,wp));
+       vec3 n=normalize(vec3(cos(ph1)*.085-cos(ph2)*.062+cos(ph3)*.038*farFade,1.,cos(ph1)*.062+cos(ph2)*.058+sin(ph4)*.032*farFade));
+       vec3 v=normalize(cameraPosition-wp);
+       vec3 lDir=normalize(lightDir);
+       float fres=.02+.98*pow(1.-max(0.,dot(n,v)),5.);
+       vec3 water=mix(vec3(.010,.055,.13),vec3(.020,.21,.35),day);
+       float sss=pow(clamp(dot(v,-lDir+n*.48),0.,1.),3.2)*vCrest;
+       water+=vec3(.04,.42,.46)*sss*day*.6;
+       vec3 sky=mix(vec3(.025,.05,.10),vec3(.42,.72,.92),day);
+       vec3 c=mix(water,sky,clamp(fres*.85+.06,0.,.90));
+       float gDot=max(0.,dot(reflect(-v,n),lDir));
+       c+=vec3(1.,.90,.66)*(pow(gDot,36.)*.75+pow(gDot,180.)*2.6)*day;
+       float foam=smoothstep(.76,.97,swell*.45+ripple*.30+vCrest*.42);
+       c=mix(c,vec3(.88,.95,.99)*(.16+.84*day),foam*.32);
        gl_FragColor=vec4(c,1.);
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
       }`
     });
-    const oceanGeo=new THREE.PlaneGeometry(14000,14000,64,64);oceanGeo.rotateX(-Math.PI/2);
+    const oceanGeo=new THREE.PlaneGeometry(14000,14000,96,96);oceanGeo.rotateX(-Math.PI/2);
     const oceanMesh=new THREE.Mesh(oceanGeo,oceanMat);oceanMesh.position.y=-.18;oceanMesh.name='Carrier open ocean';
     oceanMesh.onBeforeRender=()=>{
       oceanUniforms.time.value=performance.now()*.001;
