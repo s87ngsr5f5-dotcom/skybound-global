@@ -4371,9 +4371,10 @@ function initialize(){
     const ultra=qualitySelect.value==='ultra';
     const scale={low:.75,balanced:1.5,high:2}[renderingQuality()]||1.5;
     const mobile=touchControls.mode.value==='mobile';
-    basePixelRatio=ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?2.1:2.5,Math.sqrt(6500000/(w*h))):
-      Math.min(devicePixelRatio,scale,mobile?(qualitySelect.value==='balanced'?1.25:2):Infinity);
+    basePixelRatio=ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?1.5:1.75,Math.sqrt(6500000/(w*h))):
+      Math.min(devicePixelRatio,scale,mobile?1.5:1.75);
     if(hangarMode) basePixelRatio=Math.max(basePixelRatio,Math.min(devicePixelRatio,1.25));
+    basePixelRatio=Math.min(basePixelRatio,mobile?1.5:1.75);
     resolutionScale=1;
     measuredFrameTime=measuredFrames=0;
     nextResolutionReview=performance.now()+2600;
@@ -4381,18 +4382,14 @@ function initialize(){
     const isHigh=qualitySelect.value==='high';
     const isBalanced=qualitySelect.value!=='low'&&!isLowMemFlight;
     renderer.shadowMap.enabled=ultra||isHigh||isBalanced;
-    if(ultra){
-      const maxShadow=renderer.capabilities.maxTextureSize>=4096?3072:2048;
-      if(sunlight.shadow.mapSize.x!==maxShadow){
-        sunlight.shadow.mapSize.set(maxShadow,maxShadow);
-        if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
-      }
-    }else if(isHigh||isBalanced){
-      const targetShadow=isHigh?2048:1536;
+    if(renderer.shadowMap.enabled){
+      renderer.shadowMap.autoUpdate=false;
+      const targetShadow=mobile?1024:(ultra||isHigh)?2048:1536;
       if(sunlight.shadow.mapSize.x!==targetShadow){
         sunlight.shadow.mapSize.set(targetShadow,targetShadow);
         if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
       }
+      renderer.shadowMap.needsUpdate=true;
     }
     renderer.setSize(w,h,false);
     renderer.domElement.style.width='100%';
@@ -7634,7 +7631,7 @@ function initialize(){
       if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.update){
         const geModeNow=Boolean(window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight');
         window.SkyboundGTA6Visuals.update({
-          camera,sunlight,sunDirection,scene,flight,dt,weather,
+          renderer,camera,sunlight,sunDirection,scene,flight,dt,weather,
           quality:renderingQuality(),hangarMode,overviewActive,
           geActive:geModeNow,viewerX,viewerY:model.position.y,viewerZ
         });

@@ -20,6 +20,11 @@
     function syncDrawerModeButtons() {
       const ge = window.SkyboundGroundExplorer;
       const curMode = ge && typeof ge.getMode === 'function' ? ge.getMode() : 'flight';
+      const isGround = curMode !== 'flight';
+      const titleEl = extras.querySelector('.mob-drawer-header strong');
+      if (titleEl) titleEl.textContent = isGround ? '陸空探索選單' : '飛行控制選單';
+      const exitBtn = document.getElementById('menu');
+      if (exitBtn) exitBtn.textContent = isGround ? '返回地圖' : '結束飛行';
       extras.querySelectorAll('[data-mob-ge-mode]').forEach((btn) => {
         const active = btn.dataset.mobGeMode === curMode;
         btn.classList.toggle('mob-mode-active', active);

@@ -130,7 +130,17 @@
     lastEnvKey: '',
     clouds: null,
     lastShadowMode: '',
-    lastTimeHour: 13
+    lastTimeHour: 13,
+    frameCount: 0,
+    lastShadowX: NaN,
+    lastShadowY: NaN,
+    lastShadowZ: NaN,
+    fpsAccum: 0,
+    fpsFrames: 0,
+    rollingFps: 60,
+    lowFpsSeconds: 0,
+    highFpsSeconds: 0,
+    lowPerfMode: false
   };
 
   function clamp(v, lo, hi) {
@@ -523,9 +533,13 @@
       aCenter,
       SPAN,
       HALF,
-      update(camPos, dt, presetCfg, sunDir, weather, fogColor, visible) {
+      fullCount: TOTAL,
+      halfCount: Math.max(1, Math.floor(TOTAL * 0.5)),
+      update(camPos, dt, presetCfg, sunDir, weather, fogColor, visible, lowPerf) {
         mesh.visible = Boolean(visible);
         if (!mesh.visible || !camPos) return;
+        const targetCount = lowPerf ? this.halfCount : this.fullCount;
+        if (mesh.count !== targetCount) mesh.count = targetCount;
 
         uniforms.uCamPos.value.copy(camPos);
         if (sunDir) uniforms.uSunDir.value.copy(sunDir).normalize();
@@ -702,6 +716,9 @@
 
     // Bake & apply PMREM HDR-like Environment Map
     const envMap = bakeEnvironmentMap(THREE, renderer, scene, cfg, sunDirection, weather, rtOn);
+    if (renderer && renderer.shadowMap && renderer.shadowMap.enabled) {
+      renderer.shadowMap.needsUpdate = true;
+    }
     return { dayRatio, envMap, preset: cfg.id };
   }
 
@@ -713,6 +730,8 @@
       ctx.renderer.toneMappingExposure = PRESETS[state.preset].exposure;
       if (ctx.renderer.shadowMap) {
         ctx.renderer.shadowMap.type = ctx.THREE.PCFSoftShadowMap;
+        ctx.renderer.shadowMap.autoUpdate = false;
+        ctx.renderer.shadowMap.needsUpdate = true;
       }
       if (!state.clouds && ctx.scene) {
         state.clouds = createVolumetricCloudBanks(ctx.THREE, ctx.scene);
@@ -721,19 +740,44 @@
     return api;
   }
 
-  // Per-frame update: adaptive shadow frustum following player car/aircraft + volumetric cumulus drift + altitude fog
+  // Per-frame update: adaptive FPS guard + smart shadow refresh + volumetric cumulus drift + altitude fog
   function update(frame) {
     if (!state.initialized || !frame) return;
     const {
-      camera, sunlight, sunDirection, scene, flight, dt, weather,
+      renderer, camera, sunlight, sunDirection, scene, flight, dt, weather,
       quality, hangarMode, overviewActive, geActive, viewerX, viewerY, viewerZ
     } = frame;
 
+    const activeRenderer = renderer || (state.ctx && state.ctx.renderer) || null;
     const cfg = getPresetConfig(state.preset);
+    state.frameCount++;
 
-    // 1. Crisp shadow frustum following player car (tight 135m) or aircraft (420m), texel-snapped
+    // 0. Lightweight Adaptive FPS Guard (if rolling FPS < 28 for >= 2s, drop shadows to every 4th frame & halve clouds)
+    const clampedDt = (typeof dt === 'number' && isFinite(dt) && dt > 0.001 && dt < 0.5) ? dt : 0.016;
+    state.fpsAccum += clampedDt;
+    state.fpsFrames++;
+    if (state.fpsAccum >= 0.5) {
+      state.rollingFps = state.fpsFrames / state.fpsAccum;
+      if (state.rollingFps < 28) {
+        state.lowFpsSeconds += state.fpsAccum;
+        state.highFpsSeconds = 0;
+        if (state.lowFpsSeconds >= 2.0) state.lowPerfMode = true;
+      } else if (state.rollingFps >= 38) {
+        state.highFpsSeconds += state.fpsAccum;
+        state.lowFpsSeconds = 0;
+        if (state.highFpsSeconds >= 3.0) state.lowPerfMode = false;
+      } else {
+        state.lowFpsSeconds = Math.max(0, state.lowFpsSeconds - state.fpsAccum * 0.5);
+        state.highFpsSeconds = 0;
+      }
+      state.fpsAccum = 0;
+      state.fpsFrames = 0;
+    }
+
+    // 1. Crisp shadow frustum following player car (tight 135m) or aircraft (420m) + zero-lag throttled shadow bake
     if (sunlight && sunDirection && camera && !hangarMode) {
       const modeKey = geActive ? 'ground' : 'flight';
+      let forceShadowUpdate = false;
       if (state.lastShadowMode !== modeKey && sunlight.shadow && sunlight.shadow.camera) {
         const half = geActive ? 135 : 420;
         const sc = sunlight.shadow.camera;
@@ -747,6 +791,7 @@
         sunlight.shadow.bias = geActive ? -0.00025 : -0.00018;
         sunlight.shadow.normalBias = geActive ? 0.045 : 0.08;
         state.lastShadowMode = modeKey;
+        forceShadowUpdate = true;
       }
 
       if (geActive) {
@@ -760,6 +805,25 @@
         sunlight.target.position.set(viewerX, viewerY || 0, viewerZ);
         sunlight.position.copy(sunlight.target.position).add(sunDirection);
       }
+
+      if (activeRenderer && activeRenderer.shadowMap && activeRenderer.shadowMap.enabled) {
+        if (activeRenderer.shadowMap.autoUpdate !== false) {
+          activeRenderer.shadowMap.autoUpdate = false;
+        }
+        const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+        const movedSq = Number.isFinite(state.lastShadowX)
+          ? (cx - state.lastShadowX) ** 2 + (cy - state.lastShadowY) ** 2 + (cz - state.lastShadowZ) ** 2
+          : Infinity;
+        const shadowCadence = state.lowPerfMode ? 4 : 2;
+        if (forceShadowUpdate || movedSq > 12.25 || (state.frameCount % shadowCadence === 0)) {
+          activeRenderer.shadowMap.needsUpdate = true;
+          state.lastShadowX = cx;
+          state.lastShadowY = cy;
+          state.lastShadowZ = cz;
+        }
+      }
+    } else if (activeRenderer && activeRenderer.shadowMap && activeRenderer.shadowMap.enabled && hangarMode) {
+      if (state.frameCount % 2 === 0) activeRenderer.shadowMap.needsUpdate = true;
     }
 
     // 2. Altitude-adaptive aerial perspective fog density (clears gracefully at high cruise)
@@ -779,7 +843,8 @@
         sunDirection,
         weather,
         scene && scene.fog ? scene.fog.color : null,
-        showClouds
+        showClouds,
+        state.lowPerfMode
       );
     }
   }
@@ -809,6 +874,15 @@
     return state.pmremRT ? state.pmremRT.texture : state.envTex;
   }
 
+  function getPerformanceState() {
+    return {
+      rollingFps: Math.round(state.rollingFps),
+      lowPerfMode: state.lowPerfMode,
+      shadowCadence: state.lowPerfMode ? 4 : 2,
+      cloudPuffs: state.clouds ? state.clouds.mesh.count : 0
+    };
+  }
+
   const api = {
     PRESETS,
     PRESET_ORDER,
@@ -819,6 +893,7 @@
     getPreset,
     cyclePreset,
     getActiveEnvMap,
+    getPerformanceState,
     paintProceduralEquirectSky
   };
 

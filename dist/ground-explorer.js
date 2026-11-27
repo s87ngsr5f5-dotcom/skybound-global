@@ -210,6 +210,11 @@ window.SkyboundGroundExplorer = (() => {
   let walkerMesh = null;
   let hudEl = null;
   let modeBarEl = null;
+  let roadPillEl = null;
+  let touchPadEl = null;
+  let lastHudUpdateMs = 0;
+  let forceHudRefresh = true;
+  let lastHudSnapshot = { speed: '', gear: '', road: '', gVal: '', rpmOffset: '', rpmColor: '' };
 
   // Vehicle state
   const car = {
@@ -927,6 +932,32 @@ window.SkyboundGroundExplorer = (() => {
     updateHudDom();
   }
 
+  function syncExitButtonLabel(isGroundActive) {
+    if (typeof document === 'undefined') return;
+    for (const id of ['menu', 'exitBtn', 'endFlightBtn']) {
+      const btn = document.getElementById(id);
+      if (btn) btn.textContent = isGroundActive ? '返回地圖' : '結束飛行';
+    }
+  }
+
+  function updateTerminalBtnVisibility(px, pz) {
+    if (!modeBarEl) return;
+    const termBtn = modeBarEl.querySelector('#geEnterTerminalBtn');
+    if (!termBtn) return;
+    if (mode === 'walk') {
+      termBtn.hidden = false;
+      return;
+    }
+    const ap = ctx?.getCurrentAirport?.();
+    if (!ap || !Number.isFinite(ap.x) || !Number.isFinite(ap.z)) {
+      termBtn.hidden = true;
+      return;
+    }
+    const x = Number.isFinite(px) ? px : (mode === 'drive' ? car.x : (ctx?.getAircraftPos?.()?.x ?? 0));
+    const z = Number.isFinite(pz) ? pz : (mode === 'drive' ? car.z : (ctx?.getAircraftPos?.()?.z ?? 0));
+    termBtn.hidden = Math.hypot(x - ap.x, z - ap.z) > 2500;
+  }
+
   function setMode(nextMode) {
     if (!ctx) return;
     const prev = mode;
@@ -999,9 +1030,14 @@ window.SkyboundGroundExplorer = (() => {
       walkerMesh.visible = walker.thirdPerson;
       ctx.setFlightPaused?.(true);
     }
+    const isGround = mode !== 'flight';
     if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.toggle('ge-ground-active', mode !== 'flight');
+      document.body.classList.toggle('ge-ground-active', isGround);
     }
+    syncExitButtonLabel(isGround);
+    window.SkyboundVehicleAudio?.setActive?.(mode === 'drive');
+    forceHudRefresh = true;
+    updateTerminalBtnVisibility();
     updateHudDom();
   }
 
@@ -1054,38 +1090,47 @@ window.SkyboundGroundExplorer = (() => {
     syncExternalCatalogs();
     const style = document.createElement('style');
     style.textContent = `
-      #geModeBar{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:42;display:flex;gap:6px;padding:4px 8px;border-radius:999px;background:rgba(8,20,34,.78);border:1px solid rgba(125,211,252,.28);backdrop-filter:blur(8px);font:600 12px/1.2 system-ui,sans-serif;color:#e6f4ff}
+      #geModeBar{position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:42;display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:rgba(7,18,32,.66);border:1px solid rgba(125,211,252,.24);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:700 11.5px/1.15 system-ui,sans-serif;color:#e6f4ff;box-shadow:0 6px 20px rgba(0,0,0,.3)}
       #geModeBar[hidden]{display:none!important}
-      #geModeBar button{border:0;border-radius:999px;padding:6px 12px;background:transparent;color:#cde4f8;cursor:pointer;font:inherit;transition:.15s}
+      #geModeBar button{border:0;border-radius:999px;padding:5px 10px;background:transparent;color:#cde4f8;cursor:pointer;font:inherit;white-space:nowrap;transition:.15s}
+      #geModeBar button[hidden]{display:none!important}
       #geModeBar button.active{background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;box-shadow:0 2px 10px rgba(37,99,235,.4)}
-      #geHud{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:42;width:min(94vw,640px);padding:9px 14px;border-radius:14px;background:rgba(7,18,32,.84);border:1px solid rgba(125,211,252,.28);backdrop-filter:blur(10px);color:#eaf6ff;font:500 12px/1.35 system-ui,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+      #geRoadPill{position:fixed;top:82px;left:50%;transform:translateX(-50%);z-index:41;max-width:min(90vw,460px);padding:3px 12px;border-radius:999px;background:rgba(6,16,28,.56);border:1px solid rgba(125,211,252,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#bae6fd;font:700 11.5px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+      #geRoadPill[hidden]{display:none!important}
+      #geHud{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));left:auto;transform:none;z-index:42;width:auto;max-width:240px;padding:8px 11px;border-radius:14px;background:rgba(6,16,28,.68);border:1px solid rgba(125,211,252,.26);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#eaf6ff;font:600 12px/1.25 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.42)}
       #geHud[hidden]{display:none!important}
-      #geHud .ge-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
-      #geHud .ge-speed{font:800 26px/1 ui-monospace,monospace;color:#38bdf8;letter-spacing:-1px}
-      #geHud .ge-unit{font:600 12px/1 system-ui;color:#94a3b8;margin-left:4px}
-      #geHud .ge-gear{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#0f2942;border:1px solid #38bdf8;font:800 15px monospace;color:#ffd54f}
-      #geHud select,#geHud button{background:#0f243a;color:#e8f4ff;border:1px solid rgba(125,211,252,.3);border-radius:8px;padding:4px 8px;font:600 12px system-ui;cursor:pointer}
-      #geHud button:hover{background:#183858}
-      #geHud .ge-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-      #geHud:not(.ge-pickers-open) .ge-picker-row{display:flex;flex-wrap:nowrap;gap:6px}
-      #geHud .ge-picker-row select{flex:1 1 0;min-width:0}
-      #geHud .ge-rpm-bar{height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:5px 0}
-      #geHud .ge-rpm-fill{height:100%;width:15%;background:linear-gradient(90deg,#38bdf8,#4ade80,#facc15,#ef4444);transition:width .06s}
-      #geHud .ge-telem{display:flex;align-items:center;gap:8px}
+      #geHud .ge-top{display:flex;flex-direction:column;gap:6px}
+      #geHud .ge-telem{display:flex;align-items:center;justify-content:space-between;gap:7px}
+      #geHud .ge-speed-block{display:flex;align-items:baseline;gap:3px;min-width:64px}
+      #geHud .ge-speed{font:900 28px/0.95 ui-monospace,monospace;color:#f8fafc;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+      #geHud .ge-unit{font:700 10px/1 system-ui;color:#94a3b8;text-transform:uppercase}
+      #geHud .ge-gear{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:rgba(15,41,66,.92);border:1px solid #38bdf8;font:800 13px monospace;color:#ffd54f;margin-top:4px}
       #geHud .ge-arc-wrap{position:relative;width:46px;height:36px;display:grid;place-items:center;flex-shrink:0}
       #geHud .ge-arc-svg{position:absolute;inset:0;width:46px;height:36px;overflow:visible}
-      #geHud .ge-arc-wrap .ge-gear{width:22px;height:22px;font-size:13px;border-radius:6px;margin-top:4px}
-      #geHud .ge-gmeter{position:relative;width:32px;height:32px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.16),rgba(9,18,32,.9));border:1px solid rgba(125,211,252,.35);flex-shrink:0}
+      #geHud .ge-g-cluster{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
+      #geHud .ge-gmeter{position:relative;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.16),rgba(9,18,32,.88));border:1px solid rgba(125,211,252,.35)}
       #geHud .ge-gmeter::before,#geHud .ge-gmeter::after{content:'';position:absolute;background:rgba(125,211,252,.22)}
       #geHud .ge-gmeter::before{left:50%;top:3px;bottom:3px;width:1px}
       #geHud .ge-gmeter::after{top:50%;left:3px;right:3px;height:1px}
-      #geHud .ge-gdot{position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;transform:translate(-50%,-50%)}
-      #geHud .ge-gval{font:700 10px/1 ui-monospace,monospace;color:#7dd3fc;min-width:30px}
-      #geHud .ge-hint{color:#94a3b8;font-size:11px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
-      #geTouchPad{display:none;margin-top:8px;justify-content:space-between;gap:8px}
-      #geTouchPad button{padding:12px 16px;font-size:15px;user-select:none;-webkit-user-select:none;touch-action:none}
-      body.ge-ground-active #glassReadouts,body.ge-ground-active #attitudePanel,body.ge-ground-active #desktopControlDeck,body.ge-ground-active #reticle,body.ge-ground-active #waypointChip,body.ge-ground-active #flightGuide,body.ge-ground-active #stats,body.ge-ground-active .keys{display:none!important}
-      @media (pointer:coarse){#geTouchPad{display:flex}}
+      #geHud .ge-gdot{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;transform:translate(-50%,-50%)}
+      #geHud .ge-gval{font:700 9.5px/1 ui-monospace,monospace;color:#7dd3fc}
+      #geHud .ge-controls{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+      #geHud select,#geHud button{background:rgba(15,36,58,.86);color:#e8f4ff;border:1px solid rgba(125,211,252,.28);border-radius:8px;padding:5px 7px;font:700 11px/1.15 system-ui;cursor:pointer;white-space:nowrap}
+      #geHud button:hover{background:rgba(24,56,88,.95);border-color:rgba(125,211,252,.55)}
+      #geHud .ge-picker-row{display:none;position:absolute;right:0;bottom:calc(100% + 8px);width:min(290px,calc(100vw - 24px));padding:10px;border-radius:12px;background:rgba(7,18,32,.95);border:1px solid rgba(125,211,252,.36);box-shadow:0 14px 36px rgba(0,0,0,.62);gap:7px;z-index:44}
+      #geHud.ge-pickers-open .ge-picker-row{display:grid}
+      #geHud .ge-picker-row select{width:100%;min-height:36px;font-size:12px}
+      #geHud .ge-drawer-spec{font-size:11px;color:#93c5fd;line-height:1.35}
+      #geTouchPad{display:none;position:fixed;inset:0;pointer-events:none;z-index:41}
+      #geTouchPad[hidden]{display:none!important}
+      #geTouchPad .ge-touch-left{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px;pointer-events:auto}
+      #geTouchPad .ge-touch-right{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 96px);display:flex;gap:6px;pointer-events:auto}
+      #geTouchPad button{min-width:52px;min-height:46px;padding:8px 13px;border-radius:13px;background:rgba(8,22,38,.54);border:1px solid rgba(125,211,252,.34);color:#f0f9ff;font:800 14px/1 system-ui;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.32);user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+      #geTouchPad button:active{background:rgba(14,165,233,.72);border-color:#7dd3fc}
+      #geTouchPad button[data-ge-hold="fwd"]{background:rgba(16,185,129,.42);border-color:rgba(52,211,153,.55)}
+      #geTouchPad button[data-ge-hold="brake"]{background:rgba(239,68,68,.38);border-color:rgba(248,113,113,.5)}
+      body.ge-ground-active #flightAircraft,body.ge-ground-active #aircraftBadge,body.ge-ground-active #fmaBar,body.ge-ground-active #apFmaWrap,body.ge-ground-active .ap-mcp-wrap,body.ge-ground-active .approach-coach-ribbon,body.ge-ground-active #glassReadouts,body.ge-ground-active #attitudePanel,body.ge-ground-active #desktopControlDeck,body.ge-ground-active #reticle,body.ge-ground-active #waypointChip,body.ge-ground-active #flightGuide,body.ge-ground-active #gateGuide,body.ge-ground-active #tacticalGuide,body.ge-ground-active #stats,body.ge-ground-active .keys{display:none!important}
+      @media (pointer:coarse){body.ge-ground-active #geTouchPad:not([hidden]){display:block}}
     `;
     document.head.appendChild(style);
 
@@ -1096,9 +1141,15 @@ window.SkyboundGroundExplorer = (() => {
       <button type="button" data-ge-mode="flight" class="active">✈️ 飛行</button>
       <button type="button" data-ge-mode="drive">🚗 開車</button>
       <button type="button" data-ge-mode="walk">🚶 走路</button>
-      <button type="button" id="geEnterTerminalBtn" title="直接進入目前機場航廈大廳">🏢 航廈內部</button>
+      <button type="button" id="geEnterTerminalBtn" title="直接進入目前機場航廈大廳" hidden>🏢 航廈內部</button>
     `;
     document.body.appendChild(modeBarEl);
+
+    roadPillEl = document.createElement('div');
+    roadPillEl.id = 'geRoadPill';
+    roadPillEl.hidden = true;
+    roadPillEl.innerHTML = `<span id="geRoadName"></span>`;
+    document.body.appendChild(roadPillEl);
 
     modeBarEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ge-mode]');
@@ -1110,67 +1161,69 @@ window.SkyboundGroundExplorer = (() => {
     hudEl.id = 'geHud';
     hudEl.hidden = true;
     hudEl.innerHTML = `
+      <div class="ge-picker-row" id="gePickerRow">
+        <select id="geCarSelect" aria-label="選擇實車">${buildCarOptionsHtml()}</select>
+        <select id="geSpotSelect" aria-label="快速傳送公路與城市">${buildSpotOptionsHtml()}</select>
+        <div class="ge-drawer-spec" id="geSpecText"></div>
+      </div>
       <div class="ge-top">
         <div class="ge-telem">
           <div class="ge-arc-wrap" id="geArcWrap" title="RPM & Gear">
             <svg class="ge-arc-svg" viewBox="0 0 46 36" aria-hidden="true">
               <path d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="3.4" stroke-linecap="round"/>
-              <path d="M 35 12 A 18 18 0 0 1 40 31" fill="none" stroke="rgba(239,68,68,0.45)" stroke-width="3.4" stroke-linecap="round"/>
+              <path d="M 35 12 A 18 18 0 0 1 40 31" fill="none" stroke="rgba(239,68,68,0.48)" stroke-width="3.4" stroke-linecap="round"/>
               <path id="geRpmArc" d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="84" stroke-dashoffset="72"/>
             </svg>
             <span class="ge-gear" id="geGear">1</span>
           </div>
-          <span class="ge-speed" id="geSpeed">0</span><span class="ge-unit" id="geUnit">km/h</span>
-          <div class="ge-gmeter" id="geGMeter" title="Live Lat/Lon G-Force"><span class="ge-gdot" id="geGDot"></span></div>
-          <span class="ge-gval" id="geGVal">0.0G</span>
-          <span id="geRoadName" style="color:#7dd3fc;font-weight:700;margin-left:4px"></span>
+          <div class="ge-speed-block">
+            <span class="ge-speed" id="geSpeed">0</span><span class="ge-unit" id="geUnit">km/h</span>
+          </div>
+          <div class="ge-g-cluster" id="geGMeterWrap">
+            <div class="ge-gmeter" id="geGMeter" title="Live Lat/Lon G-Force"><span class="ge-gdot" id="geGDot"></span></div>
+            <span class="ge-gval" id="geGVal">0.0G</span>
+          </div>
         </div>
         <div class="ge-controls">
-          <button type="button" id="gePickerToggle">🚗 換車／傳送</button>
-          <button type="button" id="geCamToggle">🎥 視角</button>
-          <button type="button" id="geBackFlight">✈️ 回到駕駛艙</button>
-        </div>
-      </div>
-      <div class="ge-picker-row" id="gePickerRow">
-        <select id="geCarSelect" aria-label="選擇實車">${buildCarOptionsHtml()}</select>
-        <select id="geSpotSelect" aria-label="快速傳送公路與城市">${buildSpotOptionsHtml()}</select>
-      </div>
-      <div class="ge-rpm-bar" id="geRpmWrap"><div class="ge-rpm-fill" id="geRpmFill"></div></div>
-      <div class="ge-hint">
-        <span id="geSpecText"></span>
-        <span id="geKeyHint">W/S 加速倒車 · A/D 轉向 · Space 煞車/跳躍 · Shift 衝刺 · E 地標參觀導覽 · C 切換視角 · 拖曳滑鼠環顧</span>
-      </div>
-      <div id="geTouchPad">
-        <div style="display:flex;gap:6px">
-          <button type="button" data-ge-hold="left">◀</button>
-          <button type="button" data-ge-hold="right">▶</button>
-        </div>
-        <div style="display:flex;gap:6px">
-          <button type="button" data-ge-hold="brake">煞車</button>
-          <button type="button" data-ge-hold="back">倒車</button>
-          <button type="button" data-ge-hold="fwd">油門</button>
+          <button type="button" id="gePickerToggle">換車/傳送</button>
+          <button type="button" id="geCamToggle">視角</button>
         </div>
       </div>
     `;
     document.body.appendChild(hudEl);
 
+    touchPadEl = document.createElement('div');
+    touchPadEl.id = 'geTouchPad';
+    touchPadEl.hidden = true;
+    touchPadEl.innerHTML = `
+      <div class="ge-touch-left">
+        <button type="button" data-ge-hold="left" aria-label="向左轉">◀</button>
+        <button type="button" data-ge-hold="right" aria-label="向右轉">▶</button>
+      </div>
+      <div class="ge-touch-right">
+        <button type="button" data-ge-hold="brake">煞車</button>
+        <button type="button" data-ge-hold="back">倒車</button>
+        <button type="button" data-ge-hold="fwd">油門</button>
+      </div>
+    `;
+    document.body.appendChild(touchPadEl);
+
     hudEl.querySelector('#geCarSelect').addEventListener('change', (e) => { swapCarModel(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
     hudEl.querySelector('#geSpotSelect').addEventListener('change', (e) => { teleportToSpot(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
     hudEl.querySelector('#gePickerToggle').addEventListener('click', () => hudEl.classList.toggle('ge-pickers-open'));
-    hudEl.querySelector('#geBackFlight').addEventListener('click', () => setMode('flight'));
     hudEl.querySelector('#geCamToggle').addEventListener('click', () => {
       if (mode === 'drive') {
         car.camView = (car.camView + 1) % 3;
-        const camLabels = ['🎥 低角追逐', '🎥 經典追逐', '🎥 車頭視角'];
+        const camLabels = ['低角', '經典', '車頭'];
         const btn = hudEl.querySelector('#geCamToggle');
-        if (btn) btn.textContent = camLabels[car.camView] || '🎥 視角';
+        if (btn) btn.textContent = camLabels[car.camView] || '視角';
       } else if (mode === 'walk') {
         walker.thirdPerson = !walker.thirdPerson;
         if (walkerMesh) walkerMesh.visible = walker.thirdPerson;
       }
     });
 
-    hudEl.querySelectorAll('[data-ge-hold]').forEach((btn) => {
+    touchPadEl.querySelectorAll('[data-ge-hold]').forEach((btn) => {
       const k = btn.dataset.geHold;
       const set = (v) => (e) => { e.preventDefault(); input[k] = v; };
       btn.addEventListener('pointerdown', set(true));
@@ -1193,9 +1246,9 @@ window.SkyboundGroundExplorer = (() => {
       else if (code === 'KeyC') {
         if (mode === 'drive') {
           car.camView = (car.camView + 1) % 3;
-          const camLabels = ['🎥 低角追逐', '🎥 經典追逐', '🎥 車頭視角'];
+          const camLabels = ['低角', '經典', '車頭'];
           const btn = hudEl?.querySelector('#geCamToggle');
-          if (btn) btn.textContent = camLabels[car.camView] || '🎥 視角';
+          if (btn) btn.textContent = camLabels[car.camView] || '視角';
         } else { walker.thirdPerson = !walker.thirdPerson; if (walkerMesh) walkerMesh.visible = walker.thirdPerson; }
       } else if (code === 'KeyE') {
         if (window.SkyboundInteractiveLandmarks?.triggerInteract?.()) {
@@ -1217,7 +1270,8 @@ window.SkyboundGroundExplorer = (() => {
     });
     window.addEventListener('pointerdown', (e) => {
       if (mode === 'flight') return;
-      if (e.target.closest('#geHud,#geModeBar,header')) return;
+      if (e.target.closest('#geHud,#geModeBar,#geTouchPad,header')) return;
+      if (hudEl?.classList.contains('ge-pickers-open')) hudEl.classList.remove('ge-pickers-open');
       input.dragLook = true;
       input.lastPointerX = e.clientX;
       input.lastPointerY = e.clientY;
@@ -1239,29 +1293,48 @@ window.SkyboundGroundExplorer = (() => {
     window.addEventListener('pointerup', () => { input.dragLook = false; });
   }
 
+  function setRoadNameText(text) {
+    const val = text || '';
+    if (lastHudSnapshot.road === val && !forceHudRefresh) return;
+    lastHudSnapshot.road = val;
+    const roadEl = roadPillEl?.querySelector('#geRoadName') || document.getElementById('geRoadName');
+    if (roadEl) roadEl.textContent = val;
+  }
+
   function updateHudDom() {
     if (!modeBarEl || !hudEl) return;
     modeBarEl.querySelectorAll('[data-ge-mode]').forEach((b) => {
       b.classList.toggle('active', b.dataset.geMode === mode);
     });
-    hudEl.hidden = (mode === 'flight');
-    if (mode === 'flight') return;
+    const isFlight = mode === 'flight';
+    hudEl.hidden = isFlight;
+    if (roadPillEl) roadPillEl.hidden = isFlight;
+    if (touchPadEl) touchPadEl.hidden = isFlight;
+    if (isFlight) {
+      hudEl.classList.remove('ge-pickers-open');
+      return;
+    }
     const isDrive = mode === 'drive';
     const spec = getCarSpec(carId);
-    hudEl.querySelector('#geCarSelect').hidden = !isDrive;
-    hudEl.querySelector('#geRpmWrap').hidden = !isDrive;
-    hudEl.querySelector('#geGear').hidden = !isDrive;
+    const carSel = hudEl.querySelector('#geCarSelect');
+    if (carSel) carSel.hidden = !isDrive;
+    const gearEl = hudEl.querySelector('#geGear');
+    if (gearEl) gearEl.hidden = !isDrive;
     const arcWrap = hudEl.querySelector('#geArcWrap');
     if (arcWrap) arcWrap.hidden = !isDrive;
-    const gMeter = hudEl.querySelector('#geGMeter');
-    if (gMeter) gMeter.hidden = !isDrive;
-    const gVal = hudEl.querySelector('#geGVal');
-    if (gVal) gVal.hidden = !isDrive;
-    hudEl.querySelector('#geUnit').textContent = isDrive ? 'km/h' : 'm/s';
-    hudEl.querySelector('#geSpecText').textContent = isDrive
-      ? `${spec.name} · ${spec.hp} hp · 0-100 ${spec.zeroTo100}s · 極速 ${spec.topSpeed} km/h · ${spec.drive}`
-      : '🚶 步行探索模式 · 可走進機場航廈大廳或台灣實景地標（按 E 參觀導覽）';
-    hudEl.querySelector('#geRoadName').textContent = car.roadLabel || '';
+    const gWrap = hudEl.querySelector('#geGMeterWrap');
+    if (gWrap) gWrap.hidden = !isDrive;
+    const unitEl = hudEl.querySelector('#geUnit');
+    if (unitEl) unitEl.textContent = isDrive ? 'km/h' : 'm/s';
+    const specEl = hudEl.querySelector('#geSpecText');
+    if (specEl) {
+      specEl.textContent = isDrive
+        ? `${spec.name} · ${spec.hp} hp · 0-100 ${spec.zeroTo100}s · 極速 ${spec.topSpeed} km/h · ${spec.drive}`
+        : '🚶 步行探索模式 · 走進航廈大廳或台灣實景地標（按 E 導覽）';
+    }
+    forceHudRefresh = true;
+    setRoadNameText(car.roadLabel || '');
+    updateTerminalBtnVisibility();
   }
 
   function updateCarPhysics(dt) {
@@ -1561,30 +1634,65 @@ window.SkyboundGroundExplorer = (() => {
       cam.lookAt(car.x + fx2 * 5.2 + rxCam * apexShift, car.y + (isLowChase ? 0.62 : 0.48), car.z + fz2 * 5.2 + rzCam * apexShift);
     }
 
-    // Update HUD numbers + GTA 6 / Forza SVG RPM Arc & Live G-Force Meter
-    if (hudEl) {
+    // Update real multi-cylinder Web Audio engine sound (RPM, gear-shift pop/BOV, tire squeal)
+    window.SkyboundVehicleAudio?.update?.({
+      spec,
+      rpm: car.rpm,
+      speedKmh: kmh,
+      throttle: input.fwd ? 1 : 0,
+      braking: isBraking,
+      gear: car.gear,
+      slipRatio,
+      boost: Boolean(input.boost)
+    });
+
+    // Update HUD numbers + Forza SVG RPM Arc & G-Force Meter throttled to ~15 Hz (>= 65ms)
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (hudEl && (forceHudRefresh || (nowMs - lastHudUpdateMs) >= 65)) {
+      lastHudUpdateMs = nowMs;
       const rpmPct = Math.max(0, Math.min(1, car.rpm / 8500));
-      hudEl.querySelector('#geSpeed').textContent = Math.round(kmh);
-      hudEl.querySelector('#geGear').textContent = car.gear;
-      hudEl.querySelector('#geRpmFill').style.width = `${(rpmPct * 100).toFixed(1)}%`;
-      hudEl.querySelector('#geRoadName').textContent = car.roadLabel || '';
+      const spdStr = String(Math.round(kmh));
+      if (lastHudSnapshot.speed !== spdStr || forceHudRefresh) {
+        lastHudSnapshot.speed = spdStr;
+        const spdEl = hudEl.querySelector('#geSpeed');
+        if (spdEl) spdEl.textContent = spdStr;
+      }
+      const gearStr = String(car.gear);
+      if (lastHudSnapshot.gear !== gearStr || forceHudRefresh) {
+        lastHudSnapshot.gear = gearStr;
+        const gearEl = hudEl.querySelector('#geGear');
+        if (gearEl) gearEl.textContent = gearStr;
+      }
+      setRoadNameText(car.roadLabel || '');
       const rpmArc = hudEl.querySelector('#geRpmArc');
       if (rpmArc) {
         const dashOffset = (84 * (1 - rpmPct)).toFixed(1);
-        rpmArc.setAttribute?.('stroke-dashoffset', dashOffset);
+        if (lastHudSnapshot.rpmOffset !== dashOffset || forceHudRefresh) {
+          lastHudSnapshot.rpmOffset = dashOffset;
+          rpmArc.setAttribute?.('stroke-dashoffset', dashOffset);
+        }
         const arcColor = rpmPct > 0.84 ? '#ef4444' : (rpmPct > 0.65 ? '#facc15' : '#38bdf8');
-        rpmArc.setAttribute?.('stroke', arcColor);
+        if (lastHudSnapshot.rpmColor !== arcColor || forceHudRefresh) {
+          lastHudSnapshot.rpmColor = arcColor;
+          rpmArc.setAttribute?.('stroke', arcColor);
+        }
       }
       const gDot = hudEl.querySelector('#geGDot');
       if (gDot && gDot.style) {
-        const gx = Math.max(-11, Math.min(11, -car.latG * 7.5));
-        const gy = Math.max(-11, Math.min(11, -car.lonG * 7.5));
+        const gx = Math.max(-9, Math.min(9, -car.latG * 6.5));
+        const gy = Math.max(-9, Math.min(9, -car.lonG * 6.5));
         gDot.style.transform = `translate(calc(-50% + ${gx.toFixed(1)}px), calc(-50% + ${gy.toFixed(1)}px))`;
         const totalG = Math.hypot(car.latG, car.lonG);
         gDot.style.background = totalG > 1.05 ? '#f97316' : '#38bdf8';
-        const gValEl = hudEl.querySelector('#geGVal');
-        if (gValEl) gValEl.textContent = `${totalG.toFixed(1)}G`;
+        const gStr = `${totalG.toFixed(1)}G`;
+        if (lastHudSnapshot.gVal !== gStr || forceHudRefresh) {
+          lastHudSnapshot.gVal = gStr;
+          const gValEl = hudEl.querySelector('#geGVal');
+          if (gValEl) gValEl.textContent = gStr;
+        }
       }
+      updateTerminalBtnVisibility(car.x, car.z);
+      forceHudRefresh = false;
     }
   }
 
@@ -1677,9 +1785,17 @@ window.SkyboundGroundExplorer = (() => {
       cam.lookAt(walker.x + fx * 15, eyeY + Math.sin(walker.pitch) * 15, walker.z + fz * 15);
     }
 
-    if (hudEl) {
-      hudEl.querySelector('#geSpeed').textContent = (moving ? moveSpeed : 0).toFixed(1);
-      if (car.roadLabel) hudEl.querySelector('#geRoadName').textContent = car.roadLabel;
+    const walkNowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (hudEl && (forceHudRefresh || (walkNowMs - lastHudUpdateMs) >= 65)) {
+      lastHudUpdateMs = walkNowMs;
+      const spdStr = (moving ? moveSpeed : 0).toFixed(1);
+      if (lastHudSnapshot.speed !== spdStr || forceHudRefresh) {
+        lastHudSnapshot.speed = spdStr;
+        const spdEl = hudEl.querySelector('#geSpeed');
+        if (spdEl) spdEl.textContent = spdStr;
+      }
+      if (car.roadLabel) setRoadNameText(car.roadLabel);
+      forceHudRefresh = false;
     }
   }
 
@@ -1872,10 +1988,15 @@ window.SkyboundGroundExplorer = (() => {
 
   function setVisibleBar(show) {
     if (modeBarEl) modeBarEl.hidden = !show;
+    if (!show && roadPillEl) roadPillEl.hidden = true;
+    if (!show && touchPadEl) touchPadEl.hidden = true;
     if (!show && mode !== 'flight') setMode('flight');
     if (!show && typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('ge-ground-active');
+      syncExitButtonLabel(false);
     }
+    if (!show) window.SkyboundVehicleAudio?.setActive?.(false);
+    else updateTerminalBtnVisibility();
   }
 
   function update(dt) {

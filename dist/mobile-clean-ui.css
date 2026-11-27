@@ -504,9 +504,12 @@ body.mobile-mode.flight-ui #mobileExtras {
 }
 
 /* =========================================================================
-   4. Clean Mobile Ground Explorer (Drive / Walk / Terminal)
+   4. Clean Mobile Ground Explorer (Ultra-Sleek Forza/GTA 6 Minimal HUD)
    ========================================================================= */
-/* When Ground Explorer is active on mobile, hide flight-specific touch HUD overlays */
+/* When Ground Explorer is active on mobile, hide ALL flight-specific HUD & header leaks */
+body.mobile-mode.ge-ground-active #flightAircraft,
+body.mobile-mode.ge-ground-active #aircraftBadge,
+body.mobile-mode.ge-ground-active #fmaBar,
 body.mobile-mode.ge-ground-active #touchFlight,
 body.mobile-mode.ge-ground-active #flightGuide,
 body.mobile-mode.ge-ground-active #gateGuide,
@@ -516,54 +519,55 @@ body.mobile-mode.ge-ground-active #glassReadouts,
 body.mobile-mode.ge-ground-active #waypointChip,
 body.mobile-mode.ge-ground-active #apFmaWrap,
 body.mobile-mode.ge-ground-active .ap-mcp-wrap,
+body.mobile-mode.ge-ground-active .approach-coach-ribbon,
 body.mobile-mode.ge-ground-active #hud[data-mobile-panel=""] #flightNavigation {
   display: none !important;
 }
 
 body.mobile-mode.ge-ground-active #geModeBar {
-  top: calc(var(--hdr-h, 48px) + 6px) !important;
-  padding: 3px 6px !important;
-  gap: 4px !important;
-  font-size: 11.5px !important;
+  top: calc(var(--hdr-h, 42px) + 4px) !important;
+  padding: 2px 5px !important;
+  gap: 3px !important;
+  font-size: 11px !important;
   max-width: calc(100vw - 16px) !important;
   flex-wrap: nowrap !important;
   overflow-x: auto !important;
 }
 
 body.mobile-mode.ge-ground-active #geModeBar button {
-  padding: 5px 9px !important;
+  padding: 4px 8px !important;
   white-space: nowrap !important;
 }
 
-body.mobile-mode #geHud {
-  width: calc(100vw - 16px) !important;
-  bottom: max(8px, env(safe-area-inset-bottom)) !important;
-  padding: 10px 12px !important;
-  border-radius: 14px !important;
+body.mobile-mode.ge-ground-active #geRoadPill {
+  top: calc(var(--hdr-h, 42px) + 35px) !important;
+  font-size: 10.5px !important;
+  padding: 2px 10px !important;
+  max-width: calc(100vw - 24px) !important;
 }
 
-body.mobile-mode #geHud .ge-top {
-  margin-bottom: 6px !important;
-  gap: 6px !important;
+body.mobile-mode #geHud {
+  left: auto !important;
+  right: max(10px, env(safe-area-inset-right, 0px)) !important;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+  transform: none !important;
+  width: auto !important;
+  max-width: 222px !important;
+  padding: 7px 9px !important;
+  border-radius: 13px !important;
 }
 
 body.mobile-mode #geHud .ge-speed {
-  font-size: 26px !important;
-}
-
-body.mobile-mode #geHud #geKeyHint {
-  display: none !important;
+  font-size: 24px !important;
 }
 
 body.mobile-mode #geHud .ge-picker-row {
   display: none;
   grid-template-columns: 1fr;
   gap: 6px;
-  margin: 6px 0;
-  padding: 8px;
-  border-radius: 10px;
-  background: rgba(11, 28, 46, 0.85);
-  border: 1px solid rgba(125, 211, 252, 0.24);
+  padding: 9px;
+  border-radius: 11px;
+  width: min(275px, calc(100vw - 20px));
 }
 
 body.mobile-mode #geHud.ge-pickers-open .ge-picker-row {
@@ -572,26 +576,60 @@ body.mobile-mode #geHud.ge-pickers-open .ge-picker-row {
 
 body.mobile-mode #geHud .ge-picker-row select {
   width: 100%;
-  min-height: 38px;
+  min-height: 36px;
 }
 
-#geHud:not(.ge-pickers-open) .ge-picker-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+body.mobile-mode.ge-ground-active #geTouchPad:not([hidden]) {
+  display: block !important;
 }
 
-body.mobile-mode.ge-ground-active #geTouchPad {
-  display: flex !important;
-  margin-top: 8px !important;
+body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-left {
+  left: max(10px, env(safe-area-inset-left, 0px)) !important;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+  gap: 7px !important;
+}
+
+body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-right {
+  right: max(10px, env(safe-area-inset-right, 0px)) !important;
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 92px) !important;
   gap: 6px !important;
 }
 
 body.mobile-mode.ge-ground-active #geTouchPad button {
-  min-height: 48px !important;
-  min-width: 52px !important;
-  padding: 10px 14px !important;
+  min-height: 44px !important;
+  min-width: 50px !important;
+  padding: 8px 12px !important;
   border-radius: 12px !important;
-  font-size: 14.5px !important;
-  font-weight: 700 !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body.mobile-mode.ge-ground-active #geModeBar {
+    top: 6px !important;
+  }
+  body.mobile-mode.ge-ground-active #geRoadPill {
+    top: 38px !important;
+    max-width: min(62vw, 380px) !important;
+  }
+  body.mobile-mode #geHud {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+    max-width: 210px !important;
+    padding: 6px 8px !important;
+  }
+  body.mobile-mode #geHud .ge-speed {
+    font-size: 22px !important;
+  }
+  body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-left {
+    bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-right {
+    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 86px) !important;
+  }
+  body.mobile-mode.ge-ground-active #geTouchPad button {
+    min-height: 40px !important;
+    min-width: 48px !important;
+    padding: 6px 11px !important;
+    font-size: 13px !important;
+  }
 }

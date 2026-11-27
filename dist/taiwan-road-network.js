@@ -1820,7 +1820,7 @@
     if (typeof document === 'undefined' || !THREE.CanvasTexture) {
       return { map: null, bumpMap: null, roughnessMap: null };
     }
-    const size = 1024;
+    const size = 512;
     const albedoC = document.createElement('canvas');
     const bumpC = document.createElement('canvas');
     const roughC = document.createElement('canvas');
@@ -1860,7 +1860,7 @@
       }
 
       for (let y = 0; y < size; y++) {
-        const yWave = Math.sin(y * 0.01227) * 4.2 + Math.cos(y * 0.0368) * 2.4;
+        const yWave = Math.sin(y * 0.02454) * 4.2 + Math.cos(y * 0.07363) * 2.4;
         const rowOff = y * size * 4;
         for (let x = 0; x < size; x++) {
           const r1 = rand();
@@ -1870,7 +1870,7 @@
           let grain = (r1 - 0.5) * 26 + (r2 - 0.5) * 14;
           if (r1 > 0.962) grain += 28;
           else if (r1 < 0.042) grain -= 18;
-          const patch = Math.sin(x * 0.0245 + y * 0.0184) * 5.2 + yWave;
+          const patch = Math.sin(x * 0.04908 + y * 0.03681) * 5.2 + yWave;
 
           const baseLum = 53 + patch + grain * 0.74 - wear * 12.0 - grime * 9.5;
           const idx = rowOff + x * 4;
@@ -1898,11 +1898,11 @@
     }
 
     // Faint tar-sealed micro-cracks & patched road weathering
-    for (let c = 0; c < 20; c++) {
+    for (let c = 0; c < 15; c++) {
       let cx = rand() * size, cy = rand() * size;
       let ang = (rand() - 0.5) * 1.4 + (c % 2 ? Math.PI * 0.5 : 0);
-      const steps = 8 + Math.floor(rand() * 10);
-      const stepLen = 13 + rand() * 15;
+      const steps = 7 + Math.floor(rand() * 8);
+      const stepLen = 7 + rand() * 8;
       const pts = [[cx, cy]];
       for (let k = 0; k < steps; k++) {
         ang += (rand() - 0.5) * 0.65;
@@ -1918,16 +1918,16 @@
         for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
         ctx.stroke();
       };
-      strokePath(gA, 'rgba(14, 16, 20, 0.56)', 2.1);
-      strokePath(gB, 'rgba(42, 42, 42, 0.72)', 2.2);
-      strokePath(gR, 'rgba(84, 84, 84, 0.68)', 2.6);
+      strokePath(gA, 'rgba(14, 16, 20, 0.56)', 1.4);
+      strokePath(gB, 'rgba(42, 42, 42, 0.72)', 1.5);
+      strokePath(gR, 'rgba(84, 84, 84, 0.68)', 1.8);
     }
 
     const prepTex = (canvas, isColor) => {
       const t = new THREE.CanvasTexture(canvas);
       if (THREE.RepeatWrapping) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
+      t.anisotropy = 4;
       return t;
     };
     return {
@@ -1941,7 +1941,7 @@
     if (typeof document === 'undefined' || !THREE.CanvasTexture) {
       return { map: null, bumpMap: null };
     }
-    const size = 512;
+    const size = 256;
     const cA = document.createElement('canvas');
     const cB = document.createElement('canvas');
     cA.width = cB.width = size;
@@ -1961,23 +1961,23 @@
       return seed / 4294967296;
     };
 
-    for (let i = 0; i < 380; i++) {
+    for (let i = 0; i < 200; i++) {
       const px = rand() * size, py = rand() * size;
-      const rw = 6 + rand() * 34, rh = 4 + rand() * 24;
+      const rw = 3 + rand() * 17, rh = 2 + rand() * 12;
       const dark = rand() < 0.56;
       gA.fillStyle = dark ? `rgba(52,54,56,${(0.05 + rand() * 0.09).toFixed(3)})` : `rgba(174,176,174,${(0.04 + rand() * 0.07).toFixed(3)})`;
       gA.fillRect(px, py, rw, rh);
       gB.fillStyle = dark ? 'rgba(95,95,95,0.18)' : 'rgba(165,165,165,0.16)';
       gB.fillRect(px, py, rw, rh);
     }
-    for (let s = 0; s < 32; s++) {
+    for (let s = 0; s < 22; s++) {
       const sx = rand() * size;
       gA.fillStyle = `rgba(40,42,46,${(0.06 + rand() * 0.11).toFixed(3)})`;
-      gA.fillRect(sx, 0, 2 + rand() * 5, size * (0.4 + rand() * 0.6));
+      gA.fillRect(sx, 0, 1.5 + rand() * 3, size * (0.4 + rand() * 0.6));
     }
-    for (const seam of [128, 256, 384]) {
-      gA.fillStyle = 'rgba(32,34,38,0.28)'; gA.fillRect(0, seam, size, 2);
-      gB.fillStyle = 'rgba(55,55,55,0.6)'; gB.fillRect(0, seam, size, 2);
+    for (const seam of [64, 128, 192]) {
+      gA.fillStyle = 'rgba(32,34,38,0.28)'; gA.fillRect(0, seam, size, 1.5);
+      gB.fillStyle = 'rgba(55,55,55,0.6)'; gB.fillRect(0, seam, size, 1.5);
     }
     const aoGrad = typeof gA.createLinearGradient === 'function' ? gA.createLinearGradient(0, 0, size, 0) : null;
     if (aoGrad && typeof aoGrad.addColorStop === 'function') {

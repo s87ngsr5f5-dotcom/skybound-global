@@ -475,7 +475,7 @@
     if (typeof document === 'undefined' || !THREE.CanvasTexture) {
       return { map: null, bumpMap: null, roughnessMap: null };
     }
-    const size = 1024;
+    const size = 512;
     const albedoC = document.createElement('canvas');
     const bumpC = document.createElement('canvas');
     const roughC = document.createElement('canvas');
@@ -521,7 +521,7 @@
       }
 
       for (let y = 0; y < size; y++) {
-        const yWave = Math.sin(y * 0.01227) * 4.5 + Math.cos(y * 0.0368) * 2.5;
+        const yWave = Math.sin(y * 0.02454) * 4.5 + Math.cos(y * 0.07363) * 2.5;
         const rowOff = y * size * 4;
         for (let x = 0; x < size; x++) {
           const r1 = rand();
@@ -532,7 +532,7 @@
           let grain = (r1 - 0.5) * 24 + (r2 - 0.5) * 14;
           if (r1 > 0.965) grain += 26; // pale quartz aggregate fleck
           else if (r1 < 0.04) grain -= 18; // dark bitumen pocket
-          const patch = Math.sin(x * 0.0245 + y * 0.0184) * 5.0 + yWave;
+          const patch = Math.sin(x * 0.04908 + y * 0.03681) * 5.0 + yWave;
 
           // Albedo: weathered charcoal asphalt (#30343b) darkened along rubber tire tracks & shoulder grime
           const baseLum = 52 + patch + grain * 0.72 - wear * 12.5 - grime * 9.0;
@@ -580,25 +580,25 @@
         for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
         ctx.stroke();
       };
-      strokePath(gA, 'rgba(14, 16, 20, 0.58)', 2.1);
-      strokePath(gB, 'rgba(42, 42, 42, 0.72)', 2.2);
-      strokePath(gR, 'rgba(82, 82, 82, 0.68)', 2.6); // Glossy bitumen tar seal catches sunlight
+      strokePath(gA, 'rgba(14, 16, 20, 0.58)', 1.4);
+      strokePath(gB, 'rgba(42, 42, 42, 0.72)', 1.5);
+      strokePath(gR, 'rgba(82, 82, 82, 0.68)', 1.8); // Glossy bitumen tar seal catches sunlight
     };
-    for (let c = 0; c < 18; c++) {
-      drawTarCrack(rand() * size, rand() * size, 9 + Math.floor(rand() * 10), 14 + rand() * 14, (rand() - 0.5) * 1.4 + (c % 2 ? Math.PI * 0.5 : 0));
+    for (let c = 0; c < 14; c++) {
+      drawTarCrack(rand() * size, rand() * size, 8 + Math.floor(rand() * 8), 7 + rand() * 8, (rand() - 0.5) * 1.4 + (c % 2 ? Math.PI * 0.5 : 0));
     }
     // Faint transverse expansion joint seams
-    for (const jy of [256, 768]) {
-      gA.fillStyle = 'rgba(18, 20, 24, 0.34)'; gA.fillRect(0, jy, size, 2);
-      gB.fillStyle = 'rgba(65, 65, 65, 0.55)'; gB.fillRect(0, jy, size, 2);
-      gR.fillStyle = 'rgba(100, 100, 100, 0.45)'; gR.fillRect(0, jy, size, 3);
+    for (const jy of [128, 384]) {
+      gA.fillStyle = 'rgba(18, 20, 24, 0.34)'; gA.fillRect(0, jy, size, 1.5);
+      gB.fillStyle = 'rgba(65, 65, 65, 0.55)'; gB.fillRect(0, jy, size, 1.5);
+      gR.fillStyle = 'rgba(100, 100, 100, 0.45)'; gR.fillRect(0, jy, size, 2);
     }
 
     const prepTex = (canvas, isColor) => {
       const t = new THREE.CanvasTexture(canvas);
       if (THREE.RepeatWrapping) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       if (isColor && 'SRGBColorSpace' in THREE) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
+      t.anisotropy = 4;
       return t;
     };
     return {
@@ -612,7 +612,7 @@
     if (typeof document === 'undefined' || !THREE.CanvasTexture) {
       return { map: null, bumpMap: null };
     }
-    const size = 512;
+    const size = 256;
     const cA = document.createElement('canvas');
     const cB = document.createElement('canvas');
     cA.width = cB.width = size;
@@ -634,9 +634,9 @@
     };
 
     // Weathered concrete aggregate blotches & rain streaks
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 220; i++) {
       const px = rand() * size, py = rand() * size;
-      const rw = 6 + rand() * 34, rh = 4 + rand() * 24;
+      const rw = 3 + rand() * 17, rh = 2 + rand() * 12;
       const dark = rand() < 0.55;
       gA.fillStyle = dark ? `rgba(54,56,58,${(0.05 + rand() * 0.09).toFixed(3)})` : `rgba(176,178,176,${(0.04 + rand() * 0.07).toFixed(3)})`;
       gA.fillRect(px, py, rw, rh);
@@ -644,14 +644,14 @@
       gB.fillRect(px, py, rw, rh);
     }
     // Vertical rain-wash streaks & formwork seams
-    for (let s = 0; s < 36; s++) {
+    for (let s = 0; s < 24; s++) {
       const sx = rand() * size;
       gA.fillStyle = `rgba(42,45,48,${(0.06 + rand() * 0.11).toFixed(3)})`;
-      gA.fillRect(sx, 0, 2 + rand() * 5, size * (0.4 + rand() * 0.6));
+      gA.fillRect(sx, 0, 1.5 + rand() * 3, size * (0.4 + rand() * 0.6));
     }
-    for (const seam of [128, 256, 384]) {
-      gA.fillStyle = 'rgba(34,36,40,0.28)'; gA.fillRect(0, seam, size, 2);
-      gB.fillStyle = 'rgba(55,55,55,0.6)'; gB.fillRect(0, seam, size, 2);
+    for (const seam of [64, 128, 192]) {
+      gA.fillStyle = 'rgba(34,36,40,0.28)'; gA.fillRect(0, seam, size, 1.5);
+      gB.fillStyle = 'rgba(55,55,55,0.6)'; gB.fillRect(0, seam, size, 1.5);
     }
     // Base ambient-occlusion road-spray grime along lower & edge strips
     const aoGrad = typeof gA.createLinearGradient === 'function' ? gA.createLinearGradient(0, 0, size, 0) : null;

@@ -116,39 +116,43 @@ function createDomSandbox() {
   return { sandbox, byId, keyListeners };
 }
 
-console.log('1. Checking HTML load order, Open World v105 GTA6/MSFS Photorealism + Interactive Landmarks + Vehicles + Roads...');
+console.log('1. Checking HTML load order, Open World v107 Forza/GTA6 HUD + Vehicle Audio + Compression + Landmarks...');
 for (const name of ['index.html', 'iphone.html']) {
   const html = fs.readFileSync(path.join(distDir, name), 'utf8');
   for (const tag of [
-    'open-world-hub.css?v=101',
+    'mobile-clean-ui.css?v=107',
+    'open-world-hub.css?v=107',
     'SKYBOUND <b>OPEN WORLD</b>',
     '載入陸空開放世界',
     '<small id="edition">1.0</small>',
     'taipei-city.js?v=glass29&ground=2&airport=078&arch=098&fix=104',
-    'global-scenery.js?v=0992&runways=105&pavement=125&fix=104',
+    'global-scenery.js?v=0992&runways=105&pavement=125&fix=107',
     'taiwan-city.js?v=62&r=69&u=70&arch=098&infill=107&fix=104',
-    'ground-detail.js?v=0991&runways=105&pavement=125&fix=105',
-    'taiwan-n1-freeway.js?v=106',
-    'taiwan-road-network.js?v=106',
+    'ground-detail.js?v=0991&runways=105&pavement=125&fix=107',
+    'taiwan-n1-freeway.js?v=107',
+    'taiwan-road-network.js?v=107',
     'taiwan-scenic-offroad.js?v=105',
-    'taiwan-vehicles-catalog.js?v=105',
+    'taiwan-vehicles-catalog.js?v=107',
     'taiwan-interactive-landmarks.js?v=104',
-    'ground-explorer.js?v=105',
-    'gta6-visual-realism.js?v=105',
+    'vehicle-audio-engine.js?v=107',
+    'ground-explorer.js?v=107',
+    'gta6-visual-realism.js?v=107',
+    'mobile-clean-ui.js?v=107',
     'map-ai-model.js?v=500',
     'draco-loader.js?v=102',
     'open-world-map-entry.js?v=104',
     'campaign-story.js?v=101',
-    'ge=101&ow=101&lm=104&gta=105'
+    'ge=101&ow=101&lm=104&gta=107'
   ]) {
     assert.ok(html.includes(tag), `${name} must include ${tag}`);
   }
-  assert.ok(html.indexOf('mobile-clean-ui.css') < html.indexOf('open-world-hub.css?v=101'), `${name}: open-world-hub.css after mobile-clean-ui.css`);
+  assert.ok(html.indexOf('mobile-clean-ui.css') < html.indexOf('open-world-hub.css?v=107'), `${name}: open-world-hub.css after mobile-clean-ui.css`);
   assert.ok(html.indexOf('src="taiwan-n1-freeway.js') < html.indexOf('src="taiwan-road-network.js'), `${name}: taiwan-road-network.js after taiwan-n1-freeway.js`);
   assert.ok(html.indexOf('src="taiwan-road-network.js') < html.indexOf('src="taiwan-scenic-offroad.js'), `${name}: taiwan-scenic-offroad.js after taiwan-road-network.js`);
   assert.ok(html.indexOf('src="taiwan-scenic-offroad.js') < html.indexOf('src="taiwan-vehicles-catalog.js'), `${name}: taiwan-vehicles-catalog.js after taiwan-scenic-offroad.js`);
   assert.ok(html.indexOf('src="taiwan-vehicles-catalog.js') < html.indexOf('src="taiwan-interactive-landmarks.js'), `${name}: taiwan-interactive-landmarks.js after taiwan-vehicles-catalog.js`);
-  assert.ok(html.indexOf('src="taiwan-interactive-landmarks.js') < html.indexOf('src="ground-explorer.js'), `${name}: ground-explorer.js after taiwan-interactive-landmarks.js`);
+  assert.ok(html.indexOf('src="taiwan-interactive-landmarks.js') < html.indexOf('src="vehicle-audio-engine.js'), `${name}: vehicle-audio-engine.js after taiwan-interactive-landmarks.js`);
+  assert.ok(html.indexOf('src="vehicle-audio-engine.js') < html.indexOf('src="ground-explorer.js'), `${name}: ground-explorer.js after vehicle-audio-engine.js`);
   assert.ok(html.indexOf('src="ground-explorer.js') < html.indexOf('src="gta6-visual-realism.js'), `${name}: gta6-visual-realism.js after ground-explorer.js`);
   assert.ok(html.indexOf('src="gta6-visual-realism.js') < html.indexOf('src="flight.js'), `${name}: flight.js after gta6-visual-realism.js`);
   assert.ok(html.indexOf('src="open-world-map-entry.js?v=104"') < html.indexOf('src="campaign-story.js?v=101"'), `${name}: open-world-map-entry.js must load before campaign-story.js`);
@@ -188,6 +192,7 @@ for (const file of [
   'taiwan-scenic-offroad.js',
   'taiwan-vehicles-catalog.js',
   'taiwan-interactive-landmarks.js',
+  'vehicle-audio-engine.js',
   'ground-explorer.js',
   'gta6-visual-realism.js',
   'open-world-map-entry.js'
@@ -201,11 +206,19 @@ const Roads = sandbox.SkyboundTaiwanRoads;
 const Scenic = sandbox.SkyboundTaiwanScenic;
 const Vehicles = sandbox.SkyboundVehicles;
 const InteractiveLandmarks = sandbox.SkyboundInteractiveLandmarks;
+const VehicleAudio = sandbox.SkyboundVehicleAudio;
 const GE = sandbox.SkyboundGroundExplorer;
 const GTA6 = sandbox.SkyboundGTA6Visuals;
 const MapEntry = sandbox.SkyboundMapEntry;
-assert.ok(N1 && Roads && Scenic && Vehicles && InteractiveLandmarks && GE && GTA6 && MapEntry, 'All Taiwan road, scenic, vehicle, interactive landmarks, ground explorer, GTA6 visuals, and MapEntry globals must exist');
+assert.ok(N1 && Roads && Scenic && Vehicles && InteractiveLandmarks && VehicleAudio && GE && GTA6 && MapEntry, 'All Taiwan road, scenic, vehicle, interactive landmarks, vehicle audio, ground explorer, GTA6 visuals, and MapEntry globals must exist');
 assert.strictEqual(typeof GTA6.setPreset, 'function', 'SkyboundGTA6Visuals must export setPreset');
+for (const fnName of ['setActive', 'setMuted', 'update', 'getProfileForSpec']) {
+  assert.strictEqual(typeof VehicleAudio[fnName], 'function', `SkyboundVehicleAudio.${fnName} must be exported`);
+}
+for (const spec of GE.REAL_CARS) {
+  const prof = VehicleAudio.getProfileForSpec(spec);
+  assert.ok(prof && typeof prof.id === 'string' && prof.id.length > 0, `SkyboundVehicleAudio must map vehicle ${spec.id} to a valid engine archetype`);
+}
 assert.strictEqual(InteractiveLandmarks.LANDMARKS.length, 6, `Expected 6 interactive Taiwan landmarks, got ${InteractiveLandmarks.LANDMARKS?.length}`);
 for (const lmId of ['cksmh', 'taipei101_plaza', 'npm_taipei', 'longshan_temple', 'chihkan_tower', 'kaohsiung_music']) {
   assert.ok(InteractiveLandmarks.LANDMARKS.some((l) => l.id === lmId), `Missing interactive landmark: ${lmId}`);

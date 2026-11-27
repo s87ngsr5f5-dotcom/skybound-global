@@ -1071,16 +1071,16 @@ function createGlobalScenery(scene, ground, airports = []) {
       historicLowRise: false
     },
     east_asia: {
-      // East Asia (Japan / Korea / China / Taiwan): Porcelain white, ivory, pastel peach/mint/sky condos, dark charcoal modern homes, brick shophouses
-      brick: [0xdcc8b4, 0xc47e62, 0xb86850, 0xe2d6c2, 0xc9a882, 0xb28a72],
-      condo: [0xf4f2ec, 0xeee6d6, 0xebd2c4, 0xcce0d6, 0xc8dceb, 0xe6dfd2, 0xd6d4dc],
-      house: [0xf2f0ea, 0xebe3d4, 0x4a5058, 0xd8c6b2, 0xe8d0c0, 0xcbdad2, 0xc4d4e2, 0x625a54, 0xdfd4be],
-      glass: [0x5a94a8, 0x4c82a8, 0x6aa8a0, 0x8ab2ca, 0xa8b8c4, 0x5c7fa6],
-      ind: [0xcbd2d8, 0xb4bec6, 0xd4cdc2, 0x8a9aa8],
-      flatRoof: [0x7e878e, 0x6a737b, 0x90969a, 0x5c666e],
-      pitchedRoof: [0x3c434c, 0x4e5864, 0xa64e3c, 0x3c6b5a, 0x5a4c44, 0x38526c],
-      brickBias: 0.34,
-      pitchedChance: 0.64,
+      // East Asia (Japan / Korea / China / Taiwan): Predominantly flat-roof concrete, cream/ivory/warm-tile apartments, weathered slate & steel
+      brick: [0xd4c6b4, 0xba9682, 0xa88472, 0xdad2c4, 0xc4ae94, 0xaa9282],
+      condo: [0xe6e4de, 0xe0dad0, 0xdad0c6, 0xd2d6d4, 0xcfd4d8, 0xdcd8ce, 0xd4d2d4],
+      house: [0xe4e2dc, 0xdcd6ca, 0x52565c, 0xcfc4b6, 0xd8cec4, 0xc8cecc, 0xc6ccd2, 0x625d58, 0xd4ccb8],
+      glass: [0x5a8498, 0x4c7494, 0x648e8c, 0x7e9eb4, 0x98a6b0, 0x567492],
+      ind: [0xbec5cb, 0xa8b1b8, 0xc4beb4, 0x828e98],
+      flatRoof: [0x686e74, 0x5c6268, 0x767a7e, 0x54595e],
+      pitchedRoof: [0x52575e, 0x5f646a, 0x6e6862, 0x4b5158, 0x685d56, 0x585e64],
+      brickBias: 0.30,
+      pitchedChance: 0.03,
       historicLowRise: false
     },
     middle_east: {
