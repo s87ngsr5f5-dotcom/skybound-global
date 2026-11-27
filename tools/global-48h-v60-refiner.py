@@ -54,7 +54,7 @@ RNG = np.random.default_rng(20261127)
 T_START = time.perf_counter()
 
 BASE_V50_SAMPLES = 2_000_000_000
-TARGET_HOURS = 48.0
+TARGET_HOURS = 20.0
 TARGET_REFINE_SAMPLES = 2_000_000_000
 BATCH_SIZE = 8192  # High-precision refinement batch (< 250 MB RAM, 244,141 steps per 2B samples)
 EMA_DECAY = 0.9992

@@ -138,7 +138,7 @@ for (const name of ['index.html', 'iphone.html']) {
     'ground-explorer.js?v=107',
     'gta6-visual-realism.js?v=107',
     'mobile-clean-ui.js?v=107',
-    'map-ai-model.js?v=500',
+    'map-ai-model.js?v=600',
     'draco-loader.js?v=102',
     'open-world-map-entry.js?v=104',
     'campaign-story.js?v=101',
