@@ -207,57 +207,148 @@ function createGroundDetailRing(scene, ground, airports = []) {
     return geo;
   }
 
-  // Merged 2-tier close-up tree (woody trunk + lower canopy + sunlit crown, 1 single draw call)
+  // Alpha-tested botanical foliage cluster texture (eliminates plastic cone/saucer trees)
+  function createFoliageCardTexture() {
+    if (typeof document === 'undefined' || !THREE.CanvasTexture) return null;
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext && c.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, size, size);
+
+    // Subtle dark woody branch core inside the foliage cluster
+    ctx.strokeStyle = 'rgba(48, 36, 26, 0.85)';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(128, 224); ctx.lineTo(128, 96);
+    ctx.moveTo(128, 168); ctx.lineTo(74, 118);
+    ctx.moveTo(128, 152); ctx.lineTo(182, 108);
+    ctx.stroke();
+
+    // Multi-layered scalloped botanical leaves with inner AO & sunlit upper tips
+    let seed = 0x2f6e2b1;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const leaves = [];
+    for (let i = 0; i < 155; i++) {
+      const ang = rand() * Math.PI * 2;
+      const r = Math.pow(rand(), 0.62) * 94;
+      const lx = 128 + Math.cos(ang) * r * 1.06;
+      const ly = 124 + Math.sin(ang) * r * 0.94;
+      const lRad = 11 + rand() * 14;
+      const lit = clamp((1.0 - ly / 240) * 0.72 + rand() * 0.35, 0.15, 1.0);
+      leaves.push({ lx, ly, lRad, ang: rand() * Math.PI, lit });
+    }
+    leaves.sort((a, b) => a.lit - b.lit);
+    for (const lf of leaves) {
+      const rC = Math.round(34 + lf.lit * 42);
+      const gC = Math.round(52 + lf.lit * 58);
+      const bC = Math.round(28 + lf.lit * 26);
+      ctx.save();
+      ctx.translate(lf.lx, lf.ly);
+      ctx.rotate(lf.ang);
+      ctx.fillStyle = `rgb(${rC},${gC},${bC})`;
+      ctx.beginPath();
+      if (ctx.ellipse) ctx.ellipse(0, 0, lf.lRad * 1.25, lf.lRad * 0.72, 0, 0, Math.PI * 2);
+      else ctx.arc(0, 0, lf.lRad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  // Photorealistic botanical tree: tapered woody trunk + multi-angle crossed alpha-tested foliage cards (1 draw call)
   function buildTreeGeometry() {
     const geo = new THREE.BufferGeometry();
     const pos = [];
     const nrm = [];
+    const uvs = [];
     const col = [];
 
-    function pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, ca, cb, cc) {
-      const ux = bx - ax, uy = by - ay, uz = bz - az;
-      const vx = cx - ax, vy = cy - ay, vz = cz - az;
-      let nx = uy * vz - uz * vy;
-      let ny = uz * vx - ux * vz;
-      let nz = ux * vy - uy * vx;
-      const len = Math.hypot(nx, ny, nz) || 1;
-      nx /= len; ny /= len; nz /= len;
-      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-      nrm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-      col.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
+    function pushVert(x, y, z, nx, ny, nz, u, v, c) {
+      pos.push(x, y, z);
+      nrm.push(nx, ny, nz);
+      uvs.push(u, v);
+      col.push(c[0], c[1], c[2]);
     }
 
-    function addFrustum(segs, y0, y1, r0, r1, c0, c1, phase) {
-      for (let i = 0; i < segs; i++) {
-        const a0 = phase + (i / segs) * Math.PI * 2;
-        const a1 = phase + ((i + 1) / segs) * Math.PI * 2;
-        const cA0 = Math.cos(a0), sA0 = Math.sin(a0);
-        const cA1 = Math.cos(a1), sA1 = Math.sin(a1);
-        const ax = cA0 * r0, az = sA0 * r0;
-        const bx = cA1 * r0, bz = sA1 * r0;
-        if (r1 <= 0.001) {
-          pushTri(ax, y0, az, bx, y0, bz, 0, y1, 0, c0, c0, c1);
-        } else {
-          const cx = cA1 * r1, cz = sA1 * r1;
-          const dx = cA0 * r1, dz = sA0 * r1;
-          pushTri(ax, y0, az, bx, y0, bz, cx, y1, cz, c0, c0, c1);
-          pushTri(ax, y0, az, cx, y1, cz, dx, y1, dz, c0, c1, c1);
-        }
-      }
+    function pushQuad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, cBot, cTop, u0, v0, u1, v1) {
+      pushVert(ax, ay, az, nx, ny, nz, u0, v0, cBot);
+      pushVert(bx, by, bz, nx, ny, nz, u1, v0, cBot);
+      pushVert(cx, cy, cz, nx, ny, nz, u1, v1, cTop);
+      pushVert(ax, ay, az, nx, ny, nz, u0, v0, cBot);
+      pushVert(cx, cy, cz, nx, ny, nz, u1, v1, cTop);
+      pushVert(dx, dy, dz, nx, ny, nz, u0, v1, cTop);
     }
 
-    // Grounded tapered weathered trunk (#3b2d22) + 3-tier natural subtropical olive-emerald / cypress canopy
-    addFrustum(7, -0.18, 0.44, 0.085, 0.048, [0.22, 0.17, 0.125], [0.29, 0.22, 0.165], 0.0);
-    // Lower foliage tier + deep shaded underside skirt (#1f331e -> #283d25)
-    addFrustum(8, 0.28, 0.62, 0.48, 0.22, [0.14, 0.22, 0.13], [0.21, 0.30, 0.17], 0.12);
-    addFrustum(8, 0.28, 0.24, 0.48, 0.06, [0.10, 0.16, 0.095], [0.09, 0.14, 0.085], 0.12);
-    // Mid organic crown tier (#283d25 -> #334a2c)
-    addFrustum(8, 0.50, 0.82, 0.42, 0.15, [0.17, 0.26, 0.15], [0.25, 0.35, 0.20], 0.48);
-    // Sunlit upper crown peak (#334a2c -> #3e5232)
-    addFrustum(7, 0.72, 1.00, 0.28, 0.0, [0.22, 0.31, 0.18], [0.29, 0.39, 0.23], 0.85);
+    // Tapered weathered woody trunk mapped to opaque inner branch region of card UV (0.48..0.52, 0.35..0.55)
+    const segs = 6;
+    const r0 = 0.08, r1 = 0.038, y0 = -0.18, y1 = 0.56;
+    const cTrunkBot = [0.46, 0.38, 0.30];
+    const cTrunkTop = [0.62, 0.52, 0.42];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const nm = Math.cos((a0 + a1) * 0.5), ns = Math.sin((a0 + a1) * 0.5);
+      pushQuad(
+        c0 * r0, y0, s0 * r0,
+        c1 * r0, y0, s1 * r0,
+        c1 * r1, y1, s1 * r1,
+        c0 * r1, y1, s0 * r1,
+        nm, 0.15, ns,
+        cTrunkBot, cTrunkTop,
+        0.48, 0.48, 0.52, 0.52
+      );
+    }
+
+    // 10 multi-angle crossed botanical canopy leaf cards forming an organic sunlit subtropical crown
+    const cards = [
+      { ox: 0.00, oy: 0.58, oz: 0.00, w: 0.96, h: 0.68, yaw: 0.0, tilt: 0.12, shade: 0.92 },
+      { ox: 0.00, oy: 0.60, oz: 0.00, w: 0.96, h: 0.68, yaw: Math.PI * 0.33, tilt: -0.10, shade: 0.95 },
+      { ox: 0.00, oy: 0.62, oz: 0.00, w: 0.94, h: 0.66, yaw: Math.PI * 0.67, tilt: 0.08, shade: 0.98 },
+      { ox: 0.20, oy: 0.50, oz: 0.14, w: 0.68, h: 0.50, yaw: 0.52, tilt: 0.22, shade: 0.86 },
+      { ox: -0.22, oy: 0.52, oz: 0.12, w: 0.70, h: 0.52, yaw: 1.85, tilt: -0.18, shade: 0.88 },
+      { ox: 0.06, oy: 0.48, oz: -0.22, w: 0.72, h: 0.50, yaw: 2.75, tilt: 0.16, shade: 0.84 },
+      { ox: -0.14, oy: 0.72, oz: -0.10, w: 0.66, h: 0.48, yaw: 0.95, tilt: -0.24, shade: 1.04 },
+      { ox: 0.16, oy: 0.75, oz: 0.08, w: 0.62, h: 0.46, yaw: 2.15, tilt: 0.22, shade: 1.08 },
+      { ox: 0.00, oy: 0.84, oz: 0.00, w: 0.58, h: 0.42, yaw: 0.40, tilt: 0.38, shade: 1.12 },
+      { ox: 0.00, oy: 0.84, oz: 0.00, w: 0.58, h: 0.42, yaw: 1.97, tilt: -0.36, shade: 1.10 }
+    ];
+
+    for (let i = 0; i < cards.length; i++) {
+      const k = cards[i];
+      const hw = k.w * 0.5, hh = k.h * 0.5;
+      const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw);
+      const ct = Math.cos(k.tilt), st = Math.sin(k.tilt);
+      // Right vector & tilted Up vector
+      const rx = cy, rz = -sy;
+      const ux = sy * st, uy = ct, uz = cy * st;
+      // Bias normal upward for natural soft foliage subsurface/sky lighting
+      let nx = sy * ct * 0.5, ny = 0.82, nz = cy * ct * 0.5;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+
+      const ax = k.ox - rx * hw - ux * hh, ay = k.oy - uy * hh, az = k.oz - rz * hw - uz * hh;
+      const bx = k.ox + rx * hw - ux * hh, by = k.oy - uy * hh, bz = k.oz + rz * hw - uz * hh;
+      const cx = k.ox + rx * hw + ux * hh, cyP = k.oy + uy * hh, cz = k.oz + rz * hw + uz * hh;
+      const dx = k.ox - rx * hw + ux * hh, dyP = k.oy + uy * hh, dz = k.oz - rz * hw + uz * hh;
+      const cBot = [k.shade * 0.76, k.shade * 0.80, k.shade * 0.74];
+      const cTop = [k.shade * 1.05, k.shade * 1.08, k.shade * 0.98];
+      pushQuad(ax, ay, az, bx, by, bz, cx, cyP, cz, dx, dyP, dz, nx, ny, nz, cBot, cTop, 0, 0, 1, 1);
+    }
 
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     return geo;
   }
@@ -265,35 +356,39 @@ function createGroundDetailRing(scene, ground, airports = []) {
   // ---------------------------------------------------------------------------
   // 2. Materials & Pre-allocated InstancedMeshes (Zero GC Churn)
   // ---------------------------------------------------------------------------
+  const foliageCardTex = createFoliageCardTexture();
 
   const grassMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.95,
     metalness: 0.0,
-    envMapIntensity: 0.38,
+    envMapIntensity: 0.34,
     side: THREE.DoubleSide
   });
   const shrubMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.95,
     metalness: 0.0,
-    envMapIntensity: 0.40
+    envMapIntensity: 0.36
   });
   const treeMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: foliageCardTex,
+    alphaTest: foliageCardTex ? 0.38 : 0.0,
     vertexColors: true,
-    roughness: 0.93,
+    roughness: 0.92,
     metalness: 0.0,
-    envMapIntensity: 0.40
+    envMapIntensity: 0.38,
+    side: THREE.DoubleSide
   });
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.95,
     metalness: 0.04,
-    envMapIntensity: 0.48
+    envMapIntensity: 0.44
   });
 
   const grassGeo = buildGrassTuftGeometry();
@@ -316,7 +411,7 @@ function createGroundDetailRing(scene, ground, airports = []) {
     const m = allMeshes[i];
     m.count = 0;
     m.frustumCulled = false;
-    m.castShadow = false;
+    m.castShadow = (m === treeInst);
     m.receiveShadow = true;
     root.add(m);
   }

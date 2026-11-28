@@ -5,46 +5,46 @@
     golden_hour: {
       id: 'golden_hour',
       label: 'Golden Hour',
-      sunElevationDeg: 21,
-      sunAzimuthDeg: -52,
-      sunColor: 0xffe4bd,
-      sunIntensity: 2.85,
-      hemiSkyColor: 0x6d97cc,
-      hemiGroundColor: 0x4a4134,
-      hemiIntensity: 0.86,
-      fogColor: 0xc2b29e,
-      skyBgColor: 0x6f95bd,
-      horizonSkirtColor: 0x1b3c58,
-      fogDensityClear: 0.000024,
-      exposure: 1.08,
-      twilightBoost: 0.56,
+      sunElevationDeg: 18,
+      sunAzimuthDeg: -54,
+      sunColor: 0xffdfb2,
+      sunIntensity: 3.35,
+      hemiSkyColor: 0x5c89c4,
+      hemiGroundColor: 0x3b3328,
+      hemiIntensity: 0.66,
+      fogColor: 0xc4b098,
+      skyBgColor: 0x678eb8,
+      horizonSkirtColor: 0x1a3852,
+      fogDensityClear: 0.000023,
+      exposure: 1.03,
+      twilightBoost: 0.62,
       dayRatioFloor: 0.78,
-      envZenith: [18, 44, 102],
-      envMidSky: [52, 104, 168],
-      envHorizon: [244, 198, 146],
-      envHorizonGlow: [255, 224, 174],
-      envGroundTop: [96, 86, 66],
-      envGroundBot: [52, 48, 38],
-      cloudTop: [1.0, 0.94, 0.85],
-      cloudBase: [0.46, 0.52, 0.64],
-      cloudRim: [1.0, 0.78, 0.48],
-      envIntensityCar: 1.35
+      envZenith: [16, 42, 102],
+      envMidSky: [48, 98, 164],
+      envHorizon: [246, 194, 140],
+      envHorizonGlow: [255, 222, 168],
+      envGroundTop: [88, 78, 60],
+      envGroundBot: [44, 40, 32],
+      cloudTop: [1.0, 0.93, 0.83],
+      cloudBase: [0.42, 0.48, 0.60],
+      cloudRim: [1.0, 0.76, 0.44],
+      envIntensityCar: 1.45
     },
     crisp_day: {
       id: 'crisp_day',
       label: 'Crisp Daylight',
-      sunElevationDeg: 48,
+      sunElevationDeg: 46,
       sunAzimuthDeg: -38,
-      sunColor: 0xfff3de,
-      sunIntensity: 2.75,
-      hemiSkyColor: 0x7aa6d8,
-      hemiGroundColor: 0x4f483a,
-      hemiIntensity: 0.94,
+      sunColor: 0xfff2dc,
+      sunIntensity: 3.15,
+      hemiSkyColor: 0x729fd4,
+      hemiGroundColor: 0x453f33,
+      hemiIntensity: 0.74,
       fogColor: 0x9ab8d4,
       skyBgColor: 0x5c96cc,
       horizonSkirtColor: 0x1a4468,
-      fogDensityClear: 0.000020,
-      exposure: 1.11,
+      fogDensityClear: 0.000019,
+      exposure: 1.06,
       twilightBoost: 0.08,
       dayRatioFloor: 0.96,
       envZenith: [22, 68, 146],
@@ -129,6 +129,7 @@
     envTex: null,
     lastEnvKey: '',
     clouds: null,
+    sunFlare: null,
     lastShadowMode: '',
     lastTimeHour: 13,
     frameCount: 0,
@@ -722,6 +723,53 @@
     return { dayRatio, envMap, preset: cfg.id };
   }
 
+  // 2b. Lightweight Cinematic Golden-Hour Sun Disc & Anamorphic Lens Glow (1 Sprite, zero post-pass overhead)
+  function createSunFlareSprite(THREE, scene) {
+    if (!THREE || !scene || typeof THREE.Sprite !== 'function' || typeof THREE.SpriteMaterial !== 'function' || typeof document === 'undefined') {
+      return null;
+    }
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext && c.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 256, 256);
+      const g = ctx.createRadialGradient(128, 128, 2, 128, 128, 124);
+      g.addColorStop(0.0, 'rgba(255,254,246,1.0)');
+      g.addColorStop(0.08, 'rgba(255,244,214,0.92)');
+      g.addColorStop(0.24, 'rgba(255,204,132,0.42)');
+      g.addColorStop(0.55, 'rgba(255,168,94,0.12)');
+      g.addColorStop(1.0, 'rgba(255,168,94,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      // Subtle horizontal anamorphic cinematic streak
+      const ag = ctx.createLinearGradient(0, 128, 256, 128);
+      ag.addColorStop(0.0, 'rgba(255,220,160,0)');
+      ag.addColorStop(0.35, 'rgba(255,232,188,0.14)');
+      ag.addColorStop(0.5, 'rgba(255,250,234,0.34)');
+      ag.addColorStop(0.65, 'rgba(255,232,188,0.14)');
+      ag.addColorStop(1.0, 'rgba(255,220,160,0)');
+      ctx.fillStyle = ag;
+      ctx.fillRect(0, 121, 256, 14);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+      opacity: 0.78
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.name = 'GTA6 Sun Lens Glow';
+    sprite.scale.set(5200, 5200, 1);
+    sprite.frustumCulled = false;
+    scene.add(sprite);
+    return { sprite, mat };
+  }
+
   function init(ctx) {
     state.ctx = ctx || null;
     state.initialized = true;
@@ -735,6 +783,9 @@
       }
       if (!state.clouds && ctx.scene) {
         state.clouds = createVolumetricCloudBanks(ctx.THREE, ctx.scene);
+      }
+      if (!state.sunFlare && ctx.scene) {
+        state.sunFlare = createSunFlareSprite(ctx.THREE, ctx.scene);
       }
     }
     return api;
@@ -833,7 +884,20 @@
       scene.fog.density = lerp(cfg.fogDensityClear, 0.0000052, tAlt);
     }
 
-    // 3. Update volumetric cumulus cloud banks (1,600m - 3,400m)
+    // 3. Update volumetric cumulus cloud banks (1,600m - 3,400m) & golden-hour sun lens glow
+    if (state.sunFlare && camera && sunDirection) {
+      const showSun = !hangarMode && cfg.id !== 'night' && weather !== 'storm' && weather !== 'fog';
+      state.sunFlare.sprite.visible = showSun;
+      if (showSun) {
+        const sl = Math.hypot(sunDirection.x, sunDirection.y, sunDirection.z) || 1;
+        state.sunFlare.sprite.position.set(
+          camera.position.x + (sunDirection.x / sl) * 26000,
+          camera.position.y + (sunDirection.y / sl) * 26000,
+          camera.position.z + (sunDirection.z / sl) * 26000
+        );
+        state.sunFlare.mat.opacity = weather === 'wet' ? 0.36 : cfg.id === 'dusk' ? 0.88 : 0.72;
+      }
+    }
     if (state.clouds && camera) {
       const showClouds = !hangarMode && !overviewActive && quality !== 'low';
       state.clouds.update(

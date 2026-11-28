@@ -408,29 +408,89 @@ function createTaiwanCity(scene,ground,airports){
     }
   },true);
 
+  // Derive crisp architectural bump & roughness PBR maps from any facade/roof texture
+  // so buildings have tactile window recesses, concrete grain, and realistic specular variation (zero plastic look)
+  function deriveArchPBR(srcTex, mode){
+    const img=srcTex&&srcTex.image;
+    if(!img||typeof document==='undefined')return {bumpMap:null,roughnessMap:null};
+    const w=img.width||256,h=img.height||256;
+    const sc=document.createElement('canvas');sc.width=w;sc.height=h;
+    const sctx=sc.getContext('2d');
+    if(!sctx)return {bumpMap:null,roughnessMap:null};
+    sctx.drawImage(img,0,0,w,h);
+    let data;
+    try{data=sctx.getImageData(0,0,w,h).data;}catch(_e){return {bumpMap:null,roughnessMap:null};}
+    const bc=document.createElement('canvas');bc.width=w;bc.height=h;
+    const rc=document.createElement('canvas');rc.width=w;rc.height=h;
+    const bctx=bc.getContext('2d'),rctx=rc.getContext('2d');
+    const bImg=bctx.createImageData(w,h),rImg=rctx.createImageData(w,h);
+    const bd=bImg.data,rd=rImg.data;
+    for(let i=0;i<data.length;i+=4){
+      const r=data[i],g=data[i+1],b=data[i+2];
+      const lum=0.299*r+0.587*g+0.114*b;
+      const isGlassPane=(b>r+14&&lum<175)||(mode==='glass'&&lum>140);
+      const px=(i>>2)%w,py=(i>>2)/w|0;
+      const micro=(((px*37+py*73)&15)-7)*2.2;
+      let bv=lum+micro;
+      let rv=218;
+      if(mode==='glass'){
+        bv=lum>135?112+micro*0.4:210+micro;
+        rv=lum>135?34:175;
+      }else if(mode==='roof'){
+        bv=lum+micro*1.6;
+        rv=214+micro*1.1;
+      }else if(mode==='tech'){
+        bv=lum+micro*1.1;
+        rv=isGlassPane?48:(126+micro*0.9);
+      }else{
+        bv=(isGlassPane?74:lum)+micro*1.3;
+        rv=isGlassPane?42:(222+micro*1.1);
+      }
+      bv=bv<0?0:(bv>255?255:bv|0);
+      rv=rv<24?24:(rv>248?248:rv|0);
+      bd[i]=bd[i+1]=bd[i+2]=bv;bd[i+3]=255;
+      rd[i]=rd[i+1]=rd[i+2]=rv;rd[i+3]=255;
+    }
+    bctx.putImageData(bImg,0,0);
+    rctx.putImageData(rImg,0,0);
+    const bumpMap=new THREE.CanvasTexture(bc);
+    const roughnessMap=new THREE.CanvasTexture(rc);
+    bumpMap.wrapS=bumpMap.wrapT=THREE.RepeatWrapping;
+    roughnessMap.wrapS=roughnessMap.wrapT=THREE.RepeatWrapping;
+    bumpMap.anisotropy=4;roughnessMap.anisotropy=4;
+    return {bumpMap,roughnessMap};
+  }
+  const aptPBR=deriveArchPBR(aptTex,'wall');
+  const glassPBR=deriveArchPBR(glassTex,'glass');
+  const brickPBR=deriveArchPBR(brickTex,'wall');
+  const condoPBR=deriveArchPBR(condoTex,'wall');
+  const techPBR=deriveArchPBR(techTex,'tech');
+  const roofFlatPBR=deriveArchPBR(roofFlatTex,'roof');
+  const roofPitchedPBR=deriveArchPBR(roofPitchedTex,'roof');
+
   // 5 distinct PBR building wall materials + 2 distinct roof materials (all vertexColors: true for city tiles)
-  const wallApt=new THREE.MeshStandardMaterial({vertexColors:true,map:aptTex,roughness:0.78,metalness:0.04,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0,side:THREE.DoubleSide});
+  const wallApt=new THREE.MeshStandardMaterial({vertexColors:true,map:aptTex,bumpMap:aptPBR.bumpMap,bumpScale:0.42,roughnessMap:aptPBR.roughnessMap,roughness:0.92,metalness:0.04,envMapIntensity:0.65,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0,side:THREE.DoubleSide});
   const wallGlass=new THREE.MeshPhysicalMaterial({
-    vertexColors:true,map:glassTex,roughnessMap:glassRough,roughness:0.24,metalness:0.58,
-    clearcoat:0.85,clearcoatRoughness:0.12,envMap:reflectedMap,envMapIntensity:1.15,
+    vertexColors:true,map:glassTex,bumpMap:glassPBR.bumpMap,bumpScale:0.28,roughnessMap:glassPBR.roughnessMap||glassRough,roughness:0.20,metalness:0.62,
+    clearcoat:0.92,clearcoatRoughness:0.08,envMapIntensity:1.55,
     emissive:0xffe6b8,emissiveMap:glassNight,emissiveIntensity:0,side:THREE.DoubleSide
   });
-  const wallBrick=new THREE.MeshStandardMaterial({vertexColors:true,map:brickTex,roughness:0.86,metalness:0.02,emissive:0xffd794,emissiveMap:brickNight,emissiveIntensity:0,side:THREE.DoubleSide});
-  const wallCondo=new THREE.MeshStandardMaterial({vertexColors:true,map:condoTex,roughness:0.62,metalness:0.14,emissive:0xffe4b2,emissiveMap:condoNight,emissiveIntensity:0,side:THREE.DoubleSide});
-  const techWall=new THREE.MeshStandardMaterial({vertexColors:true,map:techTex,roughness:0.42,metalness:0.44,emissive:0xdcf0ff,emissiveMap:techNight,emissiveIntensity:0,side:THREE.DoubleSide});
-  const roofFlat=new THREE.MeshStandardMaterial({vertexColors:true,map:roofFlatTex,roughness:0.82,metalness:0.08});
-  const roofPitched=new THREE.MeshStandardMaterial({vertexColors:true,map:roofPitchedTex,roughness:0.72,metalness:0.12,side:THREE.DoubleSide});
+  const wallBrick=new THREE.MeshStandardMaterial({vertexColors:true,map:brickTex,bumpMap:brickPBR.bumpMap,bumpScale:0.52,roughnessMap:brickPBR.roughnessMap,roughness:0.94,metalness:0.02,envMapIntensity:0.52,emissive:0xffd794,emissiveMap:brickNight,emissiveIntensity:0,side:THREE.DoubleSide});
+  const wallCondo=new THREE.MeshStandardMaterial({vertexColors:true,map:condoTex,bumpMap:condoPBR.bumpMap,bumpScale:0.38,roughnessMap:condoPBR.roughnessMap,roughness:0.80,metalness:0.12,envMapIntensity:0.78,emissive:0xffe4b2,emissiveMap:condoNight,emissiveIntensity:0,side:THREE.DoubleSide});
+  const techWall=new THREE.MeshStandardMaterial({vertexColors:true,map:techTex,bumpMap:techPBR.bumpMap,bumpScale:0.36,roughnessMap:techPBR.roughnessMap,roughness:0.56,metalness:0.46,envMapIntensity:0.95,emissive:0xdcf0ff,emissiveMap:techNight,emissiveIntensity:0,side:THREE.DoubleSide});
+  const roofFlat=new THREE.MeshStandardMaterial({vertexColors:true,map:roofFlatTex,bumpMap:roofFlatPBR.bumpMap,bumpScale:0.45,roughnessMap:roofFlatPBR.roughnessMap,roughness:0.92,metalness:0.06,envMapIntensity:0.55});
+  const roofPitched=new THREE.MeshStandardMaterial({vertexColors:true,map:roofPitchedTex,bumpMap:roofPitchedPBR.bumpMap,bumpScale:0.48,roughnessMap:roofPitchedPBR.roughnessMap,roughness:0.86,metalness:0.08,envMapIntensity:0.58,side:THREE.DoubleSide});
 
   // Landmark shared materials (non-vertexColors for BoxGeometry/CylinderGeometry landmark primitives)
-  const wall=new THREE.MeshStandardMaterial({color:0xebe2d2,map:aptTex,roughness:0.78,metalness:0.04,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0,side:THREE.DoubleSide});
+  const wall=new THREE.MeshStandardMaterial({color:0xebe2d2,map:aptTex,bumpMap:aptPBR.bumpMap,bumpScale:0.40,roughnessMap:aptPBR.roughnessMap,roughness:0.90,metalness:0.04,envMapIntensity:0.65,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0,side:THREE.DoubleSide});
   const officeGlass=new THREE.MeshPhysicalMaterial({
-    map:officeTex,roughnessMap:officeRough,color:0x3f657a,metalness:.80,roughness:.22,
-    clearcoat:1.0,clearcoatRoughness:.09,envMap:reflectedMap,envMapIntensity:1.15,
+    map:officeTex,bumpMap:glassPBR.bumpMap,bumpScale:0.26,roughnessMap:officeRough,color:0x3f657a,metalness:.78,roughness:.18,
+    clearcoat:1.0,clearcoatRoughness:.07,envMapIntensity:1.65,
     emissiveMap:officeNight,emissive:0xffdfab,emissiveIntensity:0,side:THREE.DoubleSide
   });
-  const stone=new THREE.MeshStandardMaterial({color:0xd8d2c6,roughness:.76});
-  const graniteRed=new THREE.MeshStandardMaterial({color:0xa84638,roughness:.74});
-  const darkGlass=new THREE.MeshPhysicalMaterial({color:0x1a303d,metalness:.85,roughness:.18,clearcoat:1,envMap:reflectedMap,envMapIntensity:1.1,emissive:0xffdfa6,emissiveIntensity:0});
+  const stone=new THREE.MeshStandardMaterial({color:0xd8d2c6,bumpMap:roofFlatPBR.bumpMap,bumpScale:0.24,roughness:.86,envMapIntensity:0.55});
+  const graniteRed=new THREE.MeshStandardMaterial({color:0xa84638,bumpMap:brickPBR.bumpMap,bumpScale:0.28,roughness:.82,envMapIntensity:0.55});
+  const darkGlass=new THREE.MeshPhysicalMaterial({color:0x1a303d,metalness:.85,roughness:.14,clearcoat:1,clearcoatRoughness:0.06,envMapIntensity:1.65,emissive:0xffdfa6,emissiveIntensity:0});
   const metal=new THREE.MeshStandardMaterial({color:0xb8c2c9,roughness:.34,metalness:.68});
   const darkBasalt=new THREE.MeshStandardMaterial({color:0x2e343a,roughness:.78});
   const pagodaRed=new THREE.MeshStandardMaterial({color:0xa62620,roughness:.68});
@@ -1094,7 +1154,7 @@ function createTaiwanCity(scene,ground,airports){
     g.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));
     g.setAttribute('color',new THREE.Float32BufferAttribute(data.c,3));
     g.computeBoundingSphere();
-    const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;group.add(m);
+    const m=new THREE.Mesh(g,mat);m.name=name;m.castShadow=true;m.receiveShadow=true;group.add(m);
   }
   function emitUpTri(out,p0,p1,p2,y,cr,cg,cb,minX,minZ,invW,invD){
     const u0=invW?(p0[0]-minX)*invW:p0[0]*.08,v0=invD?(p0[1]-minZ)*invD:p0[1]*.08;
@@ -1131,12 +1191,19 @@ function createTaiwanCity(scene,ground,airports){
   }
   function extrudeRingWalls(out,pts,y0,y1,cr,cg,cb,uScale,vScale){
     const v=(y1-y0)/vScale;
+    const bAO=0.66; // Photorealistic street-level contact ambient occlusion
     for(let i=0;i<pts.length;i++){
       const a=pts[i],b=pts[(i+1)%pts.length],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
       if(len<.05)continue;
       const nx=dz/len,nz=-dx/len,u=len/uScale;
-      triFlat(out,a[0],y0,a[1],b[0],y0,b[1],b[0],y1,b[1],cr,cg,cb,nx,0,nz,0,0,u,0,u,v);
-      triFlat(out,a[0],y0,a[1],b[0],y1,b[1],a[0],y1,a[1],cr,cg,cb,nx,0,nz,0,0,u,v,0,v);
+      // Subtle architectural facet bounce variation (prevents flat plastic look)
+      const faceShade=0.93+0.07*(nx*0.6+nz*0.8);
+      const tr=cr*faceShade,tg=cg*faceShade,tb=cb*faceShade;
+      const br=tr*bAO,bg=tg*bAO,bb=tb*bAO;
+      out.p.push(a[0],y0,a[1], b[0],y0,b[1], b[0],y1,b[1],  a[0],y0,a[1], b[0],y1,b[1], a[0],y1,a[1]);
+      out.n.push(nx,0,nz, nx,0,nz, nx,0,nz,  nx,0,nz, nx,0,nz, nx,0,nz);
+      out.uv.push(0,0, u,0, u,v,  0,0, u,v, 0,v);
+      out.c.push(br,bg,bb, br,bg,bb, tr,tg,tb,  br,bg,bb, tr,tg,tb, tr,tg,tb);
     }
   }
 
@@ -1314,19 +1381,33 @@ function createTaiwanCity(scene,ground,airports){
   let infillBuild=null;
   function createInfillBoxGeometry(){
     const g=new THREE.BufferGeometry();
-    // 4 walls (+x, -x, +z, -z) [0..23] + 1 roof (+y) [24..29]
+    // 4 main walls [0..23] + 4 rooftop penthouse walls [24..47] (group 0 = walls)
+    // + main roof deck [48..53] + penthouse roof cap [54..59] (group 1 = roof) -> 3D stepped skyline with 0 extra draw calls
     const pos=new Float32Array([
+      // Main tower walls
       0.5,0,-0.5, 0.5,0,0.5, 0.5,1,0.5,   0.5,0,-0.5, 0.5,1,0.5, 0.5,1,-0.5,
       -0.5,0,0.5, -0.5,0,-0.5, -0.5,1,-0.5, -0.5,0,0.5, -0.5,1,-0.5, -0.5,1,0.5,
       -0.5,0,0.5, 0.5,0,0.5, 0.5,1,0.5,   -0.5,0,0.5, 0.5,1,0.5, -0.5,1,0.5,
       0.5,0,-0.5, -0.5,0,-0.5, -0.5,1,-0.5, 0.5,0,-0.5, -0.5,1,-0.5, 0.5,1,-0.5,
-      -0.5,1,0.5, 0.5,1,0.5, 0.5,1,-0.5,  -0.5,1,0.5, 0.5,1,-0.5, -0.5,1,-0.5
+      // Stepped rooftop mechanical penthouse (inset 56%, height +10%)
+      0.28,1,-0.26, 0.28,1,0.26, 0.28,1.10,0.26,   0.28,1,-0.26, 0.28,1.10,0.26, 0.28,1.10,-0.26,
+      -0.28,1,0.26, -0.28,1,-0.26, -0.28,1.10,-0.26, -0.28,1,0.26, -0.28,1.10,-0.26, -0.28,1.10,0.26,
+      -0.28,1,0.26, 0.28,1,0.26, 0.28,1.10,0.26,   -0.28,1,0.26, 0.28,1.10,0.26, -0.28,1.10,0.26,
+      0.28,1,-0.26, -0.28,1,-0.26, -0.28,1.10,-0.26, 0.28,1,-0.26, -0.28,1.10,-0.26, 0.28,1.10,-0.26,
+      // Main roof deck + penthouse roof cap
+      -0.5,1,0.5, 0.5,1,0.5, 0.5,1,-0.5,  -0.5,1,0.5, 0.5,1,-0.5, -0.5,1,-0.5,
+      -0.28,1.10,0.26, 0.28,1.10,0.26, 0.28,1.10,-0.26,  -0.28,1.10,0.26, 0.28,1.10,-0.26, -0.28,1.10,-0.26
     ]);
     const norm=new Float32Array([
       1,0,0, 1,0,0, 1,0,0,   1,0,0, 1,0,0, 1,0,0,
       -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0,
       0,0,1, 0,0,1, 0,0,1,   0,0,1, 0,0,1, 0,0,1,
       0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+      1,0,0, 1,0,0, 1,0,0,   1,0,0, 1,0,0, 1,0,0,
+      -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0,
+      0,0,1, 0,0,1, 0,0,1,   0,0,1, 0,0,1, 0,0,1,
+      0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+      0,1,0, 0,1,0, 0,1,0,   0,1,0, 0,1,0, 0,1,0,
       0,1,0, 0,1,0, 0,1,0,   0,1,0, 0,1,0, 0,1,0
     ]);
     const uv=new Float32Array([
@@ -1334,13 +1415,18 @@ function createTaiwanCity(scene,ground,airports){
       0,0, 1,0, 1,1,  0,0, 1,1, 0,1,
       0,0, 1,0, 1,1,  0,0, 1,1, 0,1,
       0,0, 1,0, 1,1,  0,0, 1,1, 0,1,
+      0,0, 0.5,0, 0.5,0.2,  0,0, 0.5,0.2, 0,0.2,
+      0,0, 0.5,0, 0.5,0.2,  0,0, 0.5,0.2, 0,0.2,
+      0,0, 0.5,0, 0.5,0.2,  0,0, 0.5,0.2, 0,0.2,
+      0,0, 0.5,0, 0.5,0.2,  0,0, 0.5,0.2, 0,0.2,
+      0,0, 1,0, 1,1,  0,0, 1,1, 0,1,
       0,0, 1,0, 1,1,  0,0, 1,1, 0,1
     ]);
     g.setAttribute('position',new THREE.BufferAttribute(pos,3));
     g.setAttribute('normal',new THREE.BufferAttribute(norm,3));
     g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-    g.addGroup(0,24,0);
-    g.addGroup(24,6,1);
+    g.addGroup(0,48,0);
+    g.addGroup(48,12,1);
     g.computeBoundingSphere();
     return g;
   }
@@ -1375,14 +1461,14 @@ function createTaiwanCity(scene,ground,airports){
   }
   const infillGeo=createInfillBoxGeometry();
   const infillHouseGeo=createInfillPitchedGeometry();
-  // Vivid multi-archetype suburban infill materials (pitched houses with terracotta & teal-green roofs, glass offices & sci-park tech)
-  const infillWallMat=new THREE.MeshStandardMaterial({color:0xffffff,map:aptTex,roughness:0.78,metalness:0.04,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0});
-  const infillBrickWallMat=new THREE.MeshStandardMaterial({color:0xffffff,map:brickTex,roughness:0.86,metalness:0.02,emissive:0xffd794,emissiveMap:brickNight,emissiveIntensity:0});
-  const infillRoofMat=new THREE.MeshStandardMaterial({color:0x9eb8a8,map:roofFlatTex,roughness:0.82,metalness:0.08});
-  const infillHouseRoofMat=new THREE.MeshStandardMaterial({color:0xd86b4c,map:roofPitchedTex,roughness:0.72,metalness:0.10});
-  const infillTealRoofMat=new THREE.MeshStandardMaterial({color:0x428f7e,map:roofPitchedTex,roughness:0.68,metalness:0.18});
-  const infillOfficeMat=new THREE.MeshPhysicalMaterial({color:0xffffff,map:glassTex,roughnessMap:glassRough,roughness:0.24,metalness:0.58,clearcoat:0.82,clearcoatRoughness:0.14,envMap:reflectedMap,envMapIntensity:1.1,emissive:0xffe6b8,emissiveMap:glassNight,emissiveIntensity:0});
-  const infillTechMat=new THREE.MeshStandardMaterial({color:0xffffff,map:techTex,roughness:0.42,metalness:0.44,emissive:0xdcf0ff,emissiveMap:techNight,emissiveIntensity:0});
+  // Photorealistic PBR suburban infill materials (sun-weathered Taiwanese roofs + bump/roughness + PMREM glass)
+  const infillWallMat=new THREE.MeshStandardMaterial({color:0xffffff,map:aptTex,bumpMap:aptPBR.bumpMap,bumpScale:0.38,roughnessMap:aptPBR.roughnessMap,roughness:0.92,metalness:0.04,envMapIntensity:0.62,emissive:0xffe2ad,emissiveMap:aptNight,emissiveIntensity:0});
+  const infillBrickWallMat=new THREE.MeshStandardMaterial({color:0xffffff,map:brickTex,bumpMap:brickPBR.bumpMap,bumpScale:0.46,roughnessMap:brickPBR.roughnessMap,roughness:0.94,metalness:0.02,envMapIntensity:0.52,emissive:0xffd794,emissiveMap:brickNight,emissiveIntensity:0});
+  const infillRoofMat=new THREE.MeshStandardMaterial({color:0x7e8c84,map:roofFlatTex,bumpMap:roofFlatPBR.bumpMap,bumpScale:0.42,roughnessMap:roofFlatPBR.roughnessMap,roughness:0.92,metalness:0.06,envMapIntensity:0.52});
+  const infillHouseRoofMat=new THREE.MeshStandardMaterial({color:0x9e5948,map:roofPitchedTex,bumpMap:roofPitchedPBR.bumpMap,bumpScale:0.46,roughnessMap:roofPitchedPBR.roughnessMap,roughness:0.88,metalness:0.08,envMapIntensity:0.52});
+  const infillTealRoofMat=new THREE.MeshStandardMaterial({color:0x4b6a64,map:roofPitchedTex,bumpMap:roofPitchedPBR.bumpMap,bumpScale:0.46,roughnessMap:roofPitchedPBR.roughnessMap,roughness:0.86,metalness:0.14,envMapIntensity:0.56});
+  const infillOfficeMat=new THREE.MeshPhysicalMaterial({color:0xffffff,map:glassTex,bumpMap:glassPBR.bumpMap,bumpScale:0.26,roughnessMap:glassPBR.roughnessMap||glassRough,roughness:0.20,metalness:0.62,clearcoat:0.90,clearcoatRoughness:0.08,envMapIntensity:1.55,emissive:0xffe6b8,emissiveMap:glassNight,emissiveIntensity:0});
+  const infillTechMat=new THREE.MeshStandardMaterial({color:0xffffff,map:techTex,bumpMap:techPBR.bumpMap,bumpScale:0.34,roughnessMap:techPBR.roughnessMap,roughness:0.56,metalness:0.46,envMapIntensity:0.92,emissive:0xdcf0ff,emissiveMap:techNight,emissiveIntensity:0});
   const INFILL_WARM_PAL=['#f0e6d2','#e6d5b8','#c97859','#dfb08c','#d6b685','#ebd9a7','#d49280','#ce7050','#cc8e52','#d48974','#ebe4d8','#d1a65a'].map(h=>new THREE.Color(h));
   const INFILL_COOL_PAL=['#b5cbb8','#b8cad8','#e6e8ea','#eef0f3','#f0e6d2','#dfd2bc','#e4dfd5','#d4c2a8'].map(h=>new THREE.Color(h));
   const MAX_RES_INST=3600,MAX_RES_ALT_INST=2400,MAX_OFF_INST=1600,MAX_TECH_INST=1600;
@@ -1391,7 +1477,7 @@ function createTaiwanCity(scene,ground,airports){
   const infillOffice=new THREE.InstancedMesh(infillGeo,[infillOfficeMat,infillRoofMat],MAX_OFF_INST);
   const infillTech=new THREE.InstancedMesh(infillGeo,[infillTechMat,infillRoofMat],MAX_TECH_INST);
   for(const im of [infillRes,infillResAlt,infillOffice,infillTech]){
-    im.count=0;im.frustumCulled=false;im.receiveShadow=true;im.name='Taiwan multi-million infill';
+    im.count=0;im.frustumCulled=false;im.castShadow=true;im.receiveShadow=true;im.name='Taiwan multi-million infill';
     root.add(im);
   }
   const dummyObj=new THREE.Object3D();

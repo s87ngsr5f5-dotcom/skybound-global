@@ -1054,23 +1054,63 @@
       trafficGroup.name = 'Taiwan_N1_Live_Traffic';
       scene.add(trafficGroup);
 
-      const palette = [0xe8edf2, 0x1e293b, 0xdc2626, 0x2563eb, 0xf59e0b, 0x94a3b8, 0x059669];
-      const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1744 });
-      const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 });
+      const palette = [0xe8edf2, 0x1e293b, 0x991b1b, 0x1d4ed8, 0x64748b, 0x334155, 0x0f766e];
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6cc });
+      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
+      const cabinMat = new THREE.MeshPhysicalMaterial
+        ? new THREE.MeshPhysicalMaterial({ color: 0x0c1320, roughness: 0.12, metalness: 0.75, clearcoat: 1.0, clearcoatRoughness: 0.08 })
+        : new THREE.MeshStandardMaterial({ color: 0x0c1320, roughness: 0.14, metalness: 0.72 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.88, metalness: 0.05 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.28, metalness: 0.85 });
+
+      // Sculpted beveled sedan/SUV side-profile extrusion (eliminates blocky box AI traffic!)
+      let sedanGeo = null;
+      if (typeof THREE.Shape === 'function' && typeof THREE.ExtrudeGeometry === 'function') {
+        const s = new THREE.Shape();
+        s.moveTo(-2.15, 0.24);
+        s.lineTo(2.15, 0.24);
+        s.quadraticCurveTo(2.26, 0.34, 2.20, 0.66);
+        s.quadraticCurveTo(1.75, 0.78, 1.15, 0.82);
+        s.lineTo(0.55, 1.32);
+        s.lineTo(-0.78, 1.32);
+        s.lineTo(-1.42, 0.84);
+        s.quadraticCurveTo(-2.08, 0.78, -2.22, 0.56);
+        s.closePath();
+        sedanGeo = new THREE.ExtrudeGeometry(s, { depth: 1.62, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.09, bevelSegments: 2 });
+        sedanGeo.translate(0, 0, -0.81);
+        sedanGeo.rotateY(Math.PI * 0.5);
+      }
+      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
+      wheelGeo.rotateZ(Math.PI * 0.5);
 
       for (let i = 0; i < TRAFFIC_COUNT; i++) {
         const car = new THREE.Group();
-        const bodyMat = new THREE.MeshStandardMaterial({ color: palette[i % palette.length], roughness: 0.35, metalness: 0.5 });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.65, 4.4), bodyMat);
-        body.position.y = 0.52;
-        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.48, 2.2), cabinMat);
-        cabin.position.set(0, 1.02, 0.15);
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.1), headMat);
-        hl.position.set(0, 0.55, -2.22);
-        const tl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.1), tailMat);
-        tl.position.set(0, 0.55, 2.22);
-        car.add(body, cabin, hl, tl);
+        const PaintCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
+        const bodyMat = new PaintCtor({ color: palette[i % palette.length], roughness: 0.22, metalness: 0.68, clearcoat: 0.9, clearcoatRoughness: 0.1 });
+        const body = new THREE.Mesh(sedanGeo || new THREE.BoxGeometry(1.88, 0.68, 4.4), bodyMat);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        car.add(body);
+        // Dark tinted greenhouse glass wrap
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.42, 1.85), cabinMat);
+        glass.position.set(0, 1.06, -0.10);
+        car.add(glass);
+        // 4 realistic wheels
+        for (const wx of [-0.84, 0.84]) {
+          for (const wz of [-1.32, 1.32]) {
+            const wh = new THREE.Mesh(wheelGeo, tireMat);
+            wh.position.set(wx, 0.32, wz);
+            car.add(wh);
+          }
+        }
+        // Twin LED headlights & taillights
+        for (const lx of [-0.62, 0.62]) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.08), headMat);
+          hl.position.set(lx, 0.60, -2.22);
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), tailMat);
+          tl.position.set(lx, 0.64, 2.22);
+          car.add(hl, tl);
+        }
         trafficGroup.add(car);
 
         trafficCars.push({
@@ -1078,7 +1118,7 @@
           segIdx: Math.floor((i / TRAFFIC_COUNT) * Math.min(80, segments.length - 1)),
           t: (i * 0.37) % 1,
           dir: i % 2 === 0 ? 1 : -1, // 1 = Southbound, -1 = Northbound
-          laneOffset: (i % 2 === 0 ? 1 : -1) * (4.2 + (i % 3) * 2.8),
+          laneOffset: (i % 2 === 0 ? 1 : -1) * (4.4 + (i % 3) * 3.1),
           speedMps: 25 + (i % 4) * 3.8
         });
       }
@@ -1089,8 +1129,10 @@
       const centerIdx = nearest.seg.idx;
       for (let i = 0; i < trafficCars.length; i++) {
         const tc = trafficCars[i];
-        if (Math.abs(tc.segIdx - centerIdx) > 35) {
-          tc.segIdx = Math.max(0, Math.min(segments.length - 1, centerIdx + (i - Math.floor(TRAFFIC_COUNT / 2)) * 2));
+        if (Math.abs(tc.segIdx - centerIdx) > 35 || Math.abs(tc.segIdx - centerIdx) < 2) {
+          const offset = (i - Math.floor(TRAFFIC_COUNT / 2)) * 2;
+          const safeOff = Math.abs(offset) < 2 ? (offset >= 0 ? 3 : -3) : offset;
+          tc.segIdx = Math.max(0, Math.min(segments.length - 1, centerIdx + safeOff));
         }
       }
     }

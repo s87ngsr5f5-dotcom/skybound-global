@@ -559,55 +559,136 @@ function createGlobalScenery(scene, ground, airports = []) {
   const houseDayTex = archHouseDayTex;
   const roofDetailTex = archFlatRoofTex;
 
+  // Derive crisp architectural bump & roughness PBR maps from global facade/roof textures (eliminates flat plastic walls)
+  function deriveGlobalPBR(srcTex, mode) {
+    const img = srcTex && srcTex.image;
+    if (!img || typeof document === 'undefined' || !THREE.CanvasTexture) return { bumpMap: null, roughnessMap: null };
+    const w = img.width || 256, h = img.height || 256;
+    const sc = document.createElement('canvas'); sc.width = w; sc.height = h;
+    const sctx = sc.getContext && sc.getContext('2d');
+    if (!sctx) return { bumpMap: null, roughnessMap: null };
+    sctx.drawImage(img, 0, 0, w, h);
+    let data;
+    try { data = sctx.getImageData(0, 0, w, h).data; } catch (_e) { return { bumpMap: null, roughnessMap: null }; }
+    const bc = document.createElement('canvas'); bc.width = w; bc.height = h;
+    const rc = document.createElement('canvas'); rc.width = w; rc.height = h;
+    const bctx = bc.getContext('2d'), rctx = rc.getContext('2d');
+    const bImg = bctx.createImageData(w, h), rImg = rctx.createImageData(w, h);
+    const bd = bImg.data, rd = rImg.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const px = (i >> 2) % w, py = (i >> 2) / w | 0;
+      const micro = (((px * 31 + py * 67) & 15) - 7) * 2.1;
+      const isWindow = (b > r + 12 && lum < 168) || (mode === 'glass' && lum > 138);
+      let bv = lum + micro;
+      let rv = 220;
+      if (mode === 'glass') {
+        bv = lum > 138 ? 110 + micro * 0.3 : 212 + micro;
+        rv = lum > 138 ? 32 : 178;
+      } else if (mode === 'roof') {
+        bv = lum + micro * 1.5;
+        rv = 216 + micro;
+      } else if (mode === 'ind') {
+        bv = lum + micro * 1.1;
+        rv = isWindow ? 46 : (136 + micro);
+      } else {
+        bv = (isWindow ? 72 : lum) + micro * 1.25;
+        rv = isWindow ? 42 : (224 + micro);
+      }
+      bv = bv < 0 ? 0 : (bv > 255 ? 255 : bv | 0);
+      rv = rv < 24 ? 24 : (rv > 248 ? 248 : rv | 0);
+      bd[i] = bd[i + 1] = bd[i + 2] = bv; bd[i + 3] = 255;
+      rd[i] = rd[i + 1] = rd[i + 2] = rv; rd[i + 3] = 255;
+    }
+    bctx.putImageData(bImg, 0, 0);
+    rctx.putImageData(rImg, 0, 0);
+    const bumpMap = new THREE.CanvasTexture(bc);
+    const roughnessMap = new THREE.CanvasTexture(rc);
+    bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+    return { bumpMap, roughnessMap };
+  }
+  const gGlassPBR = deriveGlobalPBR(archGlassDayTex, 'glass');
+  const gBrickPBR = deriveGlobalPBR(archBrickDayTex, 'wall');
+  const gCondoPBR = deriveGlobalPBR(archCondoDayTex, 'wall');
+  const gHousePBR = deriveGlobalPBR(archHouseDayTex, 'wall');
+  const gIndPBR = deriveGlobalPBR(archIndDayTex, 'ind');
+  const gFlatRoofPBR = deriveGlobalPBR(archFlatRoofTex, 'roof');
+  const gPitchedRoofPBR = deriveGlobalPBR(archPitchedRoofTex, 'roof');
+
   // 5-Archetype PBR Wall Materials (all vertexColors: true for per-building / OSM / instanced tinting)
-  const archGlassMat = new THREE.MeshStandardMaterial({
+  const GlassCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
+  const archGlassMat = new GlassCtor({
     color: 0xffffff,
     map: archGlassDayTex,
+    bumpMap: gGlassPBR.bumpMap,
+    bumpScale: 0.28,
+    roughnessMap: gGlassPBR.roughnessMap,
     emissive: 0xffe6ad,
     emissiveMap: archGlassNightTex,
     emissiveIntensity: 0.10,
-    roughness: 0.22,
-    metalness: 0.62,
+    roughness: 0.18,
+    metalness: 0.64,
+    clearcoat: 0.90,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.60,
     vertexColors: true
   });
   const archBrickMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archBrickDayTex,
+    bumpMap: gBrickPBR.bumpMap,
+    bumpScale: 0.50,
+    roughnessMap: gBrickPBR.roughnessMap,
     emissive: 0xffd28c,
     emissiveMap: archBrickNightTex,
     emissiveIntensity: 0,
-    roughness: 0.86,
+    roughness: 0.94,
     metalness: 0.03,
+    envMapIntensity: 0.52,
     vertexColors: true
   });
   const archCondoMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archCondoDayTex,
+    bumpMap: gCondoPBR.bumpMap,
+    bumpScale: 0.38,
+    roughnessMap: gCondoPBR.roughnessMap,
     emissive: 0xffd896,
     emissiveMap: archCondoNightTex,
     emissiveIntensity: 0,
-    roughness: 0.66,
+    roughness: 0.80,
     metalness: 0.12,
+    envMapIntensity: 0.78,
     vertexColors: true
   });
   const archHouseMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archHouseDayTex,
+    bumpMap: gHousePBR.bumpMap,
+    bumpScale: 0.44,
+    roughnessMap: gHousePBR.roughnessMap,
     emissive: 0xffd28c,
     emissiveMap: archHouseNightTex,
     emissiveIntensity: 0,
-    roughness: 0.82,
+    roughness: 0.92,
     metalness: 0.02,
+    envMapIntensity: 0.50,
     vertexColors: true
   });
   const archIndMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archIndDayTex,
+    bumpMap: gIndPBR.bumpMap,
+    bumpScale: 0.36,
+    roughnessMap: gIndPBR.roughnessMap,
     emissive: 0xdceeff,
     emissiveMap: archIndNightTex,
     emissiveIntensity: 0,
-    roughness: 0.50,
-    metalness: 0.42,
+    roughness: 0.56,
+    metalness: 0.44,
+    envMapIntensity: 0.92,
     vertexColors: true
   });
   const ARCH_WALL_MATS = [archGlassMat, archBrickMat, archCondoMat, archHouseMat, archIndMat];
@@ -616,15 +697,23 @@ function createGlobalScenery(scene, ground, airports = []) {
   const archFlatRoofMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archFlatRoofTex,
-    roughness: 0.84,
-    metalness: 0.08,
+    bumpMap: gFlatRoofPBR.bumpMap,
+    bumpScale: 0.44,
+    roughnessMap: gFlatRoofPBR.roughnessMap,
+    roughness: 0.92,
+    metalness: 0.06,
+    envMapIntensity: 0.52,
     vertexColors: true
   });
   const archPitchedRoofMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: archPitchedRoofTex,
-    roughness: 0.78,
+    bumpMap: gPitchedRoofPBR.bumpMap,
+    bumpScale: 0.48,
+    roughnessMap: gPitchedRoofPBR.roughnessMap,
+    roughness: 0.86,
     metalness: 0.06,
+    envMapIntensity: 0.54,
     vertexColors: true
   });
 
@@ -767,11 +856,11 @@ function createGlobalScenery(scene, ground, airports = []) {
     return geo;
   }
 
-  const unitBoxGeo = makeColoredUnitBox(1, 0.88, 0.86);
-  const unitMidBoxGeo = makeColoredUnitBox(1.5, 0.88, 0.86);
-  const unitTallBoxGeo = makeColoredUnitBox(2.8, 0.86, 0.84);
-  const unitLod1BoxGeo = createUnitTwoGroupBoxGeo(1.4, 0.88, 0.90);
-  const unitLod1TallGeo = createUnitTwoGroupBoxGeo(2.6, 0.86, 0.88);
+  const unitBoxGeo = makeColoredUnitBox(1, 0.64, 0.86);
+  const unitMidBoxGeo = makeColoredUnitBox(1.5, 0.64, 0.86);
+  const unitTallBoxGeo = makeColoredUnitBox(2.8, 0.62, 0.84);
+  const unitLod1BoxGeo = createUnitTwoGroupBoxGeo(1.4, 0.66, 0.90);
+  const unitLod1TallGeo = createUnitTwoGroupBoxGeo(2.6, 0.64, 0.88);
   const unitGableWallGeo = createUnitGableWallGeometry();
   const unitGableRoofCapGeo = createUnitGableRoofCapGeometry();
   const unitHipRoofCapGeo = createUnitHipRoofCapGeometry(0.49, 0.86, 0.24);
