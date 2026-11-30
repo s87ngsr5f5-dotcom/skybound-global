@@ -12,10 +12,20 @@ const runway10 = Object.freeze({
 const simTick = 1/120;
 const knotsPerMps = 3600/1852;
 const fastCruiseKmh = 2000; // Legacy fallback for unconfigured game aircraft.
+const finite = (n, fallback=0) => Number.isFinite(n) ? n : fallback;
+const isJetAircraft = (aircraft=trainer) => Boolean(aircraft && (aircraft.jet || (aircraft.thrust && !(Number.isFinite(aircraft.power) && aircraft.power > 0))));
+function safeTerrainHeight(terrainFn, x, z){
+  try {
+    const h = terrainFn(finite(x,0), finite(z,0));
+    return Number.isFinite(h) ? h : runway10.elevation;
+  } catch {
+    return runway10.elevation;
+  }
+}
 function aircraftCruiseKmh(aircraft=trainer){
   if(aircraft.helicopter)return aircraft.cruiseKmh||Math.round((aircraft.rotation||60)*1.852*1.6);
   if(aircraft.cruiseKmh)return aircraft.cruiseKmh;
-  if(aircraft.jet||aircraft.thrust)return Math.round((aircraft.cruiseMach||.78)*1062);
+  if(isJetAircraft(aircraft))return Math.round((aircraft.cruiseMach||.78)*1062);
   return Math.round((aircraft.rotation||55)*1.852*(aircraft.retract?2.65:2.15));
 }
 function aircraftFastKmh(aircraft=trainer){
@@ -23,7 +33,7 @@ function aircraftFastKmh(aircraft=trainer){
   if(aircraft.fastMaxKmh)return aircraft.fastMaxKmh;
   if(['sf16','f16v','fck1','m2000'].includes(aircraft.id))return 2000;
   if(aircraft.role==='fighter')return Math.round(Math.max(1600,(aircraft.maxMach||1.8)*1062)/10)*10;
-  return Math.round(aircraftCruiseKmh(aircraft)*(aircraft.jet||aircraft.thrust?1.7:1.5)/10)*10;
+  return Math.round(aircraftCruiseKmh(aircraft)*(isJetAircraft(aircraft)?1.7:1.5)/10)*10;
 }
 const displayKmh = mps => Math.round(mps*3.6);
 const knotsToKmh = knots => Math.round(knots*1.852);
@@ -200,19 +210,58 @@ function calculateUpdraft(f, terrain, wind){
   return updraft;
 }
 function stepTrainer(f, input, dt=simTick){
-  if(f.ended) return;
+  if(!f || f.ended) return;
+  if(!Number.isFinite(dt) || dt<=0) return;
+  dt=limit(dt,0,0.1);
   if(f.aircraft?.helicopter)return stepHelicopter(f,input,dt);
-  const aircraft=f.aircraft||trainer;
+  const rawAircraft=f.aircraft||trainer;
+  const aircraft={
+    ...trainer,
+    ...rawAircraft,
+    mass:Math.max(100,finite(rawAircraft.mass,trainer.mass)),
+    wingArea:Math.max(1,finite(rawAircraft.wingArea,trainer.wingArea)),
+    gearHeight:Math.max(0.2,finite(rawAircraft.gearHeight,trainer.gearHeight)),
+    stallAngle:Math.max(0.1,finite(rawAircraft.stallAngle,trainer.stallAngle)),
+    cgOffset:finite(rawAircraft.cgOffset,trainer.cgOffset),
+    inertia:Array.isArray(rawAircraft.inertia)&&rawAircraft.inertia.length>=3
+      ? rawAircraft.inertia.map((v,idx)=>Math.max(100,finite(v,trainer.inertia[idx])))
+      : trainer.inertia,
+    flapLift:Array.isArray(rawAircraft.flapLift)&&rawAircraft.flapLift.length>=3?rawAircraft.flapLift:trainer.flapLift,
+    flapDrag:Array.isArray(rawAircraft.flapDrag)&&rawAircraft.flapDrag.length>=3?rawAircraft.flapDrag:trainer.flapDrag
+  };
   const terrain=f.regional?regionalHeight:groundHeight;
-  const payload=f.aircraft?.cargoLimit?(f.cargoState??=cargoBalance(f)):null;
-  const mass=flightMass(f);
+  const initFloor=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
+  f.x=finite(f.x,0); f.z=finite(f.z,0); f.y=finite(f.y,initFloor);
+  f.vx=limit(finite(f.vx,0),-1500,1500);
+  f.vy=limit(finite(f.vy,0),-1500,1500);
+  f.vz=limit(finite(f.vz,0),-1500,1500);
+  f.heading=finite(f.heading,runway10.heading);
+  f.pitch=limit(finite(f.pitch,0),-Math.PI*.5,Math.PI*.5);
+  f.bank=wrapAngle(finite(f.bank,0));
+  f.pitchRate=finite(f.pitchRate,0);
+  f.bankRate=finite(f.bankRate,0);
+  f.yawRate=finite(f.yawRate,0);
+  f.power=limit(finite(f.power,0),0,1);
+  f.trim=limit(finite(f.trim,0),-.12,.15);
+  f.elapsed=finite(f.elapsed,0);
+  f.flaps=limit(Math.round(finite(f.flaps,0)),0,2);
+  const safeIn=input||{};
+  const inThrottle=limit(finite(safeIn.throttle,0),-1,1);
+  const inTrim=limit(finite(safeIn.trim,0),-1,1);
+  const inPitch=limit(finite(safeIn.pitch,0),-1,1);
+  const inRoll=limit(finite(safeIn.roll,0),-1,1);
+  const inRudder=limit(finite(safeIn.rudder,0),-1,1);
+  input={...safeIn,throttle:inThrottle,trim:inTrim,pitch:inPitch,roll:inRoll,rudder:inRudder};
+  const payload=rawAircraft.cargoLimit?(f.cargoState??=cargoBalance(f)):null;
+  const mass=Math.max(100,flightMass(f));
   f.elapsed+=dt;
-  f.power=limit(f.power+input.throttle*dt*.55,0,1);
-  f.trim=limit(f.trim+input.trim*dt*.08,-.12,.15);
-  const wind=flightWind(f);
-  const updraft=calculateUpdraft(f,terrain,wind);
+  f.power=limit(f.power+inThrottle*dt*.55,0,1);
+  f.trim=limit(f.trim+inTrim*dt*.08,-.12,.15);
+  const wind=flightWind(f)||{x:0,z:0};
+  const windX=finite(wind.x,0), windY=finite(wind.y,0), windZ=finite(wind.z,0);
+  const updraft=finite(calculateUpdraft(f,terrain,{x:windX,z:windZ}),0);
   f.updraft=updraft;
-  const airX=f.vx-wind.x, airY=f.vy-(wind.y||0)-updraft, airZ=f.vz-wind.z;
+  const airX=f.vx-windX, airY=f.vy-windY-updraft, airZ=f.vz-windZ;
   const speed=Math.hypot(airX,airY,airZ);
   const track=Math.atan2(airX,-airZ);
   const horizSpeed=Math.hypot(airX,airZ);
@@ -248,7 +297,7 @@ function stepTrainer(f, input, dt=simTick){
 
   // Ground effect model (Wieselsberger induced drag reduction & cushion lift)
   const span=aircraft.wingSpan||(aircraft.geometry?aircraft.geometry[2]*2:Math.sqrt(aircraft.wingArea*7.5));
-  const floorPos=terrain(f.x,f.z)+aircraft.gearHeight;
+  const floorPos=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
   const agl=Math.max(0.05, f.y-floorPos);
   const eta=limit(agl/span, 0.05, 5.0);
   const groundEffectActive=!f.ground && eta<1.0;
@@ -272,9 +321,10 @@ function stepTrainer(f, input, dt=simTick){
   const enginePower=f.power*(1-cruiseProtection);
   const engines=f.engines||[true];
   let running=engines.filter(Boolean).length/engines.length;
+  const useJet=isJetAircraft(aircraft);
   if(Number.isFinite(f.fuel)){
-    const idle=aircraft.fuelIdle??(aircraft.jet?.30:.002);
-    const powerFlow=aircraft.fuelPower??(aircraft.jet?3.3:.009);
+    const idle=aircraft.fuelIdle??(useJet?.30:.002);
+    const powerFlow=aircraft.fuelPower??(useJet?3.3:.009);
     f.fuelFlow=running*(idle+enginePower*powerFlow);
     f.fuel=Math.max(0,f.fuel-dt*f.fuelFlow);
     if(f.fuel===0) f.fuelFlow=0;
@@ -284,9 +334,12 @@ function stepTrainer(f, input, dt=simTick){
   const inletSpeed=fastJet?(aircraft.id==='sf16'?520:460):255+cruiseBlend*115;
   // Game mode budgets thrust from wing area so each airframe can sustain the
   // selected speed without changing the measured ground motion.
-  const normalThrust=aircraft.thrust?
+  // Prop/turboprop aircraft (!jet && power > 0) ALWAYS compute propeller thrust from power
+  // so an accidentally injected fallback thrust never starves them.
+  const hasPower=Number.isFinite(aircraft.power)&&aircraft.power>0;
+  const normalThrust=useJet?
     (aircraft.thrust+(f.boost&&f.power>.89?aircraft.boostThrust||0:0))*Math.pow(rho/1.225,.75)/(1+Math.pow(speed/inletSpeed,2)):
-    Math.min(2700*aircraft.power/119000,aircraft.power*.78/Math.max(18,forwardSpeed));
+    (hasPower?Math.min(2700*aircraft.power/119000,aircraft.power*.78/Math.max(18,forwardSpeed)):0);
   f.airBrake=!f.ground&&Boolean(input.brake||input.airBrake);
   const boostBlend=fastCruise&&!f.airBrake?limit(q/7500,.05,1):0;
   const boostedThrust=.5*1.225*aircraft.wingArea*((aircraftFastKmh(f.aircraft)+12)/3.6)**2*(.064+2*aircraft.flapDrag[f.flaps]);
@@ -304,7 +357,7 @@ function stepTrainer(f, input, dt=simTick){
   const highSpeedAuthority=gameAirborne?limit(1.65-mach*.65,.40,1):1;
 
   // Propeller P-Factor & Torque yaw (C172S etc. single-engine propeller at high alpha/power)
-  const isPropeller=!aircraft.jet && Boolean(aircraft.power);
+  const isPropeller=!useJet && hasPower;
   const propPfactor=(isPropeller && !attitudeAssist && !f.ground && !f.hold) ?
     -0.12*limit(alpha,-0.15,0.35)*f.power*limit((aircraft.power/119000)*(1040/Math.max(1040,aircraft.mass)),0,2)*(Math.abs(f.pitch)>.40?.08:1) : 0;
   f.pFactor=propPfactor;
@@ -421,15 +474,17 @@ function stepTrainer(f, input, dt=simTick){
     const brakeScale=(f.easyLanding&&braking&&!f.parkingBrake)?1.75:1;
     const force=(f.reverse?-thrust*.40:thrust)-drag-(braking?((aircraft.brakeForce||5900)+((payload?.mass||0)*4.8))*brakeScale:(aircraft.rollingResistance||170));
     const spoilerDrag=f.spoilers?(f.easyLanding?3800:1200):0;
-    const next=limit(rollSpeed+(force-spoilerDrag)/mass*dt,0,aircraft.thrust?122:105);
+    const next=limit(rollSpeed+(force-spoilerDrag)/mass*dt,0,useJet?122:105);
     f.vx=next*Math.sin(f.heading); f.vz=-next*Math.cos(f.heading);
-    if(lift+Math.sin(f.pitch)*thrust>mass*g*1.03 && f.pitch>.055 && !f.service?.door && !f.service?.pushing && forwardSpeed>(aircraft.rotation?aircraft.rotation/1.94384*.87:23) && !f.parkingBrake){
+    const minRotationSpeed=aircraft.rotation?aircraft.rotation/1.94384*.87:23;
+    if(lift+Math.sin(f.pitch)*thrust>mass*g*1.03 && f.pitch>.055 && !f.service?.door && !f.service?.pushing && forwardSpeed>minRotationSpeed && speed>12 && !f.parkingBrake){
       f.ground=false;f.airborne=true;f.landed=false;
       f.vy=.5;
     }
   }else{
     const s=Math.sin(f.heading), c=Math.cos(f.heading);
-    const side=lift*Math.sin(f.bank)-q*aircraft.wingArea*.19*Math.sin(beta);
+    const crosswindScale=finite(aircraft.crosswindResponse,1);
+    const side=lift*Math.sin(f.bank)-q*aircraft.wingArea*.19*crosswindScale*Math.sin(beta);
     const vertical=lift*Math.cos(f.bank)*Math.cos(signedPathAngle);
     const effThrustPitch=(aerobaticManual&&bankCos<-.25&&input.pitch>=-.05)?Math.min(0,f.pitch):f.pitch;
     const axial=thrust*Math.cos(effThrustPitch)-lift*Math.cos(f.bank)*Math.sin(signedPathAngle);
@@ -465,28 +520,32 @@ function stepTrainer(f, input, dt=simTick){
       const aoaOffset=limit(input.pitch*.09,-.12,.12)*bankCos;
       const vecPitch=f.pitch-aoaOffset;
       const minLoopSpeed=Math.max(30,(aircraft.rotation||52)/1.94384*1.08);
-      const curAirSpeed=Math.max(Math.hypot(f.vx-wind.x,f.vy-(wind.y||0),f.vz-wind.z),
+      const curAirSpeed=Math.max(Math.hypot(f.vx-windX,f.vy-windY,f.vz-windZ),
         f.power>.45?minLoopSpeed:18);
-      const targetVx=wind.x+s*Math.cos(vecPitch)*curAirSpeed;
-      const targetVy=(wind.y||0)+Math.sin(vecPitch)*curAirSpeed;
-      const targetVz=wind.z-c*Math.cos(vecPitch)*curAirSpeed;
+      const targetVx=windX+s*Math.cos(vecPitch)*curAirSpeed;
+      const targetVy=windY+Math.sin(vecPitch)*curAirSpeed;
+      const targetVz=windZ-c*Math.cos(vecPitch)*curAirSpeed;
       f.vx+=(targetVx-f.vx)*loopBlend;
       f.vy+=(targetVy-f.vy)*loopBlend;
       f.vz+=(targetVz-f.vz)*loopBlend;
     }else if(aerobaticManual&&!gameAirborne&&(Math.abs(f.yawRate)>.03||Math.abs(bankSin)>.15)){
-      const curHoriz=Math.hypot(f.vx-wind.x,f.vz-wind.z);
+      const curHoriz=Math.hypot(f.vx-windX,f.vz-windZ);
       if(curHoriz>12){
         const turnTrackBlend=Math.min(1,dt*(2.0+Math.abs(f.yawRate)*2.4));
-        const targetVx=wind.x+s*curHoriz;
-        const targetVz=wind.z-c*curHoriz;
+        const targetVx=windX+s*curHoriz;
+        const targetVz=windZ-c*curHoriz;
         f.vx+=(targetVx-f.vx)*turnTrackBlend;
         f.vz+=(targetVz-f.vz)*turnTrackBlend;
       }
     }
   }
   const limitedTrainerSpeed=applyTrainerSpeedEnvelope(f);
+  f.vx=limit(finite(f.vx,0),-1500,1500);
+  f.vy=limit(finite(f.vy,0),-1500,1500);
+  f.vz=limit(finite(f.vz,0),-1500,1500);
   f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;
-  const floor=terrain(f.x,f.z)+aircraft.gearHeight;
+  const floor=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
+  if(!Number.isFinite(f.y)) f.y=floor;
   if(f.ground || f.y<=floor){
     if(!f.ground){
       const runway=f.destination||runway10;
@@ -542,13 +601,13 @@ function stepTrainer(f, input, dt=simTick){
     }
     f.ground=true;f.y=floor;f.vy=0;
   }
-  f.speed=limitedTrainerSpeed??speed;
-  f.vs=f.vy;
+  f.speed=finite(limitedTrainerSpeed??speed,0);
+  f.vs=finite(f.vy,0);
 }
 const physicsModule = {
   trainer,runway10,simTick,localRunway,worldRunway,groundHeight,createTrainer,stepTrainer,
   wrapAngle,flightSpeeds,atmosphere,cruiseControls,climbCruiseControls,flightMass,knotsPerMps,
-  calculateUpdraft
+  calculateUpdraft,aircraftCruiseKmh,aircraftFastKmh,isJetAircraft
 };
 if(typeof module!=='undefined') module.exports=physicsModule;
 if(typeof window!=='undefined'){

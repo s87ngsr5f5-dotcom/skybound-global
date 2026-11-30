@@ -388,7 +388,11 @@ function makeRegionalFlight(departure,destination,aircraft,start,wind,waypoints)
       {name:departure.shortField?'沿跑道滑至起飛端':'轉入跑道',...holding}],
     taxiIndex:0,arrivalTaxi:null,phase:cold?'cold':air?'cruise':'takeoff',recorded:false,finished:false
   };
-  return aircraft.helicopter?configureHelicopterFlight(flight):flight;
+  const finalFlight=aircraft.helicopter?configureHelicopterFlight(flight):flight;
+  if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.initFlight){
+    SkyboundMissionSM.initFlight(finalFlight);
+  }
+  return finalFlight;
 }
 function makeCruiseTrial(departure,destination,aircraft,tailwind,fast=false,indicated=false){
   const heading=Math.atan2(destination.x-departure.x,departure.z-destination.z);
@@ -429,19 +433,32 @@ function updateClimbLesson(f,save){
   const lesson=f.climbLesson;
   if(f.ended||f.landed||f.fuel<=0){
     f.finished=true;
+    f.awaitingService=false;
     lesson.failed=true;
-    f.recorded=save(f,f.fuel<=0?'巡航練習失敗 · 燃油耗盡':'巡航練習失敗 · 中途接地');
+    const reason=f.fuel<=0?'巡航練習失敗 · 燃油耗盡':'巡航練習失敗 · 中途接地';
+    f.failReason=reason;
+    f.recorded=save(f,reason);
+    if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.fail) SkyboundMissionSM.fail(f,reason);
     return;
   }
-  if(!f.airborne) return;
+  if(!f.airborne){
+    if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.step) SkyboundMissionSM.step(f);
+    return;
+  }
   const speeds=flightSpeeds(f);
   const stable=Math.abs(f.y-35000*.3048)<60&&Math.abs(f.vy)<2&&
     Math.abs(speeds.mach-cruiseMachTarget(f))<.015&&!f.gear&&!f.flaps&&!f.spoilers;
   lesson.stable=stable?lesson.stable+simTick:0;
-  if(lesson.stable<60) return;
+  if(lesson.stable<60){
+    if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.step) SkyboundMissionSM.step(f);
+    return;
+  }
   f.finished=true;
-  f.recorded=save(f,'巡航練習完成 · Mach '+speeds.mach.toFixed(3)+' · GS '+
-    displayKmh(speeds.gs)+' km/h · 耗油 '+Math.round(f.fuelStart-f.fuel)+' kg');
+  f.awaitingService=false;
+  const result='巡航練習完成 · Mach '+speeds.mach.toFixed(3)+' · GS '+
+    displayKmh(speeds.gs)+' km/h · 耗油 '+Math.round(f.fuelStart-f.fuel)+' kg';
+  f.recorded=save(f,result);
+  if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.complete) SkyboundMissionSM.complete(f,result);
 }
 function startEngine(f,index){
   if(f.engines[index]){
@@ -454,18 +471,34 @@ function startEngine(f,index){
   return true;
 }
 function updateRegionalFlight(f,save=recordFlight){
-  if(f.aircraft.helicopter){updateHelicopterFlight(f,save);return;}
-  if(f.finished||f.tow) return;
+  if(f.aircraft.helicopter){
+    updateHelicopterFlight(f,save);
+    if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.step) SkyboundMissionSM.step(f);
+    return;
+  }
+  const syncSM=()=>{if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.step) SkyboundMissionSM.step(f);};
+  if(f.finished){
+    f.awaitingService=false;
+    syncSM();
+    return;
+  }
+  if(f.tow){syncSM();return;}
   if(f.climbLesson){updateClimbLesson(f,save);return;}
   if(f.ended){
     f.finished=true;
+    f.awaitingService=false;
+    const reason=f.failReason||(f.crashedBuilding?'碰撞建築物墜毀':f.fuel<=0?'燃油耗盡':'落地失敗');
+    f.failReason=reason;
     f.recorded=save(f,'落地失敗');
+    if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.fail) SkyboundMissionSM.fail(f,reason);
     return;
   }
   if(f.landed){
     if(f.approach&&f.lesson==='free'&&Math.hypot(f.vx,f.vz)<1&&f.parkingBrake){
       f.finished=true;
+      f.awaitingService=false;
       f.recorded=save(f,'降落練習完成');
+      if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.complete) SkyboundMissionSM.complete(f,'降落練習完成');
       return;
     }
     if(!f.arrivalTaxi){
@@ -485,16 +518,20 @@ function updateRegionalFlight(f,save=recordFlight){
         if(f.mission==='passenger'||f.mission==='cargo'){
           f.awaitingService=true;
           const done=!f.engines.some(Boolean)&&(f.mission==='passenger'?(f.service?f.service.delivered===f.passengers&&!f.service.door&&!f.bridge:f.bridge):f.loadedAtDeparture&&!f.pallets.some(Boolean)&&!f.noseDoor&&!f.sideDoor);
-          if(!done) return;
+          if(!done){syncSM();return;}
         }
         f.finished=true;
+        f.awaitingService=false;
         const completedRoute=f.waypoint===f.route.length-1;
         const contractReady=completedRoute&&(!f.range||f.range.hit)&&(f.contract?.kind!=='cargo'||f.contract.cargoAtTakeoff>0);
         const result=f.contract?(contractReady?'任務完成':'航段或貨運條件未完成'):f.mission?'任務完成':'已落地並停妥';
         if(f.contract) f.contract.result=result;
         f.recorded=save(f,result);
+        if(typeof SkyboundMissionSM!=='undefined'&&SkyboundMissionSM.complete) SkyboundMissionSM.complete(f,result);
+        return;
       }
     }
+    syncSM();
     return;
   }
   if(f.airborne){
@@ -502,17 +539,19 @@ function updateRegionalFlight(f,save=recordFlight){
       f.contract.cargoAtTakeoff=cargoBalance(f).mass;
     }
     f.phase=!f.cruiseTrial&&f.waypoint>=f.route.length-1?'approach':'cruise';
-    if(f.mission==='fighter'&&f.waypoint===0&&f.y<610) return;
+    if(f.mission==='fighter'&&f.waypoint===0&&f.y<610){syncSM();return;}
     const target=f.route[f.waypoint];
     if(f.waypoint<f.route.length-1&&Math.hypot(f.x-target.x,f.z-target.z)<(f.waypoint===f.route.length-2?1100:1900)) f.waypoint++;
+    syncSM();
     return;
   }
-  if(f.start!=='cold') return;
-  if(!f.engines.some(Boolean)){f.phase='cold';return;}
-  if(f.taxiIndex>=f.taxi.length){f.phase='takeoff';return;}
+  if(f.start!=='cold'){syncSM();return;}
+  if(!f.engines.some(Boolean)){f.phase='cold';syncSM();return;}
+  if(f.taxiIndex>=f.taxi.length){f.phase='takeoff';syncSM();return;}
   f.phase='taxi';
   const target=f.taxi[f.taxiIndex];
   if(Math.hypot(f.x-target.x,f.z-target.z)<16){ f.taxiIndex++; if(f.taxiIndex===f.taxi.length) f.phase="takeoff"; }
+  syncSM();
 }
 function stopNavigation(f){
   if(f.hold?.speedBrake) f.spoilers=false;

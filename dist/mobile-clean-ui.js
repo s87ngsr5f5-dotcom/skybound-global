@@ -30,6 +30,12 @@
         btn.classList.toggle('mob-mode-active', active);
         btn.setAttribute('aria-pressed', String(active));
       });
+      const curHudMode = window.SkyboundOW20UI?.getHudMode?.() || document.body?.dataset?.hudMode || 'standard';
+      extras.querySelectorAll('[data-mob-hud-mode]').forEach((btn) => {
+        const active = btn.dataset.mobHudMode === curHudMode;
+        btn.classList.toggle('mob-mode-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
     }
 
     // 1. Group #mobileExtras into crisp scannable section cards (moving existing buttons without cloning)
@@ -52,13 +58,13 @@
       // Card 1: Land / Air Mode Switch
       const modeCard = document.createElement('div');
       modeCard.className = 'mob-drawer-section';
-      modeCard.innerHTML = '<div class="mob-drawer-title">模式切換（陸空探索）</div><div class="mob-drawer-grid"></div>';
+      modeCard.innerHTML = '<div class="mob-drawer-title">模式切換</div><div class="mob-drawer-grid"></div>';
       const modeGrid = modeCard.querySelector('.mob-drawer-grid');
       const modeDefs = [
-        { key: 'flight', label: '✈️ 飛行', action: () => window.SkyboundGroundExplorer?.setMode?.('flight') },
-        { key: 'drive', label: '🚗 開車', action: () => window.SkyboundGroundExplorer?.setMode?.('drive') },
-        { key: 'walk', label: '🚶 走路', action: () => window.SkyboundGroundExplorer?.setMode?.('walk') },
-        { key: 'terminal', label: '🏢 航廈', action: () => window.SkyboundGroundExplorer?.enterAirportTerminal?.() }
+        { key: 'flight', label: '飛行', action: () => window.SkyboundGroundExplorer?.setMode?.('flight') },
+        { key: 'drive', label: '開車', action: () => window.SkyboundGroundExplorer?.setMode?.('drive') },
+        { key: 'walk', label: '走路', action: () => window.SkyboundGroundExplorer?.setMode?.('walk') },
+        { key: 'terminal', label: '航廈', action: () => window.SkyboundGroundExplorer?.enterAirportTerminal?.() }
       ];
       for (const m of modeDefs) {
         const b = document.createElement('button');
@@ -73,6 +79,29 @@
         modeGrid.appendChild(b);
       }
 
+      // Card 1b: HUD Display Mode (immersive / standard / full)
+      const hudModeCard = document.createElement('div');
+      hudModeCard.className = 'mob-drawer-section';
+      hudModeCard.innerHTML = '<div class="mob-drawer-title">HUD 顯示模式</div><div class="mob-drawer-grid cols-3"></div>';
+      const hudModeGrid = hudModeCard.querySelector('.mob-drawer-grid');
+      const hudModeDefs = [
+        { key: 'immersive', label: '沉浸' },
+        { key: 'standard', label: '標準' },
+        { key: 'full', label: '完整' }
+      ];
+      for (const hm of hudModeDefs) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = hm.label;
+        b.dataset.mobHudMode = hm.key;
+        b.addEventListener('click', () => {
+          window.SkyboundOW20UI?.setHudMode?.(hm.key);
+          if (document.body) document.body.dataset.hudMode = hm.key;
+          syncDrawerModeButtons();
+        });
+        hudModeGrid.appendChild(b);
+      }
+
       // Card 2: Flight Controls & Instruments
       const flightCard = document.createElement('div');
       flightCard.className = 'mob-drawer-section';
@@ -84,7 +113,7 @@
       toggleRadarBtn.id = 'mobileToggleRadar';
       const updateRadarBtnText = () => {
         const hidden = document.body.classList.contains('mobile-hide-mini-radar');
-        toggleRadarBtn.textContent = hidden ? '📡 顯示雷達' : '📡 隱藏雷達';
+        toggleRadarBtn.textContent = hidden ? '顯示雷達' : '隱藏雷達';
         toggleRadarBtn.setAttribute('aria-pressed', String(!hidden));
       };
       updateRadarBtnText();
@@ -138,14 +167,14 @@
         helpAccordion = document.createElement('details');
         helpAccordion.className = 'mob-help-accordion';
         const sum = document.createElement('summary');
-        sum.textContent = '📖 手機操控說明';
+        sum.textContent = '手機操控說明';
         helpAccordion.appendChild(sum);
         helpAccordion.appendChild(mobileHelpP);
       }
 
       // Re-assemble extras cleanly
       extras.prepend(headerRow);
-      headerRow.after(modeCard, flightCard, netCard, sysCard);
+      headerRow.after(modeCard, hudModeCard, flightCard, netCard, sysCard);
       if (motionStatus) sysCard.after(motionStatus);
       if (helpAccordion) extras.appendChild(helpAccordion);
 
@@ -157,17 +186,17 @@
       syncDrawerModeButtons();
     }
 
-    // 2. Add compact Expand/Collapse button ("⋯ 更多" / "✕ 收合") to #touchQuick
+    // 2. Add compact Expand/Collapse button ("更多" / "收合") to #touchQuick
     if (touchQuick && !document.getElementById('touchQuickMoreBtn')) {
       const moreQuickBtn = document.createElement('button');
       moreQuickBtn.type = 'button';
       moreQuickBtn.id = 'touchQuickMoreBtn';
-      moreQuickBtn.textContent = '⋯ 更多';
+      moreQuickBtn.textContent = '更多';
       moreQuickBtn.setAttribute('aria-expanded', 'false');
       moreQuickBtn.addEventListener('click', (e) => {
         e.preventDefault();
         const expanded = touchQuick.classList.toggle('expanded');
-        moreQuickBtn.textContent = expanded ? '✕ 收合' : '⋯ 更多';
+        moreQuickBtn.textContent = expanded ? '收合' : '更多';
         moreQuickBtn.setAttribute('aria-expanded', String(expanded));
       });
       const combatBar = document.getElementById('touchCombatBar');

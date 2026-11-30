@@ -1,0 +1,606 @@
+'use strict';
+/**
+ * SKYBOUND 2.0 — 3D Performance Presets, Adaptive Resolution, LOD/Frustum/Instancing Helpers,
+ * WebGL Context Recovery, and Toggleable Diagnostics Panel (`window.SkyboundPerf`)
+ */
+(function (root) {
+  const QUALITY_PRESETS = {
+    low: {
+      id: 'low',
+      canonical: 'low',
+      label: '流暢 (Low)',
+      pixelRatioCap: 0.75,
+      mobilePixelRatioCap: 0.75,
+      shadowsEnabled: false,
+      shadowMapSize: 512,
+      maxAnisotropy: 2,
+      textureResolutionScale: 0.5,
+      trafficBudget: 16,
+      cityRadiusScale: 0.65,
+      lodBias: 0.65,
+      adaptiveMinScale: 0.72,
+      adaptiveMaxScale: 1.0,
+      satelliteRingTiles: 0
+    },
+    medium: {
+      id: 'medium',
+      canonical: 'medium',
+      alias: 'satellite',
+      label: '衛星中畫質 (Medium)',
+      pixelRatioCap: 1.15,
+      mobilePixelRatioCap: 1.0,
+      shadowsEnabled: true,
+      shadowMapSize: 1024,
+      maxAnisotropy: 4,
+      textureResolutionScale: 0.75,
+      trafficBudget: 28,
+      cityRadiusScale: 0.85,
+      lodBias: 0.85,
+      adaptiveMinScale: 0.82,
+      adaptiveMaxScale: 1.0,
+      satelliteRingTiles: 5
+    },
+    auto: {
+      id: 'auto',
+      canonical: 'auto',
+      alias: 'balanced',
+      label: '自動平衡 (Auto)',
+      pixelRatioCap: 1.5,
+      mobilePixelRatioCap: 1.25,
+      shadowsEnabled: true,
+      shadowMapSize: 1536,
+      maxAnisotropy: 8,
+      textureResolutionScale: 0.9,
+      trafficBudget: 44,
+      cityRadiusScale: 1.0,
+      lodBias: 1.0,
+      adaptiveMinScale: 0.88,
+      adaptiveMaxScale: 1.0,
+      satelliteRingTiles: 4
+    },
+    high: {
+      id: 'high',
+      canonical: 'high',
+      label: '精細 (High)',
+      pixelRatioCap: 2.0,
+      mobilePixelRatioCap: 1.5,
+      shadowsEnabled: true,
+      shadowMapSize: 2048,
+      maxAnisotropy: 12,
+      textureResolutionScale: 1.0,
+      trafficBudget: 64,
+      cityRadiusScale: 1.15,
+      lodBias: 1.15,
+      adaptiveMinScale: 0.88,
+      adaptiveMaxScale: 1.0,
+      satelliteRingTiles: 6
+    },
+    ultra: {
+      id: 'ultra',
+      canonical: 'ultra',
+      label: '極致 (Ultra)',
+      pixelRatioCap: 2.0,
+      mobilePixelRatioCap: 1.5,
+      shadowsEnabled: true,
+      shadowMapSize: 2048,
+      maxAnisotropy: 16,
+      textureResolutionScale: 1.0,
+      trafficBudget: 84,
+      cityRadiusScale: 1.35,
+      lodBias: 1.35,
+      adaptiveMinScale: 0.92,
+      adaptiveMaxScale: 1.0,
+      satelliteRingTiles: 9
+    }
+  };
+
+  const QUALITY_ALIASES = {
+    low: 'low',
+    medium: 'medium',
+    satellite: 'medium',
+    auto: 'auto',
+    balanced: 'auto',
+    high: 'high',
+    ultra: 'ultra'
+  };
+
+  function normalizeQuality(quality) {
+    const key = String(quality || 'auto').trim().toLowerCase();
+    return QUALITY_ALIASES[key] || 'auto';
+  }
+
+  function getQualityProfile(quality, isMobile = false) {
+    const canonical = normalizeQuality(quality);
+    const base = QUALITY_PRESETS[canonical] || QUALITY_PRESETS.auto;
+    const cap = isMobile ? base.mobilePixelRatioCap : base.pixelRatioCap;
+    return {
+      ...base,
+      requested: quality || canonical,
+      effectivePixelRatioCap: cap,
+      effectiveShadowMapSize: isMobile ? Math.min(1024, base.shadowMapSize) : base.shadowMapSize,
+      effectiveTrafficBudget: isMobile ? Math.max(10, Math.round(base.trafficBudget * 0.6)) : base.trafficBudget
+    };
+  }
+
+  function getPresetList() {
+    return [
+      { id: 'low', htmlValue: 'low', label: QUALITY_PRESETS.low.label },
+      { id: 'medium', htmlValue: 'satellite', label: QUALITY_PRESETS.medium.label },
+      { id: 'auto', htmlValue: 'balanced', label: QUALITY_PRESETS.auto.label },
+      { id: 'high', htmlValue: 'high', label: QUALITY_PRESETS.high.label },
+      { id: 'ultra', htmlValue: 'ultra', label: QUALITY_PRESETS.ultra.label }
+    ];
+  }
+
+  function createAdaptiveResolutionController(opts = {}) {
+    let scale = 1.0;
+    let frameSum = 0;
+    let frameCount = 0;
+    let nextReviewAt = 0;
+    const reviewIntervalMs = opts.reviewIntervalMs || 2200;
+
+    return {
+      getScale: () => scale,
+      reset(nowMs = 0) {
+        scale = 1.0;
+        frameSum = 0;
+        frameCount = 0;
+        nextReviewAt = nowMs + reviewIntervalMs;
+      },
+      step(frameTimeMs, quality, nowMs) {
+        const profile = getQualityProfile(quality);
+        const minScale = opts.minScale ?? profile.adaptiveMinScale;
+        const maxScale = opts.maxScale ?? profile.adaptiveMaxScale;
+        const clampedDt = Math.max(1, Math.min(250, Number(frameTimeMs) || 16.7));
+        frameSum += clampedDt;
+        frameCount++;
+        if (nowMs < nextReviewAt || frameCount < 10) {
+          return { scale, changed: false, avgFrameMs: frameSum / Math.max(1, frameCount) };
+        }
+        const avg = frameSum / frameCount;
+        let next = scale;
+        if (avg > 42) next = Math.max(minScale, Number((scale - 0.06).toFixed(3)));
+        else if (avg < 22) next = Math.min(maxScale, Number((scale + 0.04).toFixed(3)));
+        const changed = Math.abs(next - scale) > 0.001;
+        scale = next;
+        frameSum = 0;
+        frameCount = 0;
+        nextReviewAt = nowMs + reviewIntervalMs;
+        return { scale, changed, avgFrameMs: avg };
+      }
+    };
+  }
+
+  // Zero-allocation Frustum Culler helper
+  function createFrustumCuller(THREE_REF) {
+    const T = THREE_REF || (typeof THREE !== 'undefined' ? THREE : null);
+    if (!T || !T.Frustum || !T.Matrix4) {
+      return {
+        update() {},
+        isBoxVisible() { return true; },
+        isSphereVisible() { return true; }
+      };
+    }
+    const frustum = new T.Frustum();
+    const projScreenMatrix = new T.Matrix4();
+    const box = new T.Box3();
+    const sphere = new T.Sphere();
+    return {
+      update(camera) {
+        if (!camera) return;
+        camera.updateMatrixWorld();
+        projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(projScreenMatrix);
+      },
+      isBoxVisible(minX, minY, minZ, maxX, maxY, maxZ) {
+        box.min.set(minX, minY, minZ);
+        box.max.set(maxX, maxY, maxZ);
+        return frustum.intersectsBox(box);
+      },
+      isSphereVisible(x, y, z, radius) {
+        sphere.center.set(x, y, z);
+        sphere.radius = radius;
+        return frustum.intersectsSphere(sphere);
+      }
+    };
+  }
+
+  // LOD distance helper
+  function applyLOD(object3D, distanceSq, thresholds = {}) {
+    if (!object3D) return 'none';
+    const nearSq = (thresholds.near ?? 1500) ** 2;
+    const midSq = (thresholds.mid ?? 6000) ** 2;
+    const farSq = (thresholds.far ?? 22000) ** 2;
+    const bias = thresholds.lodBias || 1;
+    const adjDistSq = distanceSq / Math.max(0.25, bias * bias);
+
+    if (adjDistSq > farSq) {
+      object3D.visible = false;
+      return 'culled';
+    }
+    object3D.visible = true;
+    const ud = object3D.userData;
+    if (ud) {
+      if (ud.closeDetails) ud.closeDetails.visible = adjDistSq <= nearSq;
+      if (ud.midDetails) ud.midDetails.visible = adjDistSq <= midSq;
+    }
+    return adjDistSq <= nearSq ? 'high' : adjDistSq <= midSq ? 'mid' : 'low';
+  }
+
+  // Reusable InstancedMesh batch helper (zero per-frame matrix allocations)
+  function createInstancedBatch(THREE_REF, geometry, material, maxCount) {
+    const T = THREE_REF || (typeof THREE !== 'undefined' ? THREE : null);
+    if (!T || !T.InstancedMesh) return null;
+    const mesh = new T.InstancedMesh(geometry, material, maxCount);
+    mesh.instanceMatrix.setUsage?.(T.DynamicDrawUsage || 35048);
+    const dummy = new T.Object3D();
+    const tmpColor = new T.Color();
+    return {
+      mesh,
+      maxCount,
+      setTransformAt(index, x, y, z, rotY = 0, sx = 1, sy = 1, sz = 1) {
+        if (index < 0 || index >= maxCount) return;
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(sx, sy, sz);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+      },
+      setColorAt(index, hexOrColor) {
+        if (index < 0 || index >= maxCount || typeof mesh.setColorAt !== 'function') return;
+        tmpColor.set(hexOrColor);
+        mesh.setColorAt(index, tmpColor);
+      },
+      commit(activeCount) {
+        mesh.count = Math.max(0, Math.min(maxCount, activeCount));
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      },
+      dispose() {
+        try { geometry?.dispose?.(); } catch {}
+        try { material?.dispose?.(); } catch {}
+        if (mesh.parent) mesh.parent.remove(mesh);
+      }
+    };
+  }
+
+  function createPerfDiagnostics() {
+    const state = {
+      quality: 'auto',
+      resolutionScale: 1.0,
+      fps: 0,
+      frameTimeMs: 16.7,
+      p95FrameTimeMs: 16.7,
+      drawCalls: 0,
+      triangles: 0,
+      geometries: 0,
+      textures: 0,
+      heapUsedMB: null,
+      heapLimitMB: null,
+      contextLost: false,
+      contextLostCount: 0,
+      panelVisible: false,
+      adaptiveCtrl: createAdaptiveResolutionController(),
+      frameRing: new Float32Array(60),
+      frameRingIdx: 0,
+      frameRingFilled: 0,
+      fpsFrames: 0,
+      fpsWindowStart: 0,
+      lastDomUpdateAt: 0,
+      attachedCanvas: null,
+      lostHandler: null,
+      restoredHandler: null,
+      keyHandler: null,
+      panelEl: null,
+      bannerEl: null,
+      callbacks: {
+        onContextLost: null,
+        onContextRestored: null,
+        onSafeMode: null,
+        onFallback2D: null
+      }
+    };
+
+    function ensureStyles() {
+      if (typeof document === 'undefined' || document.getElementById('skyboundPerfStyles')) return;
+      const style = document.createElement('style');
+      style.id = 'skyboundPerfStyles';
+      style.textContent = `
+        #perfDiagPanel{position:fixed;left:12px;bottom:12px;z-index:85;min-width:236px;max-width:290px;background:rgba(10,16,24,0.9);border:1px solid rgba(110,195,240,0.35);border-radius:10px;padding:10px 12px;color:#e6f4fc;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 10px 28px rgba(0,0,0,0.55);pointer-events:auto}
+        #perfDiagPanel .perf-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700;color:#7dd3fc}
+        #perfDiagPanel .perf-close{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.18);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;cursor:pointer}
+        #perfDiagPanel .perf-grid{display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+        #perfDiagPanel .perf-k{color:#94a3b8}
+        #perfDiagPanel .perf-v{color:#f8fafc;font-weight:700;text-align:right}
+        #perfDiagPanel .perf-v.warn{color:#fbbf24}
+        #perfDiagPanel .perf-v.bad{color:#f87171}
+        #webglRecoveryBanner{position:fixed;inset:0;z-index:120;background:rgba(6,12,20,0.88);display:grid;place-items:center;padding:18px}
+        #webglRecoveryBanner[hidden]{display:none!important}
+        .webgl-recovery-card{max-width:420px;width:100%;background:#0f1b29;border:1px solid rgba(248,113,113,0.55);border-radius:14px;padding:18px 20px;color:#f1f5f9;box-shadow:0 20px 50px rgba(0,0,0,0.65);text-align:center}
+        .webgl-recovery-card h3{margin:0 0 8px;font-size:17px;color:#fca5a5}
+        .webgl-recovery-card p{margin:0 0 14px;font-size:13px;color:#cbd5e1;line-height:1.5}
+        .webgl-recovery-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+        .webgl-recovery-actions button{padding:8px 12px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid rgba(148,163,184,0.35);background:#1e3a52;color:#f8fafc}
+        .webgl-recovery-actions button.primary{background:#f8c751;color:#111827;border:none}
+      `;
+      (document.head || document.documentElement).appendChild(style);
+    }
+
+    function ensurePanel() {
+      if (typeof document === 'undefined') return null;
+      if (state.panelEl && document.body?.contains(state.panelEl)) return state.panelEl;
+      ensureStyles();
+      let el = document.getElementById('perfDiagPanel');
+      if (!el) {
+        el = document.createElement('aside');
+        el.id = 'perfDiagPanel';
+        el.hidden = !state.panelVisible;
+        el.setAttribute('aria-label', '效能診斷面板');
+        el.innerHTML = `
+          <div class="perf-head"><span>⚡ 效能診斷 (F9)</span><button type="button" class="perf-close" aria-label="關閉診斷">✕</button></div>
+          <div class="perf-grid">
+            <span class="perf-k">畫質 / 縮放</span><span class="perf-v" data-perf="quality">-</span>
+            <span class="perf-k">FPS</span><span class="perf-v" data-perf="fps">-</span>
+            <span class="perf-k">幀時間 / P95</span><span class="perf-v" data-perf="frametime">-</span>
+            <span class="perf-k">Draw Calls</span><span class="perf-v" data-perf="calls">-</span>
+            <span class="perf-k">Triangles</span><span class="perf-v" data-perf="tris">-</span>
+            <span class="perf-k">Geo / Tex</span><span class="perf-v" data-perf="mem">-</span>
+            <span class="perf-k">JS Heap</span><span class="perf-v" data-perf="heap">-</span>
+          </div>
+        `;
+        el.querySelector('.perf-close').onclick = () => hidePanel();
+        document.body?.appendChild(el);
+      }
+      state.panelEl = el;
+      return el;
+    }
+
+    function ensureBanner() {
+      if (typeof document === 'undefined') return null;
+      if (state.bannerEl && document.body?.contains(state.bannerEl)) return state.bannerEl;
+      ensureStyles();
+      let el = document.getElementById('webglRecoveryBanner');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'webglRecoveryBanner';
+        el.hidden = true;
+        el.setAttribute('role', 'alert');
+        el.innerHTML = `
+          <div class="webgl-recovery-card">
+            <h3>WebGL 3D 渲染內容已中斷</h3>
+            <p id="webglRecoveryText">偵測到顯示卡重置或瀏覽器釋放了 WebGL 內容。系統正在嘗試自動恢復，您也可切換安全模式或 2D 儀表。</p>
+            <div class="webgl-recovery-actions">
+              <button type="button" id="webglRetryBtn">重新載入頁面</button>
+              <button type="button" id="webglSafeBtn">低畫質安全模式</button>
+              <button type="button" id="webgl2DBtn" class="primary">切換 2D 儀表飛行</button>
+            </div>
+          </div>
+        `;
+        el.querySelector('#webglRetryBtn').onclick = () => {
+          if (typeof location !== 'undefined') location.reload();
+        };
+        el.querySelector('#webglSafeBtn').onclick = () => {
+          try { localStorage.setItem('skybound-quality', 'low'); } catch {}
+          if (typeof state.callbacks.onSafeMode === 'function') state.callbacks.onSafeMode();
+          else if (typeof root.SkyboundBoot?.triggerSafeMode === 'function') root.SkyboundBoot.triggerSafeMode();
+          el.hidden = true;
+        };
+        el.querySelector('#webgl2DBtn').onclick = () => {
+          el.hidden = true;
+          if (typeof state.callbacks.onFallback2D === 'function') {
+            state.callbacks.onFallback2D();
+            return;
+          }
+          const btn2D = document.getElementById('start2D');
+          if (btn2D && typeof btn2D.onclick === 'function') {
+            btn2D.click();
+          } else if (typeof location !== 'undefined') {
+            const u = new URL(location.href);
+            u.searchParams.set('mode', '2d');
+            location.replace(u.href);
+          }
+        };
+        document.body?.appendChild(el);
+      }
+      state.bannerEl = el;
+      return el;
+    }
+
+    function renderPanel() {
+      if (!state.panelVisible || typeof document === 'undefined') return;
+      const el = ensurePanel();
+      if (!el) return;
+      el.hidden = false;
+      const setVal = (key, text, cls) => {
+        const node = el.querySelector(`[data-perf="${key}"]`);
+        if (!node) return;
+        node.textContent = text;
+        node.className = 'perf-v' + (cls ? ' ' + cls : '');
+      };
+      setVal('quality', `${state.quality} · ${(state.resolutionScale * 100).toFixed(0)}%`);
+      const fpsCls = state.fps > 0 && state.fps < 20 ? 'bad' : state.fps > 0 && state.fps < 35 ? 'warn' : '';
+      setVal('fps', state.fps > 0 ? `${state.fps.toFixed(1)}` : '--', fpsCls);
+      setVal('frametime', `${state.frameTimeMs.toFixed(1)} / ${state.p95FrameTimeMs.toFixed(1)} ms`);
+      setVal('calls', String(state.drawCalls));
+      setVal('tris', state.triangles >= 1000 ? `${(state.triangles / 1000).toFixed(1)}k` : String(state.triangles));
+      setVal('mem', `${state.geometries} / ${state.textures}`);
+      setVal('heap', state.heapUsedMB !== null ? `${state.heapUsedMB.toFixed(1)} / ${state.heapLimitMB.toFixed(0)} MB` : 'N/A');
+    }
+
+    function computeP95() {
+      const len = Math.min(state.frameRingFilled, state.frameRing.length);
+      if (len === 0) return state.frameTimeMs;
+      const copy = Array.from(state.frameRing.subarray(0, len)).sort((a, b) => a - b);
+      return copy[Math.min(len - 1, Math.floor(len * 0.95))];
+    }
+
+    function recordFrame(renderer, frameTimeMs, nowMs, quality) {
+      const now = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const dt = Math.max(0.5, Math.min(500, Number(frameTimeMs) || 16.7));
+      if (quality) state.quality = normalizeQuality(quality);
+
+      state.frameTimeMs = state.frameTimeMs * 0.85 + dt * 0.15;
+      state.frameRing[state.frameRingIdx] = dt;
+      state.frameRingIdx = (state.frameRingIdx + 1) % state.frameRing.length;
+      if (state.frameRingFilled < state.frameRing.length) state.frameRingFilled++;
+
+      state.fpsFrames++;
+      if (!state.fpsWindowStart) state.fpsWindowStart = now;
+      const elapsed = now - state.fpsWindowStart;
+      if (elapsed >= 500) {
+        state.fps = (state.fpsFrames * 1000) / elapsed;
+        state.fpsFrames = 0;
+        state.fpsWindowStart = now;
+        state.p95FrameTimeMs = computeP95();
+      }
+
+      if (renderer && renderer.info) {
+        state.drawCalls = renderer.info.render?.calls ?? 0;
+        state.triangles = renderer.info.render?.triangles ?? 0;
+        state.geometries = renderer.info.memory?.geometries ?? 0;
+        state.textures = renderer.info.memory?.textures ?? 0;
+      }
+
+      if (typeof performance !== 'undefined' && performance.memory) {
+        const mb = 1024 * 1024;
+        state.heapUsedMB = performance.memory.usedJSHeapSize / mb;
+        state.heapLimitMB = performance.memory.jsHeapSizeLimit / mb;
+      }
+
+      if (state.panelVisible && now - state.lastDomUpdateAt >= 250) {
+        state.lastDomUpdateAt = now;
+        renderPanel();
+      }
+      return getMetrics();
+    }
+
+    function attachRenderer(renderer, callbacks = {}) {
+      if (callbacks.onContextLost) state.callbacks.onContextLost = callbacks.onContextLost;
+      if (callbacks.onContextRestored) state.callbacks.onContextRestored = callbacks.onContextRestored;
+      if (callbacks.onSafeMode) state.callbacks.onSafeMode = callbacks.onSafeMode;
+      if (callbacks.onFallback2D) state.callbacks.onFallback2D = callbacks.onFallback2D;
+
+      const canvas = renderer?.domElement;
+      detachRenderer();
+      if (canvas && typeof canvas.addEventListener === 'function') {
+        state.attachedCanvas = canvas;
+        state.lostHandler = event => {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          state.contextLost = true;
+          state.contextLostCount++;
+          const banner = ensureBanner();
+          if (banner) banner.hidden = false;
+          if (typeof state.callbacks.onContextLost === 'function') {
+            try { state.callbacks.onContextLost(event); } catch {}
+          }
+        };
+        state.restoredHandler = event => {
+          state.contextLost = false;
+          if (state.bannerEl) state.bannerEl.hidden = true;
+          if (renderer && renderer.shadowMap) renderer.shadowMap.needsUpdate = true;
+          if (typeof state.callbacks.onContextRestored === 'function') {
+            try { state.callbacks.onContextRestored(event); } catch {}
+          }
+        };
+        canvas.addEventListener('webglcontextlost', state.lostHandler, false);
+        canvas.addEventListener('webglcontextrestored', state.restoredHandler, false);
+      }
+
+      if (typeof root.addEventListener === 'function' && !state.keyHandler) {
+        state.keyHandler = e => {
+          if (e.code === 'F9' && !e.repeat) {
+            e.preventDefault?.();
+            togglePanel();
+          }
+        };
+        root.addEventListener('keydown', state.keyHandler);
+      }
+    }
+
+    function detachRenderer() {
+      if (state.attachedCanvas) {
+        if (state.lostHandler) state.attachedCanvas.removeEventListener('webglcontextlost', state.lostHandler, false);
+        if (state.restoredHandler) state.attachedCanvas.removeEventListener('webglcontextrestored', state.restoredHandler, false);
+        state.attachedCanvas = null;
+        state.lostHandler = null;
+        state.restoredHandler = null;
+      }
+    }
+
+    function showPanel() {
+      state.panelVisible = true;
+      renderPanel();
+    }
+
+    function hidePanel() {
+      state.panelVisible = false;
+      if (state.panelEl) state.panelEl.hidden = true;
+    }
+
+    function togglePanel(force) {
+      const next = typeof force === 'boolean' ? force : !state.panelVisible;
+      if (next) showPanel();
+      else hidePanel();
+      return state.panelVisible;
+    }
+
+    function setResolutionScale(scale) {
+      state.resolutionScale = Math.max(0.5, Math.min(2.0, Number(scale) || 1.0));
+    }
+
+    function getMetrics() {
+      return {
+        quality: state.quality,
+        resolutionScale: state.resolutionScale,
+        fps: Number(state.fps.toFixed(1)),
+        frameTimeMs: Number(state.frameTimeMs.toFixed(2)),
+        p95FrameTimeMs: Number(state.p95FrameTimeMs.toFixed(2)),
+        drawCalls: state.drawCalls,
+        triangles: state.triangles,
+        geometries: state.geometries,
+        textures: state.textures,
+        heapUsedMB: state.heapUsedMB !== null ? Number(state.heapUsedMB.toFixed(2)) : null,
+        heapLimitMB: state.heapLimitMB !== null ? Number(state.heapLimitMB.toFixed(2)) : null,
+        contextLost: state.contextLost,
+        contextLostCount: state.contextLostCount,
+        panelVisible: state.panelVisible
+      };
+    }
+
+    function destroy() {
+      detachRenderer();
+      if (state.keyHandler && typeof root.removeEventListener === 'function') {
+        root.removeEventListener('keydown', state.keyHandler);
+        state.keyHandler = null;
+      }
+      state.panelEl?.remove?.();
+      state.bannerEl?.remove?.();
+      state.panelEl = null;
+      state.bannerEl = null;
+    }
+
+    return {
+      QUALITY_PRESETS,
+      normalizeQuality,
+      getQualityProfile,
+      getPresetList,
+      createAdaptiveResolutionController,
+      createFrustumCuller,
+      applyLOD,
+      createInstancedBatch,
+      attachRenderer,
+      detachRenderer,
+      recordFrame,
+      setResolutionScale,
+      showPanel,
+      hidePanel,
+      togglePanel,
+      getMetrics,
+      destroy
+    };
+  }
+
+  const instance = createPerfDiagnostics();
+  root.SkyboundPerf = instance;
+  if (typeof module !== 'undefined') module.exports = instance;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -4493,3 +4493,31 @@ const rewardVisuals={
  f22a:{rectangularNozzle:true,finCant:.36,twinTail:true,sideIntakes:true,visualRevision:'reward-074'}
 };
 for(const plane of fleet)Object.assign(plane,rewardVisuals[plane.id]||{});
+
+// Physics provenance & category flight-envelope differentiation across all 100 fleet aircraft.
+for(const plane of fleet){
+  if(!plane.physicsSource){
+    plane.physicsSource = (plane.performanceStatus && plane.performanceStatus.includes('近似'))
+      ? 'game-approx'
+      : 'calibrated';
+  }
+  if(plane.helicopter) continue;
+  if(!Number.isFinite(plane.rollRate)){
+    if(plane.id === 'extra330') plane.rollRate = 2.85;
+    else if(plane.id === 'pc21') plane.rollRate = 2.35;
+    else if(plane.role === 'fighter') plane.rollRate = ['f22a','su27','rafalec','typhoon','gripenc'].includes(plane.id) ? 3.35 : 3.05;
+    else if(plane.category === 'trainer') plane.rollRate = 1.15;
+    else if(plane.category === 'prop' || plane.turboprop) plane.rollRate = plane.mass > 10000 ? 0.85 : 1.35;
+    else if(plane.category === 'business') plane.rollRate = plane.mass > 20000 ? 0.92 : 1.45;
+    else if(plane.role === 'cargo') plane.rollRate = plane.mass > 150000 ? 0.65 : 0.74;
+    else if(plane.role === 'passenger') plane.rollRate = plane.mass > 150000 ? 0.68 : 0.78;
+  }
+  if(!Number.isFinite(plane.crosswindResponse)){
+    if(plane.role === 'fighter') plane.crosswindResponse = 0.82;
+    else if(plane.category === 'trainer' || plane.category === 'prop' || plane.turboprop) plane.crosswindResponse = 1.12;
+    else if(plane.category === 'business') plane.crosswindResponse = 0.95;
+    else if(plane.role === 'cargo' || plane.role === 'passenger') plane.crosswindResponse = 0.86;
+    else plane.crosswindResponse = 1.0;
+  }
+}
+

@@ -4,28 +4,28 @@ const helicopterProfile = {
   ...trainer, id: 'sh6', name: 'SKYBOUND H6 · 巡遊直升機', type: '單發渦軸直升機 · 總距／懸停',
   helicopter: true, mass: 1900, missionFuel: 280, geometry: [5.8, .90, 5.25, .15, 1, 0], gearHeight: 1.40,
   rotation: 0, approach: 45, retract: false, jet: false, flapLift: [0, 0, 0], flapDrag: [0, 0, 0], glass: true,
-  speedBonus: 1.4, dragCoeff: 0.015
+  speedBonus: 1.4, dragCoeff: 0.015, physicsSource: 'game-approx'
 };
 
 const aw101Profile = {
   ...trainer, id: 'aw101', name: 'AW101 Merlin · 搜救巡邏直升機', type: '三發重型多用途搜救直升機 · 3D 擬真模型',
   helicopter: true, mass: 9300, missionFuel: 1200, geometry: [11.2, 1.8, 9.4, .3, 1, 0], gearHeight: 2.10,
   rotation: 0, approach: 55, retract: true, jet: false, flapLift: [0, 0, 0], flapDrag: [0, 0, 0], glass: true,
-  externalModel: 'models/ac_aw101.glb', speedBonus: 1.6, dragCoeff: 0.012
+  externalModel: 'models/ac_aw101.glb', speedBonus: 1.6, dragCoeff: 0.012, physicsSource: 'calibrated'
 };
 
 const uh60Profile = {
   ...trainer, id: 'uh60', name: 'UH-60M 黑鷹直升機 · 戰術搜救', type: '雙發戰術搜救直升機 · 國軍主力戰術機',
   helicopter: true, mass: 5350, missionFuel: 800, geometry: [9.6, 1.4, 8.2, .25, 1, 0], gearHeight: 1.75,
   rotation: 0, approach: 50, retract: false, jet: false, flapLift: [0, 0, 0], flapDrag: [0, 0, 0], glass: true,
-  speedBonus: 1.55, dragCoeff: 0.013
+  speedBonus: 1.55, dragCoeff: 0.013, physicsSource: 'calibrated'
 };
 
 const ah64Profile = {
   ...trainer, id: 'ah64', name: 'AH-64E 阿帕契守護者 · 重型攻擊直升機', type: '雙座重型武裝攻擊直升機 · 30mm 鏈砲／地獄火',
   helicopter: true, mass: 5160, missionFuel: 750, geometry: [8.8, 1.3, 7.3, .2, 1, 0], gearHeight: 1.65,
   rotation: 0, approach: 52, retract: false, jet: false, flapLift: [0, 0, 0], flapDrag: [0, 0, 0], glass: true,
-  speedBonus: 1.7, dragCoeff: 0.011
+  speedBonus: 1.7, dragCoeff: 0.011, physicsSource: 'calibrated'
 };
 
 fleet.push(helicopterProfile, aw101Profile, uh60Profile, ah64Profile);
@@ -36,6 +36,7 @@ function configureHelicopterFlight(f){
   f.fuel ??= f.aircraft.missionFuel; f.fuelStart ??= f.fuel;
   if(f.start === 'air'){
     f.power = .55; f.vx = f.vy = f.vz = 0; f.speed = 0;
+    f.ground = false; f.airborne = true;
     f.y = Math.max(480, (f.departure?.elevation || 0) + 460);
   } else if(f.start !== 'cold' && f.ground){
     f.parkingBrake = false;
@@ -50,31 +51,68 @@ function toggleHelicopterHover(f){
 }
 
 function stepHelicopter(f, input, dt = simTick){
-  if(f.ended || f.finished) return;
-  const g = 9.80665, wind = flightWind(f), density = atmosphere(f.y).density / 1.225;
-  const refMass = Math.max(1400, f.aircraft.mass || 1900);
-  const fuelRef = f.aircraft.missionFuel ?? 280;
-  const mass = Math.max(1100, refMass + ((f.fuel ?? fuelRef) - fuelRef));
+  if(!f || f.ended || f.finished) return;
+  if(!Number.isFinite(dt) || dt <= 0) return;
+  dt = limit(dt, 0, 0.1);
+  const safeNum = (v, fb = 0) => Number.isFinite(v) ? v : fb;
+  const terrainFn = f.regional ? regionalHeight : groundHeight;
+  const safeGround = (x, z) => {
+    try {
+      const h = terrainFn(safeNum(x, 0), safeNum(z, 0));
+      return Number.isFinite(h) ? h : 0;
+    } catch { return 0; }
+  };
+  const aircraft = f.aircraft || helicopterProfile;
+  const gearH = Math.max(0.4, safeNum(aircraft.gearHeight, 1.4));
+  const initFloor = safeGround(f.x, f.z) + gearH;
+  f.x = safeNum(f.x, 0); f.z = safeNum(f.z, 0); f.y = safeNum(f.y, initFloor);
+  f.vx = limit(safeNum(f.vx, 0), -250, 250);
+  f.vy = limit(safeNum(f.vy, 0), -250, 250);
+  f.vz = limit(safeNum(f.vz, 0), -250, 250);
+  f.heading = safeNum(f.heading, 0);
+  f.pitch = limit(safeNum(f.pitch, 0), -.60, .52);
+  f.bank = limit(safeNum(f.bank, 0), -.55, .55);
+  f.pitchRate = safeNum(f.pitchRate, 0);
+  f.bankRate = safeNum(f.bankRate, 0);
+  f.yawRate = safeNum(f.yawRate, 0);
+  f.power = limit(safeNum(f.power, 0), 0, 1);
+  f.elapsed = safeNum(f.elapsed, 0);
+
+  const g = 9.80665, wind = flightWind(f) || { x: 0, z: 0 }, density = Math.max(.2, atmosphere(f.y).density / 1.225);
+  const refMass = Math.max(600, safeNum(aircraft.mass, 1900));
+  const fuelRef = safeNum(aircraft.missionFuel, 280);
+  const mass = Math.max(500, refMass + (safeNum(f.fuel, fuelRef) - fuelRef));
+  const massScale = limit(Math.pow(1900 / refMass, 0.18), 0.78, 1.15);
+  const cyclicGain = limit(Math.pow(2200 / refMass, 0.14), 0.78, 1.18);
+  const spinTau = refMass > 6000 ? 3.0 : refMass < 1600 ? 1.8 : 2.2;
   f.elapsed += dt;
 
-  f.power = limit(f.power + (input.throttle || 0) * dt * .85, 0, 1);
-  const running = f.engines.some(Boolean) && f.fuel !== 0;
-  f.rotorRPM ??= f.start === 'cold' ? 0 : 1;
-  f.rotorRPM += ((running ? 1 : 0) - f.rotorRPM) * (1 - Math.exp(-dt / (running ? 2.2 : 7)));
+  const safeIn = input || {};
+  const inThrottle = limit(safeNum(safeIn.throttle, 0), -1, 1);
+  f.power = limit(f.power + inThrottle * dt * .85, 0, 1);
+  const engines = Array.isArray(f.engines) && f.engines.length ? f.engines : [true];
+  const running = engines.some(Boolean) && f.fuel !== 0;
+  f.rotorRPM = safeNum(f.rotorRPM, f.start === 'cold' ? 0 : 1);
+  f.rotorRPM = limit(f.rotorRPM + ((running ? 1 : 0) - f.rotorRPM) * (1 - Math.exp(-dt / (running ? spinTau : 7))), 0, 1.05);
 
   if(Number.isFinite(f.fuel)){
-    f.fuelFlow = running ? .016 + .040 * f.power : 0;
+    const baseBurn = 0.016 * Math.pow(refMass / 1900, 0.65);
+    const loadBurn = 0.040 * Math.pow(refMass / 1900, 0.75);
+    f.fuelFlow = running ? baseBurn + loadBurn * f.power : 0;
     f.fuel = Math.max(0, f.fuel - f.fuelFlow * dt);
-    if(f.fuel === 0){ f.fuelFlow = 0; f.engines.fill(false); f.hover = null; }
+    if(f.fuel === 0){ f.fuelFlow = 0; engines.fill(false); f.hover = null; }
   }
 
-  let pitch = input.pitch || 0, roll = input.roll || 0, rudder = input.rudder || 0;
+  let pitch = limit(safeNum(safeIn.pitch, 0), -1, 1);
+  let roll = limit(safeNum(safeIn.roll, 0), -1, 1);
+  let rudder = limit(safeNum(safeIn.rudder, 0), -1, 1);
   const sine = Math.sin(f.heading), cosine = Math.cos(f.heading);
-  const vx = f.vx - wind.x, vz = f.vz - wind.z;
+  const windX = safeNum(wind.x, 0), windZ = safeNum(wind.z, 0);
+  const vx = f.vx - windX, vz = f.vz - windZ;
   const forward = f.vx * sine - f.vz * cosine, right = f.vx * cosine + f.vz * sine;
 
   if(f.hover){
-    if(Math.abs(pitch) + Math.abs(roll) + Math.abs(rudder) + Math.abs(input.throttle || 0) > .15) f.hover = null;
+    if(Math.abs(pitch) + Math.abs(roll) + Math.abs(rudder) + Math.abs(inThrottle) > .15) f.hover = null;
     else{
       const ax = limit((f.hover.x - f.x) * .35 - f.vx * .9, -3, 3), az = limit((f.hover.z - f.z) * .35 - f.vz * .9, -3, 3);
       pitch = limit((ax * sine - az * cosine) / g / .28, -.8, .8);
@@ -85,28 +123,29 @@ function stepHelicopter(f, input, dt = simTick){
     }
   }
 
-  if(input.brake && !f.ground){ pitch = limit(-forward * .18, -1, 1); roll = limit(-right * .18, -1, 1); }
+  if(safeIn.brake && !f.ground){ pitch = limit(-forward * .18, -1, 1); roll = limit(-right * .18, -1, 1); }
 
-  // Forward pitch authority: responsive cyclic control for agile handling and cruising
-  const pTarget = -pitch * (pitch > 0 ? .42 : .34);
-  const bTarget = roll * .42;
+  // Forward pitch authority: responsive cyclic control scaled by helicopter class
+  const pTarget = -pitch * (pitch > 0 ? .42 : .34) * cyclicGain;
+  const bTarget = roll * .42 * cyclicGain;
   f.commandPitch = pTarget; f.commandBank = bTarget;
-  f.pitchRate += ((pTarget - f.pitch) * 16 - f.pitchRate * 7) * dt;
-  f.bankRate += ((bTarget - f.bank) * 15 - f.bankRate * 6) * dt;
+  f.pitchRate += ((pTarget - f.pitch) * (16 * cyclicGain) - f.pitchRate * 7) * dt;
+  f.bankRate += ((bTarget - f.bank) * (15 * cyclicGain) - f.bankRate * 6) * dt;
   f.pitch = limit(f.pitch + f.pitchRate * dt, -.60, .52);
   f.bank = limit(f.bank + f.bankRate * dt, -.55, .55);
 
   const bankTurn = !f.ground ? Math.sin(f.bank) * (.72 + Math.min(.65, Math.hypot(vx, vz) * .012)) + roll * .24 : (f.rotorRPM > .35 ? roll * .45 : 0);
-  const targetYaw = rudder * .95 + bankTurn;
+  const targetYaw = rudder * .95 * cyclicGain + bankTurn;
   f.yawRate += (targetYaw - f.yawRate) * (1 - Math.exp(-dt * 4.5));
   if(!f.ground || f.rotorRPM > .35) f.heading = wrapAngle(f.heading + f.yawRate * dt);
 
-  const floor = (f.regional ? regionalHeight(f.x, f.z) : groundHeight(f.x, f.z)) + f.aircraft.gearHeight;
+  const floor = safeGround(f.x, f.z) + gearH;
   const horizontalSpeed = Math.hypot(vx, vz);
-  const groundCushion = f.ground ? 1 : (1 + .06 * Math.exp(-Math.max(0, f.y - floor) / Math.max(3, f.aircraft.geometry?.[2] || 5)));
+  const groundCushion = f.ground ? 1 : (1 + .06 * Math.exp(-Math.max(0, f.y - floor) / Math.max(3, aircraft.geometry?.[2] || 5)));
   const translationalLift = f.ground ? 1 : (1 + .14 * Math.min(1, horizontalSpeed / 18));
-  const lift = g * (f.power / .55) * f.rotorRPM * f.rotorRPM * Math.pow(density, .65) * (refMass / mass) * groundCushion * translationalLift;
-  f.engineThrust = lift * mass; f.stall = false; f.airBrake = Boolean(input.brake && !f.ground);
+  const collectiveScale = 0.55 + (f.power - 0.55) * massScale;
+  const lift = g * Math.max(0, collectiveScale / .55) * f.rotorRPM * f.rotorRPM * Math.pow(density, .65) * (refMass / mass) * groundCushion * translationalLift;
+  f.engineThrust = lift * mass; f.stall = false; f.airBrake = Boolean(safeIn.brake && !f.ground);
 
   if(f.ground){
     f.vx = f.vy = f.vz = 0; f.y = floor;
@@ -123,7 +162,7 @@ function stepHelicopter(f, input, dt = simTick){
     const rightAcceleration = Math.sin(f.bank) * lift;
 
     // Aerodynamic fuselage drag: allows smooth high-speed cruise (280-360 km/h)
-    const dragCoeff = (f.aircraft.dragCoeff || .014) + .00020 * horizontalSpeed;
+    const dragCoeff = (aircraft.dragCoeff || .014) + .00020 * horizontalSpeed;
     f.vx += (sine * forwardAcceleration + cosine * rightAcceleration - vx * dragCoeff) * dt;
     f.vz += (-cosine * forwardAcceleration + sine * rightAcceleration - vz * dragCoeff) * dt;
 
@@ -131,21 +170,24 @@ function stepHelicopter(f, input, dt = simTick){
     // High collective (>59%) or active collective input ALWAYS climbs strongly even during forward flight;
     // Neutral cruise collective (52%..59%) applies cyclic-collective mixing so pitching forward holds level flight cleanly.
     const tiltCos = Math.max(.55, Math.cos(f.pitch) * Math.cos(f.bank));
-    const neutralBand = f.power >= .52 && f.power <= .59 && Math.abs(input.throttle || 0) < .05;
+    const neutralBand = f.power >= .52 && f.power <= .59 && Math.abs(inThrottle) < .05;
     let verticalAccel;
     if(neutralBand){
       verticalAccel = (f.hover ? (lift * tiltCos - g) : (0 - f.vy) * 1.8);
-    } else if(f.power > .59 || (input.throttle || 0) > .05){
+    } else if(f.power > .59 || inThrottle > .05){
       const mixFactor = Math.min(1, tiltCos + .16);
       verticalAccel = lift * mixFactor - g - f.vy * .42;
     } else {
       verticalAccel = lift * tiltCos - g - f.vy * .65;
     }
     f.vy += verticalAccel * dt;
+    f.vx = limit(safeNum(f.vx, 0), -250, 250);
+    f.vy = limit(safeNum(f.vy, 0), -120, 120);
+    f.vz = limit(safeNum(f.vz, 0), -250, 250);
 
     f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
-    const landingFloor = (f.regional ? regionalHeight(f.x, f.z) : groundHeight(f.x, f.z)) + f.aircraft.gearHeight;
-    if(f.y <= landingFloor){
+    const landingFloor = safeGround(f.x, f.z) + gearH;
+    if(!Number.isFinite(f.y) || f.y <= landingFloor){
       const horizontal = Math.hypot(f.vx, f.vz);
       const frame = f.destination ? runwayCoordinates(f.x, f.z, f.destination) : { along: 0, cross: 0 };
       f.touchdown = { ...frame, verticalSpeed: f.vy, speed: horizontal };
@@ -154,7 +196,7 @@ function stepHelicopter(f, input, dt = simTick){
       f.vx = f.vy = f.vz = 0; f.pitch = f.bank = f.pitchRate = f.bankRate = 0;
     }
   }
-  f.speed = Math.hypot(f.vx - wind.x, f.vy, f.vz - wind.z); f.vs = f.vy; f.lateralAcceleration = 0;
+  f.speed = safeNum(Math.hypot(f.vx - windX, f.vy, f.vz - windZ), 0); f.vs = safeNum(f.vy, 0); f.lateralAcceleration = 0;
 }
 
 function updateHelicopterFlight(f, save){

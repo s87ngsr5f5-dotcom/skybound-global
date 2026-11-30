@@ -31,20 +31,35 @@ for(const options of requestedInstruments?[]:rendererOptions){
   try{renderer=new THREE.WebGLRenderer(options);break;}catch{}
 }
 if(!renderer){
-  byId('startupMessage').textContent = '可使用 2D 座艙練習起降與導航。';
-  byId('retryStartup').hidden=false;
   const start2D=byId('start2D');
-  start2D.hidden=false;
-  start2D.onclick=()=>{
+  const launch2DFallback=()=>{
     renderer=createInstrumentRenderer();
     if(!renderer){
       byId('startupMessage').textContent='瀏覽器無法建立 2D 畫布。請重新載入。';
       return;
     }
-    start2D.hidden=true;
+    if(start2D) start2D.hidden=true;
     document.body.classList.add('instrument-flight');
+    const notice=byId('startupNotice');
+    if(notice){notice.style.display='none';notice.hidden=true;}
     initialize();
   };
+  if(start2D){
+    start2D.hidden=false;
+    start2D.onclick=launch2DFallback;
+  }
+  if(typeof window!=='undefined'&&window.SkyboundBoot){
+    window.SkyboundBoot.init?.({
+      onStart2D:launch2DFallback,
+      onSafeMode:()=>{
+        try{localStorage.setItem('skybound-quality','low');}catch{}
+        location.reload();
+      }
+    });
+    window.SkyboundBoot.markFailed?.('無法建立 3D WebGL 渲染器，可使用 2D 座艙儀表或低畫質安全模式。',{stage:'core',code:'WEBGL_UNAVAILABLE'});
+  }
+  byId('startupMessage').textContent = '可使用 2D 座艙練習起降與導航。';
+  byId('retryStartup').hidden=false;
 }
 if(renderer) initialize();
 function initialize(){
@@ -227,8 +242,55 @@ function initialize(){
   const atlasImage={value:landTexture},atlasReady={value:0};
   const atlasBounds={value:new THREE.Vector4(...taiwanSatelliteData.overview)};
   const isLowMemFlight=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.deviceMemory&&navigator.deviceMemory<=4));
-  if(renderer.domElement&&typeof renderer.domElement.addEventListener==='function'){
-    renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();},false);
+  let webglContextLost=false;
+  function handleContextLost(){
+    webglContextLost=true;
+    paused=true;
+    releaseFlightInputs?.();
+    if(!(typeof window!=='undefined'&&window.SkyboundPerf?.attachRenderer)){
+      const notice=byId('startupNotice'), msg=byId('startupMessage'), retry=byId('retryStartup'), start2D=byId('start2D');
+      if(notice&&msg){
+        notice.style.display='';notice.hidden=false;
+        msg.textContent='WebGL 顯示裝置已中斷，正在嘗試自動恢復…也可點擊重新載入或切換 2D 儀表。';
+        if(retry) retry.hidden=false;
+        if(start2D) start2D.hidden=false;
+      }
+    }
+  }
+  function handleContextRestored(){
+    webglContextLost=false;
+    paused=false;
+    if(landTexture) landTexture.needsUpdate=true;
+    if(environment) environment.needsUpdate=true;
+    if(taipeiImage?.value) taipeiImage.value.needsUpdate=true;
+    if(renderer?.shadowMap) renderer.shadowMap.needsUpdate=true;
+    scene.traverse(o=>{
+      if(o.material){
+        const mats=Array.isArray(o.material)?o.material:[o.material];
+        for(const m of mats){if(m) m.needsUpdate=true;}
+      }
+    });
+    if(!(typeof window!=='undefined'&&window.SkyboundPerf?.attachRenderer)){
+      const notice=byId('startupNotice');
+      if(notice&&!byId('startupMessage')?.dataset?.failedAsset){notice.style.display='none';notice.hidden=true;}
+    }
+    if(typeof resize==='function') resize();
+  }
+  if(typeof window!=='undefined'&&window.SkyboundPerf?.attachRenderer&&!renderer.instrumentOnly){
+    window.SkyboundPerf.attachRenderer(renderer,{
+      onContextLost:handleContextLost,
+      onContextRestored:handleContextRestored,
+      onSafeMode:()=>{
+        const q=byId('quality');
+        if(q){q.value='low';q.onchange?.();}
+      },
+      onFallback2D:()=>{
+        const u=new URL(location.href);u.searchParams.set('mode','2d');location.replace(u.href);
+      }
+    });
+  }else if(renderer.domElement&&typeof renderer.domElement.addEventListener==='function'){
+    renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();handleContextLost();},false);
+    renderer.domElement.addEventListener('webglcontextrestored',handleContextRestored,false);
   }
   const detailImage={value:landTexture}, detailImageReady={value:0}, detailBounds={value:new THREE.Vector4(0,0,1000,1000)};
   const midDetailImage={value:landTexture}, midDetailReady={value:0}, midDetailBounds={value:new THREE.Vector4(0,0,4800,4800)};
@@ -1837,7 +1899,19 @@ function initialize(){
         scorchMat.opacity=Math.max(0,0.92*(1-(elapsed-12)/10));
       }
     }
-    return {trigger,update};
+    function reset(){
+      active=false;
+      blastLight.intensity=0;
+      scorch.visible=false;
+      crater.visible=false;
+      flash.visible=false;
+      fireGroup.visible=false;
+      wave.visible=false;
+      wave2.visible=false;
+      debrisList.forEach(d=>{d.mesh.visible=false;});
+      smokeList.forEach(s=>{s.mesh.visible=false;s.life=0;});
+    }
+    return {trigger,update,reset};
   }
 
   function createContrailSystem(scene){
@@ -1892,7 +1966,11 @@ function initialize(){
         }
       });
     }
-    return {update};
+    function reset(){
+      nextEmit=0;
+      puffs.forEach(p=>{p.mesh.visible=false;p.age=0;});
+    }
+    return {update,reset};
   }
 
   const crashVFX=createCrashVFX(scene);
@@ -1926,7 +2004,10 @@ function initialize(){
         p.m.scale.setScalar(p.s0*(1+t*2.8));
       }
     }
-    return {spawn,update};
+    function reset(){
+      for(const p of puffs){p.m.visible=false;p.life=0;}
+    }
+    return {spawn,update,reset};
   }
   const aeroFX=createTouchdownSmokeAndVortex(scene);
   const models=new Map(),airlinerDetails={};
@@ -1935,9 +2016,10 @@ function initialize(){
     if(models.size>=4){
       const victim=[...models.keys()].find(id=>id!==flight?.aircraft.id);
       if(victim){
-        const old=models.get(victim),geos=new Set(),mats=new Set();
-        for(const root of [old,old.userData.cabin])if(root){root.removeFromParent();root.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[])mats.add(m);});}
-        geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());
+        const old=models.get(victim),geos=new Set(),mats=new Set(),texs=new Set();
+        const sharedBump=typeof AeroCraft!=='undefined'&&AeroCraft.getPanelBumpTexture?AeroCraft.getPanelBumpTexture(THREE):null;
+        for(const root of [old,old.userData.cabin])if(root){root.removeFromParent();root.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){mats.add(m);for(const k of ['map','emissiveMap','roughnessMap','metalnessMap','normalMap','bumpMap','alphaMap']){if(m[k]&&m[k]!==environment&&m[k]!==landTexture&&m[k]!==sharedBump)texs.add(m[k]);}}});}
+        texs.forEach(t=>t.dispose?.());geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());
         aircraftSkins.releaseProfile?.(victim);
         models.delete(victim);delete airlinerDetails[victim];
       }
@@ -2019,10 +2101,21 @@ function initialize(){
   glideButton.onclick=helpGlide.onclick=()=>setGlide(!glideEnabled);
   let savedControls={};
   try{savedControls=JSON.parse(localStorage.getItem('skybound.controls.v2')||'{}')||{};}catch{}
-  let settings=upgradeControls(savedControls);
+  let settings=(typeof window!=='undefined'&&window.SkyboundInput?.getSettings)?window.SkyboundInput.getSettings():upgradeControls(savedControls);
   const persistControls=()=>{
     try{localStorage.setItem('skybound.controls.v2',JSON.stringify(settings));}catch{}
+    if(typeof window!=='undefined'&&window.SkyboundInput){
+      window.SkyboundInput.updateSettings?.(settings);
+      window.SkyboundInput.syncKeyHints?.(document);
+    }
   };
+  function syncControlInputsFromSettings(){
+    for(const [name,value] of Object.entries(settings)){
+      const field=byId(name);
+      if(!field) continue;
+      if(typeof value==='boolean') field.checked=value;else field.value=value;
+    }
+  }
   function showControlDirections(){
     byId('gainValue').textContent=Math.round(settings.sensitivity*100)+'%';
     const pitch=settings.invert?'↑ 壓低 · ↓ 拉升':'↑ 拉升 · ↓ 壓低';
@@ -2890,6 +2983,9 @@ function initialize(){
       byId('message').textContent=contract?'基本報酬 '+contract.base+' 金幣':'';
       if(isTactical) byId('message').textContent='虛構訓練空域 · '+tacticalScenarios[tacticalSelection].brief+
         (touchControls.mode.value==='mobile'?' · 點「發射」':' · M 發射');
+      if(typeof window!=='undefined'&&window.SkyboundUnifiedMap?.setRoute){
+        window.SkyboundUnifiedMap.setRoute(departure,destination,route);
+      }
     }catch(error){byId('message').textContent=error.message;}
   }
   if(planMap.canvas){
@@ -3271,22 +3367,58 @@ function initialize(){
       box.type='checkbox';row.append(box,' '+label);return row;
     }));
   }
+  function cleanupFlightSession(){
+    clearTimeout(pillTimer);
+    pillTimer=null;
+    const radioPill=byId('mpRadioPill');
+    if(radioPill) radioPill.hidden=true;
+    clearMpProjectiles();
+    crashVFX?.reset?.();
+    contrailVFX?.reset?.();
+    aeroFX?.reset?.();
+    carrierOps?.reset?.();
+    airRefueling?.reset?.();
+    if(typeof flightRecorder!=='undefined') flightRecorder.reset();
+    if(stormRainMesh) stormRainMesh.visible=false;
+    approachGates.visible=false;
+    missionSkyGatesGroup.visible=false;
+    parkingBeacon.visible=false;
+    gateProgress=null;
+    trail.length=0;
+    trailFrame=0;
+    crashShake=0;
+    poseFlight=null;
+    chaseHeading=null;
+    chaseHeight=0;
+    chasePitch=0;
+    chaseGHead=0;
+    wasGround=true;
+    previousTouchdown=null;
+    shownLanding=null;
+    previousCalloutHeight=null;
+    sinkWarning=false;
+    activeFollowPeerId=null;
+    lockedPeerId=null;
+    radarDragStart=null;
+    radarMoved=false;
+    lastThrottleWarnAt=0;
+    for(const id of ['landingCard','gateGuide','windshearAlert','aarPdiHud','approachCoach','tacticalReport','tacticalGuide','tacticalPanel','hudLeaderboard','hudFormationChip','cockpitRainCanvas','cockpit','struts']){
+      const el=byId(id);
+      if(el) el.hidden=true;
+    }
+    const fn=byId('flightNext');
+    if(fn){fn.classList.remove('ow20-action-highlight');fn.style.boxShadow='';fn.style.outline='';}
+  }
   function beginFlight(){
+    cleanupFlightSession();
     refreshExpandedAirportReferences(flight);
     // Unlock the audio graph in the same tap that starts or resumes a flight.
     if(audioEnabled&&!flightAudio.start()){
       audioEnabled=false;
       updateAudioButtons();
     }
-    byId('gateGuide').hidden=true;
     setOverview(false);
     setGlide(Boolean(flight.approach&&!flight.voyage));
-    byId('landingCard').hidden=true;
-    shownLanding=null;
-    if(typeof flightRecorder!=='undefined') flightRecorder.reset();
-    gateProgress=null;
-    previousCalloutHeight=null;
-    sinkWarning=false;
     setMobilePanel('');
     tacticalView.start(flight);
     byId('tacticalPanel').open=false;
@@ -3297,7 +3429,7 @@ function initialize(){
     if(flight.regional) showSystems(flight);
     activeDay=setEnvironment();paused=false;accumulator=0;previousFlightRate=1;nextNavDraw=nextInstrumentDraw=nextHudDraw=0;
     flightRate.value=byId('voyageRate').value||'1';
-    releaseFlightInputs();trail.length=0;previousTouchdown=null;
+    releaseFlightInputs();
     byId('plan').hidden=byId('edition').hidden=true;
     byId('hud').hidden=byId('menu').hidden=false;
     flightBar.hidden=flightAircraft.hidden=false;
@@ -3307,9 +3439,9 @@ function initialize(){
       const upgMods=window.SkyboundCampaign?.getUpgradeModifiers?.();
       if(upgMods&&flight?.aircraft){
         const baseAc=fleet.find(a=>a.id===flight.aircraft.id)||flight.aircraft;
-        flight.aircraft={
+        const hasJetThrust=Number.isFinite(baseAc.thrust)&&baseAc.thrust>0;
+        const upgradedAc={
           ...baseAc,
-          thrust:Math.round((baseAc.thrust||4500)*upgMods.thrustMult),
           boostThrust:baseAc.boostThrust?Math.round(baseAc.boostThrust*upgMods.thrustMult):baseAc.boostThrust,
           wingArea:(baseAc.wingArea||16.2)*upgMods.liftMult,
           inertia:Array.isArray(baseAc.inertia)?baseAc.inertia.map(v=>v/upgMods.agilityMult):baseAc.inertia,
@@ -3317,6 +3449,15 @@ function initialize(){
           fuelIdle:baseAc.fuelIdle?baseAc.fuelIdle*upgMods.fuelBurnMult:baseAc.fuelIdle,
           fuelPower:baseAc.fuelPower?baseAc.fuelPower*upgMods.fuelBurnMult:baseAc.fuelPower
         };
+        if(hasJetThrust){
+          upgradedAc.thrust=Math.round(baseAc.thrust*upgMods.thrustMult);
+        }else{
+          delete upgradedAc.thrust;
+          if(!baseAc.helicopter){
+            upgradedAc.power=Math.round((baseAc.power||119000)*upgMods.thrustMult);
+          }
+        }
+        flight.aircraft=upgradedAc;
         if(typeof flight.fuel==='number'&&!flight._upgFuelApplied){
           flight.fuel=Math.round(flight.fuel*upgMods.fuelCapMult);
           flight._upgFuelApplied=true;
@@ -3325,6 +3466,15 @@ function initialize(){
       }
       window.__skyboundFlight=flight;
       window.SkyboundCampaign?.closeHub?.();
+      window.SkyboundInput?.onFlightStart?.(flight);
+      window.SkyboundMissionSM?.initFlight?.(flight,{onRetry:()=>start(flight?.approach||false,true)});
+      if(window.SkyboundUnifiedMap?.setRoute&&flight){
+        window.SkyboundUnifiedMap.setRoute(flight.departure,flight.destination,flight.route);
+      }
+      if(window.SkyboundOW20UI?.setVehicleContext){
+        const ctxName=window.SkyboundOW20UI.detectVehicleContext?.(flight,window.SkyboundGroundExplorer?.getMode?.());
+        if(ctxName) window.SkyboundOW20UI.setVehicleContext(ctxName);
+      }
     }
     if(typeof multiplayer!=='undefined'){
       const wantsOnline = byId('lesson')?.value === 'multiplayer' || Boolean(window.SkyboundCampaign?.isOnlineFlight?.()) || multiplayer.isConnected();
@@ -3459,12 +3609,14 @@ function initialize(){
           const position=geoPoint(24.16,121.67),heading=275*rad,speed=160;
           const altitude=4600;
           Object.assign(flight,{...position,y:altitude,heading,speed,vx:Math.sin(heading)*speed,vz:-Math.cos(heading)*speed,
-            power:.66,hold:{heading,altitude},gear:false,parkingBrake:false});
+            power:.66,hold:{heading,altitude},ground:false,airborne:true,gear:false,parkingBrake:false,battery:true});
+          flight.engines?.fill(true);
         }
         if(preset==='taipei'){
           const position=geoPoint(25.0225,121.5490),heading=55*rad,speed=99;
           Object.assign(flight,{...position,y:1050,heading,speed,vx:Math.sin(heading)*speed,vz:-Math.cos(heading)*speed,
-            pitch:.08,trim:.06,power:.43,gear:false,parkingBrake:false});
+            pitch:.08,trim:.06,power:.43,ground:false,airborne:true,gear:false,parkingBrake:false,battery:true});
+          flight.engines?.fill(true);
         }
         if(flight.approach){
           const distance=preset==='landing'?9100:3700-destination.length/2;
@@ -3489,9 +3641,13 @@ function initialize(){
       flight.fastCruise=!flight.aircraft.helicopter&&byId('speedProfile').value==='fast';
       if(preset==='helipad'&&flight.aircraft.helicopter){
         const p=airportPoint(flight.departure,385,flight.departure.apron+46);
-        Object.assign(flight,p,{y:flight.departure.elevation+flight.aircraft.gearHeight,parkingBrake:flight.start==='cold',power:flight.start==='cold'?0:.44});
+        Object.assign(flight,p,{y:flight.departure.elevation+flight.aircraft.gearHeight,parkingBrake:flight.start==='cold',power:flight.start==='cold'?0:.44,battery:flight.start!=='cold',rotorRPM:flight.start==='cold'?0:1});
+        if(flight.start!=='cold') flight.engines?.fill(true);
       }else if(flight.aircraft.helicopter&&flight.ground&&flight.start!=='cold'){
         flight.parkingBrake=false;
+        flight.battery=true;
+        flight.rotorRPM=1;
+        flight.engines?.fill(true);
         flight.power=.44;
       }
       if(preset==='carrierCatapult'&&typeof carrierOps!=='undefined'){
@@ -3505,9 +3661,12 @@ function initialize(){
           vz: 0,
           power: 0,
           parkingBrake: true,
+          battery: true,
           ground: true,
+          airborne: false,
           tailhook: false
         });
+        flight.engines?.fill(true);
       }else if(preset==='carrierTrap'&&typeof carrierOps!=='undefined'){
         const carrier=carrierOps.getCarrierData();
         const p=carrierOps.getDeckPoint(carrier.wires[2].along + 4200, carrier.wires[2].cross, carrier.deckElevation + 256);
@@ -3522,8 +3681,12 @@ function initialize(){
           gear: true,
           flaps: 3,
           tailhook: true,
-          ground: false
+          ground: false,
+          airborne: true,
+          battery: true,
+          parkingBrake: false
         });
+        flight.engines?.fill(true);
       }else if(preset==='stormApproach'){
         const rctp=airports.find(a=>a.code==='RCTP')||airports[0];
         const rway=rctp.heading;
@@ -3535,8 +3698,9 @@ function initialize(){
         Object.assign(flight,{
           x:appX,y:appY,z:appZ,heading:rway,speed:approachSpeed,
           vx:Math.sin(rway)*approachSpeed,vy:-3.6,vz:-Math.cos(rway)*approachSpeed,
-          power:0.65,gear:true,flaps:3,tailhook:false,ground:false
+          power:0.65,gear:true,flaps:3,tailhook:false,ground:false,airborne:true,battery:true,parkingBrake:false
         });
+        flight.engines?.fill(true);
         if(typeof weatherStorm!=='undefined'){
           weatherStorm.state.microburst.center={
             x:rctp.x-Math.sin(rway)*4200,
@@ -3559,8 +3723,9 @@ function initialize(){
           vx:Math.sin(airRefueling.tanker.heading)*targetSpeed,
           vy:0,
           vz:-Math.cos(airRefueling.tanker.heading)*targetSpeed,
-          power:0.65,fuel:2200,gear:false,flaps:0,tailhook:false,ground:false
+          power:0.65,fuel:2200,gear:false,flaps:0,tailhook:false,ground:false,airborne:true,battery:true,parkingBrake:false
         });
+        flight.engines?.fill(true);
       }else if(preset==='goldenGatePass'&&typeof geoPoint==='function'){
         const gg=geoPoint(37.8199,-122.4783);
         const hdg=-0.22; // North-northwest parallel along Golden Gate Bridge
@@ -3571,8 +3736,9 @@ function initialize(){
           z:gg.z+Math.cos(hdg)*1850,
           heading:hdg,speed:spd,
           vx:Math.sin(hdg)*spd,vy:0,vz:-Math.cos(hdg)*spd,
-          power:0.78,gear:false,flaps:0,tailhook:false,ground:false,parkingBrake:false
+          power:0.78,gear:false,flaps:0,tailhook:false,ground:false,airborne:true,battery:true,parkingBrake:false
         });
+        flight.engines?.fill(true);
       }
       flight.missionLoaner=loaner;
       beginFlight();
@@ -3588,7 +3754,6 @@ function initialize(){
     }
   }
   function menu(){
-    parkingBeacon.visible=false;
     flightAudio.stopSpeech();
     setMobilePanel('');
     setOverview(false);
@@ -3597,9 +3762,20 @@ function initialize(){
     touchControls.stopMotion();
     saveCurrentMission(flight);
     replay=null;replayControls.hidden=true;updateReplayButton();
-    flight=null;cameraMode=0;pointer.active=false;keys.clear();
-    chaseHeading=null;chasePitch=0;wasGround=true;
-    if(typeof window!=='undefined') window.__skyboundFlight=null;
+    voyageFrames=[];
+    flight=null;cameraMode=0;cockpitView.preset=0;resetLook();
+    paused=false;accumulator=0;
+    pointer.active=false;keys.clear();
+    if(typeof window!=='undefined'){
+      window.__skyboundFlight=null;
+      window.SkyboundInput?.onMenuReturn?.();
+      window.SkyboundMissionSM?.hideBanner?.();
+      if(window.SkyboundTutorial?.getState?.()?.active){window.SkyboundTutorial.stop();}
+      window.SkyboundGroundExplorer?.setVisibleBar?.(false);
+      window.SkyboundVehicleAudio?.setActive?.(false);
+    }
+    cleanupFlightSession();
+    if(terrainHeights.size>100000) terrainHeights.clear();
     const headerMp=byId('headerMpBtn');
     if(headerMp) headerMp.hidden=true;
     const hudMp=byId('hudMpDropdown');
@@ -3615,6 +3791,9 @@ function initialize(){
     document.body.classList.remove('flight-ui');
     byId('plan').hidden=byId('edition').hidden=false;
     showLog();drawPlan();changeView();
+    if(typeof window!=='undefined'){
+      window.SkyboundOW20UI?.syncFromLegacy?.();
+    }
   }
   function toggleNavigation(f){
     if(f.aircraft.helicopter){toggleHelicopterHover(f);return;}
@@ -3673,14 +3852,17 @@ function initialize(){
       cockpitView.preset=0;
       resetLook();
       changeView();
+      window.SkyboundTutorial?.recordCameraChange?.(cameraMode);
     }
     if(code==='KeyC'){
       pointer.active=false;pointer.x=pointer.y=0;
       if(flight.cabinView) flight.cabinView=false;else cameraMode=1-cameraMode;
       changeView();
+      window.SkyboundTutorial?.recordCameraChange?.(cameraMode);
     }
     if(code==='KeyP'){
       paused=!paused;accumulator=0;last=performance.now();
+      window.SkyboundInput?.setPaused?.(paused);
       releaseFlightInputs();touchControls.reset();showTouchPause(paused);
     }
     if(code==='KeyF') {
@@ -3738,6 +3920,7 @@ function initialize(){
         if(clash){b.textContent=label+' · 按鍵已使用';return;}
         settings.bindings={...assigned,[code]:event.code};
         keys.clear();
+        window.SkyboundInput?.setBinding?.(code,event.code);
         persistControls();
         drawBindings();
       };
@@ -3749,31 +3932,74 @@ function initialize(){
       (Object.hasOwn(bindingLabels,physical)?null:physical);
   }
   drawBindings();
+  const isGroundExplorerActive=()=>Boolean(typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight');
+  const isTypingTarget=el=>Boolean(el&&(el.closest?.('input,select,textarea,[contenteditable],#quickControls[open]')||el.isContentEditable));
+  function handleDigitThrottleKey(eventCode){
+    if(!flight||paused||flight.tow) return;
+    const num=parseInt(eventCode.slice(5),10);
+    flight.power=num/10;
+    if(flight.power>0&&flight.battery&&!flight.noseDoor&&!flight.sideDoor&&typeof startEngine==='function'){
+      for(let i=0;i<flight.engines.length;i++){if(!flight.engines[i]) startEngine(flight,i);}
+    }
+    if(typeof navigator!=='undefined'&&navigator.vibrate) navigator.vibrate(20);
+  }
+  if(typeof window!=='undefined'&&window.SkyboundInput){
+    window.SkyboundInput.attachWindowListeners?.({manageKeyboard:false});
+    window.SkyboundInput.setActionHandler?.((code,meta)=>{
+      if(!flight||isGroundExplorerActive()) return;
+      if(/^Digit[0-9]$/.test(code)){handleDigitThrottleKey(code);return;}
+      if(code==='KeyX'&&meta?.kind!=='oneshot'&&!(flight.aircraft?.role==='fighter'||(typeof multiplayer!=='undefined'&&multiplayer.isCombatMode?.()))) return;
+      action(code);
+    });
+    window.SkyboundInput.onModeChange?.((_mode,nextSettings)=>{
+      if(nextSettings){
+        settings=nextSettings;
+        syncControlInputsFromSettings();
+        showControlDirections();
+        drawBindings();
+      }
+    });
+    window.SkyboundInput.syncKeyHints?.(document);
+  }
   addEventListener('keydown',event=>{
     if(event.code==='Escape'&&byId('hud').dataset.mobilePanel){
       event.preventDefault();setMobilePanel('');mapButton.focus();return;
     }
-    if(typeof event.target?.closest==='function'&&event.target.closest('input,select,textarea,#quickControls[open]')) return;
+    if(isGroundExplorerActive()) return;
+    if(isTypingTarget(event.target)) return;
+    if(event.target instanceof HTMLSelectElement) event.target.blur();
+    if(typeof window!=='undefined'&&window.SkyboundInput?.handleKeyDown){
+      if(!flight) return;
+      if(event.target instanceof HTMLButtonElement&&boundCode(event.code)==='Space') return;
+      if(window.SkyboundInput.handleKeyDown(event)) event.preventDefault();
+      return;
+    }
     if(/^Digit[0-9]$/.test(event.code)&&flight&&!paused&&!flight.tow){
+      if(event.repeat) return;
       event.preventDefault();
-      const num=parseInt(event.code.slice(5),10);
-      flight.power=num/10;
-      if(flight.power>0&&flight.battery) flight.engines.fill(true);
-      if(typeof navigator!=='undefined'&&navigator.vibrate) navigator.vibrate(20);
+      handleDigitThrottleKey(event.code);
       return;
     }
     const code=boundCode(event.code);
     if(!flight||(!controls.has(code)&&!throttleKeys().includes(event.code))) return;
     if(event.target instanceof HTMLInputElement&&event.target.type!=='range'||event.target instanceof HTMLTextAreaElement) return;
     if(event.target instanceof HTMLButtonElement&&code==='Space') return;
-    if(event.target instanceof HTMLSelectElement) event.target.blur();
     event.preventDefault();if(code) keys.add(code);if(throttleKeys().includes(event.code)) keys.add(event.code);
     if(!event.repeat) action(code);
   });
-  addEventListener('keyup',event=>{keys.delete(event.code);keys.delete(boundCode(event.code));});
+  addEventListener('keyup',event=>{
+    window.SkyboundInput?.handleKeyUp?.(event);
+    keys.delete(event.code);keys.delete(boundCode(event.code));
+  });
   function releaseFlightInputs(){
     keys.clear();pointer.active=false;cockpitView.drag=null;
-    if(flight) flight.bankCommand=0;
+    touchControls?.reset?.();
+    window.SkyboundInput?.clearHeld?.('release');
+    if(flight){
+      flight.bankCommand=0;
+      flight.airBrake=false;
+      if(flight.manualControls) flight.manualControls={pitch:0,roll:0,rudder:0};
+    }
   }
   addEventListener('blur',releaseFlightInputs);
   addEventListener('orientationchange',releaseFlightInputs);
@@ -3787,17 +4013,18 @@ function initialize(){
   lookSurface.id='flightLookSurface';lookSurface.setAttribute('aria-hidden','true');
   byId('hud').prepend(lookSurface);
   let lastLookTap=null;
-  const overControls=target=>target.closest('button,details,input,select,textarea,a,.systems,.right,header,#touchStick,#touchRudderControl,#touchThrottleControl,#touchQuick,#mobileExtras,#tacticalGuide,#tacticalReport');
+  const overControls=target=>target?.closest?.('button,details,input,select,textarea,[contenteditable],a,.systems,.right,header,#touchStick,#touchRudderControl,#touchThrottleControl,#touchQuick,#mobileExtras,#tacticalGuide,#tacticalReport,#hudMpDropdown,#hudLeaderboard,#geHud,#geTouchPad,#geModeBar,#autopilotMcp,#landingCard,#storyDebrief,#storyObjectiveHud,#titleHub,#owMapEntry,#ow20MenuOverlay,#ow20ModalBackdrop,#ow20UnifiedMapDrawer,#ow20PerfPanel,#ow20TutorialCard');
   addEventListener('contextmenu',event=>{
-    if(flight&&!overControls(event.target)) event.preventDefault();
+    if(flight&&!isGroundExplorerActive()&&!overControls(event.target)) event.preventDefault();
   });
   addEventListener('wheel',event=>{
-    if(!flight||flight.cabinView||overControls(event.target)) return;
+    if(!flight||isGroundExplorerActive()||flight.cabinView||overControls(event.target)) return;
     event.preventDefault();
     cockpitView.zoom=clamp(cockpitView.zoom+Math.sign(event.deltaY)*4,-14,22);
   },{passive:false});
   addEventListener('pointerdown',event=>{
-    if(!flight||overControls(event.target)) return;
+    if(!flight||isGroundExplorerActive()||overControls(event.target)) return;
+    if(touchControls.isActivePointer?.(event.pointerId)) return;
     if(event.button===1&&settings.mouse){
       event.preventDefault();
       pointer.x=pointer.y=0;
@@ -4369,23 +4596,26 @@ function initialize(){
   let measuredFrameTime=0,measuredFrames=0;
   function resize(){
     const {w,h}=getViewportSize();
+    const mobile=touchControls.mode.value==='mobile';
+    const perfProf=(typeof window!=='undefined'&&window.SkyboundPerf?.getQualityProfile)?window.SkyboundPerf.getQualityProfile(qualitySelect.value,mobile):null;
     const ultra=qualitySelect.value==='ultra';
     const scale={low:.75,balanced:1.5,high:2}[renderingQuality()]||1.5;
-    const mobile=touchControls.mode.value==='mobile';
-    basePixelRatio=ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?1.5:1.75,Math.sqrt(6500000/(w*h))):
-      Math.min(devicePixelRatio,scale,mobile?1.5:1.75);
+    basePixelRatio=perfProf?Math.min(devicePixelRatio,perfProf.effectivePixelRatioCap,ultra?Math.sqrt(6500000/(w*h)):4):
+      (ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?1.5:1.75,Math.sqrt(6500000/(w*h))):
+      Math.min(devicePixelRatio,scale,mobile?1.5:1.75));
     if(hangarMode) basePixelRatio=Math.max(basePixelRatio,Math.min(devicePixelRatio,1.25));
     basePixelRatio=Math.min(basePixelRatio,mobile?1.5:1.75);
     resolutionScale=1;
+    window.SkyboundPerf?.setResolutionScale?.(resolutionScale);
     measuredFrameTime=measuredFrames=0;
     nextResolutionReview=performance.now()+2600;
     renderer.setPixelRatio(basePixelRatio);
     const isHigh=qualitySelect.value==='high';
     const isBalanced=qualitySelect.value!=='low'&&!isLowMemFlight;
-    renderer.shadowMap.enabled=ultra||isHigh||isBalanced;
+    renderer.shadowMap.enabled=perfProf?Boolean(perfProf.shadowsEnabled&&(ultra||isHigh||isBalanced)):(ultra||isHigh||isBalanced);
     if(renderer.shadowMap.enabled){
       renderer.shadowMap.autoUpdate=false;
-      const targetShadow=mobile?1024:(ultra||isHigh)?2048:1536;
+      const targetShadow=perfProf?perfProf.effectiveShadowMapSize:(mobile?1024:(ultra||isHigh)?2048:1536);
       if(sunlight.shadow.mapSize.x!==targetShadow){
         sunlight.shadow.mapSize.set(targetShadow,targetShadow);
         if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
@@ -4414,10 +4644,12 @@ function initialize(){
       try{scrollTo(0,0);}catch{}
     }
   }
+  let orientationResizeTimers=[];
   function scheduleOrientationResize(){
+    for(const t of orientationResizeTimers) clearTimeout(t);
+    orientationResizeTimers=[];
     resize();
-    setTimeout(resize,120);
-    setTimeout(resize,350);
+    orientationResizeTimers.push(setTimeout(resize,120),setTimeout(resize,350));
   }
   function adjustResolution(now,seconds){
     if(qualitySelect.value!=='balanced'&&qualitySelect.value!=='high') return;
@@ -4429,6 +4661,7 @@ function initialize(){
       average<.024?Math.min(1,resolutionScale+.06):resolutionScale;
     if(target!==resolutionScale){
       resolutionScale=target;
+      window.SkyboundPerf?.setResolutionScale?.(resolutionScale);
       renderer.setPixelRatio(basePixelRatio*target);
     }
     measuredFrameTime=measuredFrames=0;
@@ -4445,6 +4678,21 @@ function initialize(){
   let activeFollowPeerId=null;
   let lockedPeerId=null;
   const mpProjectiles=[];
+  let respawnTimer=null;
+  function clearMpProjectiles(){
+    if(!mpProjectiles.length) return;
+    const geos=new Set(),mats=new Set();
+    for(const p of mpProjectiles){
+      if(p.mesh){
+        scene?.remove?.(p.mesh);
+        if(p.mesh.geometry) geos.add(p.mesh.geometry);
+        if(p.mesh.material) mats.add(p.mesh.material);
+      }
+    }
+    geos.forEach(g=>g.dispose?.());
+    mats.forEach(m=>m.dispose?.());
+    mpProjectiles.length=0;
+  }
 
   function setFollowLeader(peer){
     const chip=byId('hudFormationChip'), text=byId('hudFormationText');
@@ -4793,25 +5041,26 @@ function initialize(){
     }
 
     addEventListener('keydown',e=>{
-      if(e.code==='KeyU'&&!e.repeat&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){
+      if(isGroundExplorerActive()||isTypingTarget(e.target)) return;
+      if(e.code==='KeyU'&&!e.repeat){
         if(hudMpDropdown&&flight){
           toggleHudMpDropdown();
         }
       }
-      if(e.code==='Tab'&&!e.repeat&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){
+      if(e.code==='Tab'&&!e.repeat){
         if(hudLeaderboard&&flight){
           e.preventDefault();
           hudLeaderboard.hidden=!hudLeaderboard.hidden;
           if(!hudLeaderboard.hidden) renderLeaderboard();
         }
       }
-      if(e.code==='KeyK'&&e.shiftKey&&!e.repeat&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){
+      if(e.code==='KeyK'&&e.shiftKey&&!e.repeat){
         if(typeof cockpitElectrical!=='undefined'&&flight){
           const isCold=!cockpitElectrical.state.coldAndDark;
           cockpitElectrical.setColdAndDark(isCold);
         }
       }
-      if(e.code==='KeyG'&&!e.repeat&&document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA'){
+      if(e.code==='KeyG'&&!e.repeat){
         if(typeof supermaneuverGforce!=='undefined'&&flight&&flight.aircraft?.role==='fighter'){
           supermaneuverGforce.toggleCobraArmed(flight);
         }
@@ -5101,7 +5350,22 @@ function initialize(){
 
     if(typeof multiplayer!=='undefined'){
       multiplayer.addListener((event,data)=>{
-        if(event==='connect'){
+        if(event==='connecting'){
+          if(badge){badge.classList.add('offline');statusText.textContent=`連線中 (${data.roomId})…`;}
+          const headerText=byId('headerMpText');
+          if(headerText) headerText.textContent=`⏳ ${data.roomId} 連線中…`;
+        }else if(event==='reconnecting'){
+          if(badge){badge.classList.add('offline');statusText.textContent=`重連中 (${data.attempt})…`;}
+          const headerText=byId('headerMpText');
+          if(headerText) headerText.textContent=`🔄 重連中 (${data.attempt})`;
+        }else if(event==='connection_error'){
+          if(badge){badge.classList.add('offline');statusText.textContent=`連線異常 (${data.reason||'重試中'})`;}
+        }else if(event==='latency'){
+          if(multiplayer.isConnected()){
+            const headerText=byId('headerMpText');
+            if(headerText) headerText.textContent=`🌐 ${multiplayer.getRoomId()} (${multiplayer.getPeers().length}機 · ${data.rttMs}ms)`;
+          }
+        }else if(event==='connect'){
           if(badge){badge.classList.remove('offline');statusText.textContent=`已連線 (${data.roomId})`;}
           if(joinBtn) joinBtn.hidden=true;
           if(leaveBtn) leaveBtn.hidden=false;
@@ -5150,7 +5414,10 @@ function initialize(){
         }else if(event==='player_killed'){
           updateCombatPill();
           showPill(`💥 被 [${data.killer}] 擊落！3 秒後重生...`);
-          setTimeout(()=>{
+          clearTimeout(respawnTimer);
+          respawnTimer=setTimeout(()=>{
+            respawnTimer=null;
+            if(!flight) return;
             multiplayer.resetCombatStats();
             updateCombatPill();
             showPill('🛡️ 戰機已重生修復！');
@@ -5167,40 +5434,84 @@ function initialize(){
       });
     }
 
-    setInterval(renderPeerList,2500);
+    setInterval(()=>{
+      if(typeof multiplayer==='undefined') return;
+      if(!multiplayer.isConnected()&&!flight&&!byId('multiplayerSection')?.open) return;
+      renderPeerList();
+    },2500);
   }
   setupMultiplayerUI();
   const forward=heading=>new THREE.Vector3(Math.sin(heading),0,-Math.cos(heading));
   const axis=(positive,negative)=>Number(keys.has(positive))-Number(keys.has(negative));
   const padAxis=value=>gamepadAxis(value,settings.deadzone);
   let previousButtons=[];
-  function inputs(f){
-    let pad;
-    try{pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);}catch{}
-    const buttons=pad?.buttons||[];
-    for(const [i,code] of [[2,'KeyF'],[3,'KeyC'],[8,'KeyB'],[9,'KeyP']]){
-      if(buttons[i]?.pressed&&!previousButtons[i]) action(code);
+  let lastThrottleWarnAt=0;
+  function maybeShowColdLockHint(f,throttleCmd){
+    if(!f||!f.ground||f.tow||f.finished||f.ended||f.awaitingService||f.landed) return false;
+    if(!(throttleCmd>0.05||f.power>0.12)) return false;
+    const onCatapult=f.quickPreset==='carrierCatapult'&&typeof carrierOps!=='undefined'&&carrierOps.isOnDeck?.(f.x,f.z);
+    if(onCatapult&&f.battery&&f.engines?.every(Boolean)){
+      const now=performance.now();
+      if(now-lastThrottleWarnAt>3500){
+        lastThrottleWarnAt=now;
+        showPill('⚓ 航艦彈射待命中：將油門推至 100% 維持 1.2 秒自動彈射！');
+      }
+      return false;
     }
-    previousButtons=Array.from(buttons,button=>button.pressed);
-    const [up,down]=throttleKeys();
-    const touch=touchControls.input,touchAxes=touchControls.axes();
-    const controlAxes=touchAxes!==touch&&byId('hud').dataset.mobilePanel?touch:touchAxes;
-    const touchGain=Math.min(1.25,.80+settings.sensitivity*.45);
-    const kbRoll=axis('ArrowRight','ArrowLeft')+axis('Numpad6','Numpad4')+(throttleKeys().includes('KeyA')?0:axis('KeyD','KeyA'));
-    const kbPitch=axis('ArrowUp','ArrowDown')+axis('Numpad8','Numpad2');
-    const kbRudder=axis('KeyE','KeyQ')+axis('NumpadEnter','Numpad0');
-    const kbBoost=.65+.35*(Number(settings.sensitivity)||.55);
-    const rawRoll=kbRoll*kbBoost+padAxis(pad?.axes[0])+(pointer.active?padAxis(pointer.x):0)+gamepadAxis(controlAxes.roll,.06)*touchGain;
-    const rawPitch=kbPitch*kbBoost-padAxis(pad?.axes[1])+(pointer.active?padAxis(pointer.y):0)+gamepadAxis(controlAxes.pitch,.06)*touchGain;
-    const manual=manualAxes({pitch:rawPitch,roll:rawRoll,
-      rudder:kbRudder*kbBoost+padAxis(pad?.axes[2])+gamepadAxis(touch.rudder,.06)*touchGain},settings);
-    const precisionAxis=v=>v*(.58+.42*Math.abs(v));
-    manual.roll=precisionAxis(manual.roll);manual.pitch=precisionAxis(manual.pitch);manual.rudder=precisionAxis(manual.rudder);
-    let {roll,pitch}=manual;
-    let assistedRudder;
-    const auxThrottleUp=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('PageUp')||keys.has('NumpadAdd');
-    const auxThrottleDown=keys.has('ControlLeft')||keys.has('ControlRight')||keys.has('PageDown')||keys.has('NumpadSubtract');
-    let throttle=clamp((axis(up,down)+Number(auxThrottleUp)-Number(auxThrottleDown)+Number(Boolean(buttons[5]?.pressed))-Number(Boolean(buttons[4]?.pressed)))*.52,-.52,.52);
+    let msg='';
+    if(!f.battery) msg='⚡ 電力未開啟：請點擊上方「開電瓶」按鈕開啟電源';
+    else if(f.noseDoor||f.sideDoor) msg='🚪 貨門開啟中：請先關閉貨門後再啟動引擎與滑行';
+    else if(!f.engines?.every(Boolean)) msg='🔑 引擎尚未啟動：請按 I 鍵或點擊「啟動引擎」';
+    else if(f.parkingBrake) msg='🅿 停機煞車鎖定中：按 B 鍵或點擊「鬆開停機煞車」即可移動！';
+    if(!msg) return false;
+    const now=performance.now();
+    if(now-lastThrottleWarnAt>2800){
+      lastThrottleWarnAt=now;
+      showPill(msg);
+    }
+    return true;
+  }
+  function inputs(f){
+    if(isGroundExplorerActive()){
+      return {autoLevel:true,response:settings.sensitivity,yokeDamping:false,maneuver:1,pitch:0,roll:0,rudder:0,throttle:0,trim:0,brake:false};
+    }
+    const useInputMgr=typeof window!=='undefined'&&window.SkyboundInput?.sampleAxes;
+    let sampled=null;
+    let pad,buttons=[];
+    let roll=0,pitch=0,manual={pitch:0,roll:0,rudder:0},throttle=0,assistedRudder;
+    if(useInputMgr){
+      Object.assign(window.SkyboundInput.pointer,pointer);
+      sampled=window.SkyboundInput.sampleAxes(f,{disableModeAssist:Boolean(f.hold||f.tactical?.aimAssist)});
+      manual=sampled.manual;
+      roll=sampled.roll;
+      pitch=sampled.pitch;
+      throttle=sampled.throttle;
+    }else{
+      try{pad=Array.from(navigator.getGamepads?.()||[]).find(Boolean);}catch{}
+      buttons=pad?.buttons||[];
+      for(const [i,code] of [[2,'KeyF'],[3,'KeyC'],[8,'KeyB'],[9,'KeyP']]){
+        if(buttons[i]?.pressed&&!previousButtons[i]) action(code);
+      }
+      previousButtons=Array.from(buttons,button=>button.pressed);
+      const [up,down]=throttleKeys();
+      const touch=touchControls.input,touchAxes=touchControls.axes();
+      const controlAxes=touchAxes!==touch&&byId('hud').dataset.mobilePanel?touch:touchAxes;
+      const touchGain=Math.min(1.25,.80+settings.sensitivity*.45);
+      const kbRoll=axis('ArrowRight','ArrowLeft')+axis('Numpad6','Numpad4')+(throttleKeys().includes('KeyA')?0:axis('KeyD','KeyA'));
+      const kbPitch=axis('ArrowUp','ArrowDown')+axis('Numpad8','Numpad2');
+      const kbRudder=axis('KeyE','KeyQ')+axis('NumpadEnter','Numpad0');
+      const kbBoost=.65+.35*(Number(settings.sensitivity)||.55);
+      const rawRoll=kbRoll*kbBoost+padAxis(pad?.axes[0])+(pointer.active?padAxis(pointer.x):0)+gamepadAxis(controlAxes.roll,.06)*touchGain;
+      const rawPitch=kbPitch*kbBoost-padAxis(pad?.axes[1])+(pointer.active?padAxis(pointer.y):0)+gamepadAxis(controlAxes.pitch,.06)*touchGain;
+      manual=manualAxes({pitch:rawPitch,roll:rawRoll,
+        rudder:kbRudder*kbBoost+padAxis(pad?.axes[2])+gamepadAxis(touch.rudder,.06)*touchGain},settings);
+      const precisionAxis=v=>v*(.58+.42*Math.abs(v));
+      manual.roll=precisionAxis(manual.roll);manual.pitch=precisionAxis(manual.pitch);manual.rudder=precisionAxis(manual.rudder);
+      roll=manual.roll;pitch=manual.pitch;
+      const auxThrottleUp=keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('PageUp')||keys.has('NumpadAdd');
+      const auxThrottleDown=keys.has('ControlLeft')||keys.has('ControlRight')||keys.has('PageDown')||keys.has('NumpadSubtract');
+      throttle=clamp((axis(up,down)+Number(auxThrottleUp)-Number(auxThrottleDown)+Number(Boolean(buttons[5]?.pressed))-Number(Boolean(buttons[4]?.pressed)))*.52,-.52,.52);
+    }
     if(f.hold&&(!f.battery||f.ended||(f.ground&&!(f.hold.nav&&f.landed)))) stopNavigation(f);
     if(f.hold?.climb&&(f.ground||!f.battery||f.flaps||f.gear||f.spoilers||!f.engines.every(Boolean)||f.fuel===0)){
       f.hold=null;
@@ -5255,11 +5566,21 @@ function initialize(){
         }
       }
     }
+    maybeShowColdLockHint(f,throttle);
+    if(sampled){
+      return {
+        ...sampled,
+        pitch:clamp(pitch,-1,1),
+        roll:clamp(roll,-1,1),
+        rudder:assistedRudder??sampled.rudder,
+        throttle
+      };
+    }
     const turnCoordRudder=f.ground?roll:(Math.abs(manual.rudder)<.05&&Math.cos(f.bank||0)>.15?roll*.22*Math.cos(f.bank||0):0);
     return {autoLevel:!settings.keepBank||Boolean(f.levelWings),response:settings.sensitivity,yokeDamping:settings.mouse&&!f.hold&&!f.tactical?.aimAssist&&Math.abs(manual.pitch)<.07,maneuver:f.hold?1:(f.ground?1:1.20-.38*clamp((f.speed-100)/200,0,1)),pitch:clamp(pitch,-1,1),roll:clamp(roll,-1,1),
       rudder:assistedRudder??clamp(manual.rudder+turnCoordRudder,-1,1),
       throttle,
-      trim:axis('KeyX','KeyZ')*.22,brake:touch.brake||keys.has('Space')||keys.has('NumpadDecimal')||Boolean(buttons[0]?.pressed)};
+      trim:axis('KeyX','KeyZ')*.22,brake:touchControls.input.brake||keys.has('Space')||keys.has('NumpadDecimal')||Boolean(buttons[0]?.pressed)};
   }
   const trail=[];
   let trailFrame=0;
@@ -5298,6 +5619,7 @@ function initialize(){
         <button type="button" id="radarWorldBtn" title="跨國航線全覽">🌏 跨國</button>
         <button type="button" id="radarSatBtn" title="切換 Google 衛星／地形／航圖圖層">🛰 衛星</button>
         <button type="button" id="radar3dBtn" title="切換 3D 戰術空域俯瞰圖">🗺 3D</button>
+        <button type="button" id="radarUnifiedMapBtn" title="開啟統一全功能航圖">🌐 全圖</button>
       </div>
       <div class="radar-direct-row">
         <span>🧭 直飛</span>
@@ -5437,6 +5759,11 @@ function initialize(){
     });
     byId('radar3dBtn')?.addEventListener('click',()=>{
       if(flight) toggleNavigation(flight);
+    });
+    byId('radarUnifiedMapBtn')?.addEventListener('click',()=>{
+      if(typeof window!=='undefined'&&window.SkyboundUnifiedMap?.open){
+        window.SkyboundUnifiedMap.open('satellite');
+      }
     });
   }
   setupRadarToolbar();
@@ -6082,6 +6409,15 @@ function initialize(){
     }
     nextFlightAction=run;
     flightNext.classList.toggle('flight-assist-duplicate',label==='自動導航與降落'||label==='接回手動');
+    const highlightColdLock=Boolean(f.ground&&!f.tow&&!f.finished&&!f.ended&&!f.awaitingService&&!f.landed&&f.power>0.12&&(!f.battery||!f.engines?.every(Boolean)||f.parkingBrake||f.noseDoor||f.sideDoor)&&!(f.quickPreset==='carrierCatapult'&&typeof carrierOps!=='undefined'&&carrierOps.isOnDeck?.(f.x,f.z)));
+    flightNext.classList.toggle('ow20-action-highlight',highlightColdLock);
+    if(highlightColdLock){
+      flightNext.style.boxShadow='0 0 0 2px #f8c751, 0 0 18px rgba(248,199,81,0.55)';
+      flightNext.style.outline='2px solid #ffd976';
+    }else{
+      flightNext.style.boxShadow='';
+      flightNext.style.outline='';
+    }
     flightNext.hidden=!label;
     if(flightNext.textContent!==label) flightNext.textContent=label;
     touchQuick.hidden=Boolean(f.tow)||!byId('gateGuide').hidden||f.finished;
@@ -6723,7 +7059,7 @@ function initialize(){
   }
   function render(now){
     requestAnimationFrame(render);
-    if(document.hidden){last=now;return;}
+    if(document.hidden||webglContextLost){last=now;return;}
     const frameSeconds=clamp((now-last)/1000,0,1);
     const dt=Math.min(.25,frameSeconds);last=now;
     adjustResolution(now,frameSeconds);
@@ -6872,6 +7208,7 @@ function initialize(){
           else if(f.regional) updateRegionalFlight(f);
           if(f.ended&&!f.crashTriggered){
             f.crashTriggered=true;
+            window.SkyboundMissionSM?.fail?.(f,f.crashedBuilding?'撞擊建築物爆炸墜毀':(Number.isFinite(f.fuel)&&f.fuel<=0?'燃油耗盡':f.failReason));
             flightAudio.crashExplosion?.();
             const impactY=f.crashedBuilding?Math.max(renderedGround(f.x,f.z)+0.8,Math.min(f.y,f.crashedBuilding.top-0.5)):f.y;
             crashVFX.trigger(f.x,impactY,f.z,f.crashVx??f.vx,f.crashVz??f.vz,f.crashSpeed??f.speed);
@@ -6879,6 +7216,7 @@ function initialize(){
             if(f.crashedBuilding&&typeof showPill==='function') showPill('撞擊建築物 · 發生劇烈爆炸！');
             if(typeof navigator!=='undefined'&&navigator.vibrate) navigator.vibrate([120,50,180,50,240]);
           }
+          window.SkyboundMissionSM?.step?.(f);
           if(f.voyage) captureVoyage(f,voyageFrames,f.finished);
           accumulator-=simTick;
           if(f.finished){
@@ -7231,6 +7569,9 @@ function initialize(){
         window.SkyboundGroundExplorer.setVisibleBar(true);
         window.SkyboundGroundExplorer.update(dt);
       }
+      if(typeof window!=='undefined'&&window.SkyboundTutorial?.getState?.()?.active){
+        window.SkyboundTutorial.evaluate(f,dt,{input,cameraMode,groundHeight:terrainHeight});
+      }
       const speeds=flightSpeeds(f);
       const knots=Math.round(speeds.ias*knotsPerMps), live=!f.regional||f.battery;
       if(now>=nextInstrumentDraw){
@@ -7239,6 +7580,9 @@ function initialize(){
         approachCallouts(f);
         drawLandingCard(f,speeds);
         drawWaypointChip(f);
+        if(typeof window!=='undefined'&&window.SkyboundUnifiedMap?.getState?.()?.isOpen){
+          window.SkyboundUnifiedMap.updateFlight(f);
+        }
       }
       const geModeActive=typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
       attitudePanel.hidden=geModeActive||!live||Boolean(f.cabinView)||Boolean(f.tow);
@@ -7253,6 +7597,14 @@ function initialize(){
         if(!attitudePanel.hidden){
           if(attitudeMode!=='clear') attitude.draw(f,pitch,bank,heading,attitudeCanvas.clientWidth,attitudeMode);
           glassReadouts.draw(f,speeds,cockpitActive()?'駕駛艙':'追蹤視角');
+        }
+        if(typeof window!=='undefined'&&window.SkyboundOW20UI){
+          const nextCtx=window.SkyboundOW20UI.detectVehicleContext?.(f,window.SkyboundGroundExplorer?.getMode?.());
+          if(nextCtx&&nextCtx!==f._ow20VehicleCtx){
+            f._ow20VehicleCtx=nextCtx;
+            window.SkyboundOW20UI.setVehicleContext?.(nextCtx);
+          }
+          window.SkyboundOW20UI.updateFlightTelemetry?.(f,speeds);
         }
         const statusBox=byId('status');
         statusBox.hidden=Boolean(f.tactical&&!paused)||!byId('gateGuide').hidden&&!paused&&!f.towMessage;
@@ -7715,6 +8067,9 @@ function initialize(){
     updateDownloadedCarrierParts(model);
     if(overviewActive) taiwanOverview.draw(renderer,flight);
     else renderer.render(scene,camera);
+    if(!renderer.instrumentOnly){
+      window.SkyboundPerf?.recordFrame?.(renderer,dt*1000,now,qualitySelect.value);
+    }
   }
   let tacticalSelection='radar';
   for(const [id,mission] of Object.entries(tacticalScenarios)){
@@ -7789,12 +8144,62 @@ function initialize(){
     }
   }
   drawPlan();showLog();updateReplayButton();activeDay=setEnvironment();
-  if(typeof window!=='undefined'){ window.__skyboundSyncWallet=updateAirlinePlan; }
+  if(typeof window!=='undefined'){
+    window.__skyboundSyncWallet=updateAirlinePlan;
+    window.__skyboundEndFlight=menu;
+    window.__skyboundStartFlight=start;
+    window.SkyboundUnifiedMap?.setCallbacks?.({
+      onWaypointsChange:wps=>{
+        const wpEl=byId('waypoints');
+        if(wpEl){
+          wpEl.value=(wps||[]).map(w=>Number(w.lat).toFixed(4)+','+Number(w.lon).toFixed(4)).join('\n');
+          if(!flight) drawPlan();
+        }
+        if(flight&&Array.isArray(wps)&&wps.length){
+          const dest=flight.destination||selectedAirport('destination');
+          flight.route=[...wps.map((w,idx)=>({x:w.x??geoPoint(w.lat,w.lon).x,z:w.z??geoPoint(w.lat,w.lon).z,y:(dest?.elevation||0)+800,name:w.name||('WP'+(idx+1))})),...(dest?regionalRoute(flight.departure||dest,dest).slice(-2):[])];
+          flight.waypoint=0;
+        }
+      },
+      onSelectAirport:ap=>{
+        if(!ap) return;
+        if(flight){setDirectToAirport(ap);}
+        else if(byId('destination')){byId('destination').value=ap.code;drawPlan();}
+      }
+    });
+    window.SkyboundTutorial?.addListener?.((ev,tutState)=>{
+      if(ev==='stage_started'&&!flight){
+        if(byId('lesson')) byId('lesson').value='free';
+        if(byId('startType')) byId('startType').value=tutState?.recommendedStart||'runway';
+        if(byId('departure')&&!byId('departure').value) byId('departure').value='RCSS';
+        if(byId('destination')&&!byId('destination').value) byId('destination').value='RCTP';
+        start(false);
+      }
+    });
+    window.__skyboundGlassReadouts=glassReadouts;
+    const syncOw20Ui=()=>{
+      window.SkyboundOW20UI?.init?.({glassReadouts});
+      window.SkyboundOW20UI?.syncFromLegacy?.();
+    };
+    syncOw20Ui();
+    if(typeof document!=='undefined'&&document.readyState==='loading'){
+      document.addEventListener('DOMContentLoaded',syncOw20Ui,{once:true});
+    }
+    if(typeof setTimeout==='function') setTimeout(syncOw20Ui,0);
+    window.SkyboundBoot?.init?.({
+      onSafeMode:()=>{qualitySelect.value='low';qualitySelect.onchange?.();},
+      onStart2D:()=>{const u=new URL(location.href);u.searchParams.set('mode','2d');location.replace(u.href);}
+    });
+  }
   byId('time').addEventListener('change',()=>{activeDay=setEnvironment();});
   byId('weather').addEventListener('change',()=>{activeDay=setEnvironment();});
   requestAnimationFrame(render);
-  byId('startupNotice').style.display='none';
-  byId('startupNotice').hidden=true;
+  if(typeof window!=='undefined'&&window.SkyboundBoot?.markReady){
+    window.SkyboundBoot.markReady();
+  }else{
+    byId('startupNotice').style.display='none';
+    byId('startupNotice').hidden=true;
+  }
   syncSceneryMode();
 }
 

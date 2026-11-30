@@ -10,20 +10,30 @@ const touchControls=(()=>{
   const input={roll:0,pitch:0,rudder:0,brake:false};
   const motion={enabled:false,neutral:null,roll:0,pitch:0};
   const brakePointers=new Set();
+  const rangePointers=new Set();
   const cancelRanges=[];
   let stickPointer=null,originX=0,originY=0,permissionRequest=0,motionTimer;
   const bounded=(value,min,max)=>Math.max(min,Math.min(max,value));
 
+  for(const el of [panel,stick,rudder,throttle]){
+    if(el?.style){
+      el.style.touchAction='none';
+      el.style.userSelect='none';
+      el.style.webkitUserSelect='none';
+    }
+  }
+
   function center(){
     stickPointer=null;
     input.roll=input.pitch=0;
-    thumb.style.transform='';
+    if(thumb?.style) thumb.style.transform='';
   }
   function reset(){
     if(stickPointer!==null){try{stick.releasePointerCapture(stickPointer);}catch{}}
     center();
     for(const cancel of cancelRanges)cancel();
-    rudder.value='0';
+    rangePointers.clear();
+    if(rudder) rudder.value='0';
     input.rudder=0;
     motion.neutral=null;
     motion.roll=motion.pitch=0;
@@ -32,24 +42,28 @@ const touchControls=(()=>{
   }
   function move(event){
     const bounds=stick.getBoundingClientRect();
-    const radius=bounds.width*.36;
+    const radius=Math.max(24,(bounds.width||120)*.36);
     const x=(event.clientX-originX)/radius;
     const y=(event.clientY-originY)/radius;
     const scale=Math.max(1,Math.hypot(x,y));
-    input.roll=x/scale;
-    input.pitch=-y/scale;
-    thumb.style.transform=`translate(${input.roll*radius}px,${-input.pitch*radius}px)`;
+    input.roll=bounded(x/scale,-1,1);
+    input.pitch=bounded(-y/scale,-1,1);
+    if(thumb?.style) thumb.style.transform=`translate(${input.roll*radius}px,${-input.pitch*radius}px)`;
   }
   stick.addEventListener('pointerdown',event=>{
-    if(event.button!==0||stickPointer!==null) return;
+    if((event.pointerType!=='touch'&&event.button!==0)||stickPointer!==null) return;
     event.preventDefault();
+    event.stopPropagation?.();
     stickPointer=event.pointerId;
     originX=event.clientX;originY=event.clientY;
     try{stick.setPointerCapture(event.pointerId);}catch{}
     move(event);
   });
   addEventListener('pointermove',event=>{
-    if(event.pointerId===stickPointer) move(event);
+    if(event.pointerId===stickPointer){
+      event.stopPropagation?.();
+      move(event);
+    }
   });
   function release(event){
     if(event.pointerId===stickPointer) center();
@@ -59,8 +73,12 @@ const touchControls=(()=>{
   panel.addEventListener('lostpointercapture',release);
   panel.addEventListener('contextmenu',event=>event.preventDefault());
   panel.addEventListener('pointerdown',event=>{
-    const button=event.target.closest('[data-hold="brake"]');
-    if(!button||event.button!==0) return;
+    if(event.target?.closest?.('#touchQuick button, [data-hold="brake"]')){
+      event.stopPropagation?.();
+    }
+    const button=event.target?.closest?.('[data-hold="brake"]');
+    if(!button||(event.pointerType!=='touch'&&event.button!==0)) return;
+    event.preventDefault();
     try{button.setPointerCapture(event.pointerId);}catch{}
     brakePointers.add(event.pointerId);
     input.brake=true;
@@ -69,27 +87,38 @@ const touchControls=(()=>{
     let pointer=null;
     cancelRanges.push(()=>{
       const id=pointer;pointer=null;
-      if(id!==null){try{range.releasePointerCapture(id);}catch{}}
+      if(id!==null){
+        rangePointers.delete(id);
+        try{range.releasePointerCapture(id);}catch{}
+      }
     });
     function update(event){
       const box=range.getBoundingClientRect();
-      const position=vertical?1-(event.clientY-box.top)/box.height:(event.clientX-box.left)/box.width;
+      const span=vertical?box.height:box.width;
+      if(!Number.isFinite(span)||span<=0) return;
+      const position=vertical?1-(event.clientY-box.top)/span:(event.clientX-box.left)/span;
       const min=Number(range.min),max=Number(range.max);
       range.value=String(Math.round(min+(max-min)*bounded(position,0,1)));
       range.dispatchEvent(new Event('input',{bubbles:true}));
     }
     range.addEventListener('pointerdown',event=>{
-      if(event.button!==0||range.disabled||pointer!==null) return;
+      if((event.pointerType!=='touch'&&event.button!==0)||range.disabled||pointer!==null) return;
       event.preventDefault();
+      event.stopPropagation?.();
       pointer=event.pointerId;
+      rangePointers.add(pointer);
       try{range.setPointerCapture(pointer);}catch{}
       update(event);
     });
     addEventListener('pointermove',event=>{
-      if(event.pointerId===pointer&&!range.disabled) update(event);
+      if(event.pointerId===pointer&&!range.disabled){
+        event.stopPropagation?.();
+        update(event);
+      }
     });
     function finish(event){
       if(event.pointerId!==pointer) return;
+      rangePointers.delete(pointer);
       pointer=null;
       if(spring){
         range.value='0';
@@ -97,11 +126,17 @@ const touchControls=(()=>{
       }
     }
     for(const event of ['pointerup','pointercancel','lostpointercapture']) addEventListener(event,finish,true);
-    addEventListener('blur',()=>{pointer=null;});
+    addEventListener('blur',()=>{
+      if(pointer!==null) rangePointers.delete(pointer);
+      pointer=null;
+    });
   }
   dragRange(throttle,true,false);
   dragRange(rudder,false,true);
-  rudder.oninput=()=>{input.rudder=Number(rudder.value)/100;};
+  rudder.oninput=()=>{
+    const v=Number(rudder.value)/100;
+    input.rudder=Number.isFinite(v)?bounded(v,-1,1):0;
+  };
   rudder.onblur=rudder.onkeyup=()=>{
     rudder.value='0';
     input.rudder=0;
@@ -158,6 +193,9 @@ const touchControls=(()=>{
   function axes(){
     return motion.enabled&&stickPointer===null?motion:input;
   }
+  function isActivePointer(pointerId){
+    return pointerId!=null&&(pointerId===stickPointer||brakePointers.has(pointerId)||rangePointers.has(pointerId));
+  }
 
   try{mode.value=localStorage.getItem('skybound-device')||'';}catch{}
   if(document.documentElement.dataset.device==='mobile') mode.value='mobile';
@@ -174,7 +212,7 @@ const touchControls=(()=>{
   // Global anti-zoom & anti-long-press callout guards for mobile flight
   let lastTouchEndTime=0;
   function isEditableTarget(target){
-    return Boolean(target&&target.closest&&target.closest('input:not([type="range"]),textarea,select,a'));
+    return Boolean(target&&(target.isContentEditable||(target.closest&&target.closest('input:not([type="range"]),textarea,select,a,[contenteditable]'))));
   }
   document.addEventListener('contextmenu',event=>{
     if(!isEditableTarget(event.target)&&(mode.value==='mobile'||document.body.classList.contains('flight-ui'))){
@@ -208,5 +246,5 @@ const touchControls=(()=>{
   addEventListener('pagehide',reset);
   document.addEventListener('visibilitychange',reset);
   applyMode();
-  return {input,axes,reset,stopMotion,mode,panel};
+  return {input,axes,reset,stopMotion,isActivePointer,mode,panel};
 })();
