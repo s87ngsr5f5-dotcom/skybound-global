@@ -8,6 +8,13 @@ const mappedTaxiPaintMaterial = new THREE.MeshStandardMaterial({
   color:0xc99032,roughness:.85,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3,side:THREE.DoubleSide
 });
 
+function setMappedPavementWeather(wet, reflections) {
+  mappedTaxiwaysMaterial.roughness = wet ? .48 : .91;
+  mappedApronMaterial.roughness = wet ? .56 : .87;
+  mappedTaxiwaysMaterial.envMapIntensity = wet && reflections ? .72 : .28;
+  mappedApronMaterial.envMapIntensity = wet && reflections ? .60 : .24;
+}
+
 function* buildMappedPavement(data, airport, parent, sampleGround=regionalHeight, detailed=true) {
   const surface=[], line=[], aprons=[];
   const samples=new Map();

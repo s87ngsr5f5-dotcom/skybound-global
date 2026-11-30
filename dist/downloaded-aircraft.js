@@ -130,6 +130,15 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
         if(part.isMesh){
           part.castShadow=part.receiveShadow=true;
           for(const material of Array.isArray(part.material)?part.material:[part.material]){
+            if(asset.generated && /^(?:Mat_Primary|Mat_Secondary|Mat_Accent|Mat_Belly|Mat_Radome)$/.test(material.name)){
+              material.roughness=Math.max(.42,material.roughness);
+              material.metalness=Math.min(.20,material.metalness);
+              material.envMapIntensity=.82;
+              if(material.isMeshPhysicalMaterial){
+                material.clearcoat=Math.min(.3,material.clearcoat);
+                material.clearcoatRoughness=Math.max(.32,material.clearcoatRoughness);
+              }
+            }
             for(const key of ['map','normalMap','roughnessMap','metalnessMap']){
               if(material[key]) material[key].anisotropy=anisotropy;
             }

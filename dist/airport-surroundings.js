@@ -68,6 +68,21 @@ function updateAirportModel(item,distance,quality,viewPosition,day=1){
       return new THREE.GLTFLoader().loadAsync(path).then(({scene})=>{
         const terminal=scene.getObjectByName('Terminal_Main');
         if(!terminal)throw new Error('Missing terminal in '+path);
+        const finish = new Set();
+        scene.traverse(node=>{
+          if(!node.isMesh) return;
+          for(const material of Array.isArray(node.material)?node.material:[node.material]) finish.add(material);
+        });
+        for(const material of finish){
+          if(material.name==='Terminal_Facade_Glass'||material.name==='Terminal_Glass_Emissive'){
+            material.roughness=Math.max(.27,material.roughness);
+            material.metalness=0;
+            material.envMapIntensity=.78;
+          }else if(material.name==='Terminal_Metal'||material.name==='Terminal_White'||material.name==='Concrete_Apron'){
+            material.roughness=Math.max(material.name==='Terminal_Metal'?.44:.68,material.roughness);
+            material.envMapIntensity=.55;
+          }
+        }
         const mapped=scene.getObjectByName('Mapped_Terminals');
         if(mapped){
           const landmark=scene.getObjectByName('Mapped_Jewel')||scene.getObjectByName('Mapped_Theme_Building');

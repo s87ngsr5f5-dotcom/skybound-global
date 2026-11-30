@@ -1,3 +1,7 @@
 work-qa-fleet100/
+work-qa-licenses/
+work-qa-map077/
+models/*.pt
+models/*.tmp
 __pycache__/
 .wrangler/

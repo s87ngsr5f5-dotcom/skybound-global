@@ -144,7 +144,7 @@ function initialize(){
   }
   renderer.domElement.className = 'world';
   document.body.prepend(renderer.domElement);
-  const ambient=new THREE.HemisphereLight(0x6d97cc,0x4a4134,.86);
+  const ambient=new THREE.HemisphereLight(0x6d97cc,0x4a4134,.66);
   scene.add(ambient);
   const sunlight = new THREE.DirectionalLight(0xffe4bd,2.85);
   sunlight.position.set(-500,800,-360);
@@ -1320,9 +1320,9 @@ function initialize(){
   }
 
   const skinBump=typeof AeroCraft!=='undefined'?AeroCraft.getPanelBumpTexture(THREE):null;
-  const fuselage = new THREE.MeshPhysicalMaterial({color:0xe9eef2,roughness:.26,metalness:.18,clearcoat:.9,clearcoatRoughness:.10,envMapIntensity:1.55,bumpMap:skinBump,bumpScale:.013});
-  const trim = new THREE.MeshPhysicalMaterial({color:0x185378,roughness:.26,clearcoat:.9,clearcoatRoughness:.10,envMapIntensity:1.45,bumpMap:skinBump,bumpScale:.010});
-  const windowMat = new THREE.MeshPhysicalMaterial({color:0x132732,roughness:.05,metalness:.90,clearcoat:1.0,clearcoatRoughness:.04,envMapIntensity:1.85});
+  const fuselage = new THREE.MeshPhysicalMaterial({color:0xe9eef2,roughness:.43,metalness:.08,clearcoat:.28,clearcoatRoughness:.34,envMapIntensity:.88,bumpMap:skinBump,bumpScale:.013});
+  const trim = new THREE.MeshPhysicalMaterial({color:0x185378,roughness:.42,clearcoat:.30,clearcoatRoughness:.35,envMapIntensity:.90,bumpMap:skinBump,bumpScale:.010});
+  const windowMat = new THREE.MeshPhysicalMaterial({color:0x132732,roughness:.18,metalness:.12,clearcoat:.58,clearcoatRoughness:.18,envMapIntensity:1.22});
   function makeAircraft(profile,index){
     const [length,radius,span,wingHeight,count,sweep]=profile.geometry;
     const group=new THREE.Group(), gear=new THREE.Group(), blades=[], surfaces=[], navLights=[];
@@ -2969,12 +2969,12 @@ function initialize(){
     const rtInput=byId('rtLighting');
     const rtOn=rtInput?rtInput.checked:true;
     const moonTint=clamp(1-day*4,0,1);
-    sunlight.intensity=(.22*moonTint+.07*(1-moonTint))+day*(rtOn?2.82:2.45)*strength;
+    sunlight.intensity=(.22*moonTint+.07*(1-moonTint))+day*(rtOn?3.05:2.58)*strength;
     sunlight.color.set(storm?'#d2e4fa':'#fff3df').lerp(new THREE.Color('#ffad71'),warmth*(storm?0.3:1)).lerp(new THREE.Color('#8bb4ea'),moonTint*.85);
-    ambient.intensity=(.28*(1-moonTint)+.19*moonTint)+day*(rtOn?1.52:1.25)*(storm?.62:weather==='fog'?.88:1);
+    ambient.intensity=(.28*(1-moonTint)+.19*moonTint)+day*(rtOn?.94:.88)*(storm?1.08:weather==='fog'?1.03:1);
     ambient.color.set(storm?'#9eb8d6':'#e6f4ff').lerp(new THREE.Color('#304c78'),moonTint*.8);
-    ambient.groundColor.set(storm?'#4b5866':'#8d9886').lerp(new THREE.Color('#1a1c26'),moonTint*.85);
-    renderer.toneMappingExposure=rtOn?(1.06+day*.08):(1.00+day*.04);
+    ambient.groundColor.set(storm?'#4b5866':'#777068').lerp(new THREE.Color('#1a1c26'),moonTint*.85);
+    renderer.toneMappingExposure=rtOn?(1.06-day*.07):(1.00-day*.03);
     sunDirection.set(Math.cos(angle)*760,elevation*820,-280);
     seaRayUniforms.rtEnabled.value=rtOn?1:0;
     seaRayUniforms.dayRatio.value=day;
@@ -2988,13 +2988,14 @@ function initialize(){
     horizonSkirtMat.color.set(storm?'#070f1a':'#091322').lerp(new THREE.Color(storm?'#1a2b3d':weather==='fog'?'#6d8599':wet?'#2d4d66':'#245074'),day);
     scene.fog.density=storm?.00035:weather==='fog'?.00064:wet?.000065:.000030;
     lampMaterial.color.set(day>.07?0xc5d7e2:0xeffaff);
-    asphalt.roughness=wet?.24:.90;asphalt.metalness=wet?.27:.02;
-    concrete.roughness=wet?.31:.92;concrete.metalness=wet?.19:.02;
-    fuselage.envMapIntensity=rtOn?1.55:.8;
-    trim.envMapIntensity=rtOn?1.45:.8;
-    windowMat.envMapIntensity=rtOn?1.85:.9;
-    asphalt.envMapIntensity=wet&&rtOn?1.45:.9;
-    concrete.envMapIntensity=wet&&rtOn?1.35:.85;
+    asphalt.roughness=wet?.48:.90;asphalt.metalness=0;
+    concrete.roughness=wet?.56:.92;concrete.metalness=0;
+    fuselage.envMapIntensity=rtOn?.88:.62;
+    trim.envMapIntensity=rtOn?.90:.64;
+    windowMat.envMapIntensity=rtOn?1.22:.82;
+    asphalt.envMapIntensity=wet&&rtOn?.72:.28;
+    concrete.envMapIntensity=wet&&rtOn?.60:.24;
+    setMappedPavementWeather(wet,rtOn);
     if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.applyEnvironment){
       const gtaRes=window.SkyboundGTA6Visuals.applyEnvironment({
         THREE,renderer,scene,sunlight,ambient,sunDirection,
