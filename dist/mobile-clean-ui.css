@@ -348,22 +348,58 @@ body.mobile-mode.flight-ui #touchQuick.expanded #touchQuickMoreBtn {
   body.mobile-mode.flight-ui #flightGuide,
   body.mobile-mode.flight-ui #gateGuide,
   body.mobile-mode.flight-ui #tacticalGuide {
-    left: 116px !important;
-    right: calc(var(--throttle-width) + 240px) !important;
+    left: calc(var(--stick-size) + max(18px, env(safe-area-inset-left, 0px))) !important;
+    right: calc(var(--throttle-width) + min(224px, 34vw) + max(18px, env(safe-area-inset-right, 0px))) !important;
     transform: none !important;
-    width: fit-content !important;
-    max-width: calc(100vw - 376px) !important;
+    width: auto !important;
+    max-width: none !important;
     margin-inline: auto !important;
-    bottom: calc(var(--flight-bottom) + 36px) !important;
+    bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
-  body.mobile-mode.flight-ui #stats {
-    left: 116px !important;
-    right: calc(var(--throttle-width) + 240px) !important;
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #flightGuide,
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #gateGuide,
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #tacticalGuide {
+    bottom: calc(max(6px, env(safe-area-inset-bottom, 0px)) + 36px) !important;
+  }
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #stats {
+    left: calc(var(--stick-size) + max(18px, env(safe-area-inset-left, 0px))) !important;
+    right: calc(var(--throttle-width) + min(224px, 34vw) + max(18px, env(safe-area-inset-right, 0px))) !important;
     transform: none !important;
-    width: fit-content !important;
-    max-width: calc(100vw - 376px) !important;
-    margin-inline: auto !important;
-    bottom: var(--flight-bottom) !important;
+    width: auto !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+    bottom: max(4px, env(safe-area-inset-bottom, 0px)) !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+    pointer-events: auto !important;
+  }
+  body.mobile-mode.flight-ui #stats::-webkit-scrollbar {
+    display: none !important;
+  }
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #stats .stat {
+    flex: 0 0 auto !important;
+    display: inline-flex !important;
+    align-items: baseline !important;
+    gap: 4px !important;
+    padding: 3px 7px !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+  }
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #stats .stat b {
+    display: inline !important;
+    font-size: 12px !important;
+    line-height: 1.1 !important;
   }
   body.mobile-mode.flight-ui #flightLoad {
     font-size: 11px !important;
@@ -407,7 +443,7 @@ body.mobile-mode.flight-ui #touchQuick.expanded #touchQuickMoreBtn {
     left: 50% !important;
     max-width: min(92vw, 360px) !important;
   }
-  body.mobile-mode.flight-ui #stats {
+  body.mobile-mode.flight-ui[data-hud-mode="full"] #stats {
     left: max(8px, env(safe-area-inset-left, 0px)) !important;
     transform: none !important;
     bottom: calc(var(--stick-size) + var(--flight-bottom) + 8px) !important;
