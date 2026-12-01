@@ -335,8 +335,9 @@
           activeFlight.manualControls.rudder = 0;
         }
       }
-      if(root.touchControls && typeof root.touchControls.reset === 'function'){
-        try { root.touchControls.reset(); } catch {}
+      const tc = root.touchControls || (typeof touchControls !== 'undefined' ? touchControls : null);
+      if(tc && typeof tc.reset === 'function'){
+        try { tc.reset(); } catch {}
       }
       if(reason === 'blur' || reason === 'visibilitychange' || reason === 'pause' || reason === 'restart' || reason === 'menu'){
         accumulator = 0;
@@ -418,7 +419,7 @@
       previousButtons = Array.from(buttons, b => Boolean(b?.pressed));
 
       const [up, down] = getThrottleKeys();
-      const touchCtrl = root.touchControls;
+      const touchCtrl = root.touchControls || (typeof touchControls !== 'undefined' ? touchControls : null);
       const touch = touchCtrl?.input || { roll: 0, pitch: 0, rudder: 0, brake: false };
       const touchAxes = touchCtrl?.axes ? touchCtrl.axes() : touch;
       const mobilePanelOpen = typeof document !== 'undefined' && Boolean(document.getElementById('hud')?.dataset?.mobilePanel);

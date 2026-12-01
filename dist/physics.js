@@ -395,7 +395,7 @@ function stepTrainer(f, input, dt=simTick){
   else if(input.pitch<=.18) f.rotationPull=false;
   const rotating=f.ground||f.rotationPull;
   const pitchTarget=limit(centerPitch+input.pitch*manualGain*bankPitchFactor*(fighterManual?.50*highSpeedAuthority:(aircraft.id==='c172s'&&!attitudeAssist?.16:.24)*maneuver*(f.hold?1:highSpeedAuthority)),
-    fighterManual?-.48:-.36,rotating?.21:(fighterManual?.54:.38));
+    fighterManual?-.48:-.36,rotating?.26:(fighterManual?.54:.38));
   const bankTarget=input.roll*(fighterManual?1.25*highSpeedAuthority:.57*maneuver);
   f.commandPitch=pitchTarget;
   f.commandBank=bankTarget;
@@ -453,7 +453,7 @@ function stepTrainer(f, input, dt=simTick){
   }else{
     f.pitchRate+=pitchMoment/aircraft.inertia[0]*dt;
   }
-  if(rotating) f.pitchRate=Math.min(f.pitchRate,.08);
+  if(rotating) f.pitchRate=Math.min(f.pitchRate,.11);
   f.yawRate+=yawMoment/aircraft.inertia[2]*dt;
   const pitchMin=(aircraft.role==='fighter'&&f.cobraActive)?-0.85:-.62;
   const pitchMax=(aircraft.role==='fighter'&&f.cobraActive)?1.92:.66;
@@ -500,7 +500,7 @@ function stepTrainer(f, input, dt=simTick){
     const next=limit(rollSpeed+(force-spoilerDrag)/mass*dt,0,useJet?122:105);
     f.vx=next*Math.sin(f.heading); f.vz=-next*Math.cos(f.heading);
     const minRotationSpeed=aircraft.rotation?aircraft.rotation/1.94384*.87:23;
-    if(lift+Math.sin(f.pitch)*thrust>mass*g*1.03 && f.pitch>.055 && !f.service?.door && !f.service?.pushing && forwardSpeed>minRotationSpeed && speed>12 && !f.parkingBrake){
+    if(lift+Math.sin(f.pitch)*thrust>mass*g*1.005 && f.pitch>.055 && !f.service?.door && !f.service?.pushing && forwardSpeed>minRotationSpeed && speed>12 && !f.parkingBrake){
       f.ground=false;f.airborne=true;f.landed=false;
       f.vy=.5;
     }

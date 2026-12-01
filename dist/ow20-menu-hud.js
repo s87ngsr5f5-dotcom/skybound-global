@@ -468,7 +468,6 @@
               <select id="ow20WzAc"></select>
             </label>
           </div>
-          <div class="ow20-summary-item"><span>目前選定機型</span><strong id="ow20WzAcInfo">${acName}</strong></div>
         </div>`;
     } else if (step === 2) {
       stepPanelHtml = `
@@ -544,7 +543,6 @@
           <h2>自由飛行</h2>
           <p>依序設定機型、機場與環境，或隨時使用右上角一鍵快速飛行直接起飛</p>
         </div>
-        <button type="button" class="ow20-btn ow20-btn-accent" id="ow20StageQuickFlyBtn">${ICONS.zap} 一鍵快速飛行</button>
       </div>
       <div class="ow20-stepper" role="tablist" aria-label="自由飛行設定步驟">
         ${stepsMeta.map((s) => `

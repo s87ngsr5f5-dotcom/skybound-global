@@ -1161,6 +1161,54 @@ body.ow20-active:has(#hudLeaderboard:not([hidden])) .ap-mcp-wrap {
 }
 
 @media (max-width: 720px) {
+  body.ow20-active:not(.flight-ui) #quickControls {
+    display: none !important;
+  }
+
+  main#plan.ow20-enhanced {
+    width: calc(100vw - 16px);
+    margin: 8px auto 12px;
+    max-height: calc(100dvh - 76px);
+  }
+
+  #ow20MenuShell {
+    min-height: 0;
+    max-height: calc(100dvh - 78px);
+  }
+
+  .ow20-menu-topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .ow20-menu-topbar .ow20-topbar-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .ow20-menu-topbar .ow20-topbar-actions .ow20-btn-ghost {
+    min-height: 36px;
+    padding: 4px 6px;
+    font-size: 12px;
+    justify-content: center;
+  }
+
+  .ow20-menu-topbar #ow20QuickFlyBtn {
+    grid-column: 1 / -1;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  .ow20-stage {
+    padding: 12px;
+  }
+
+  .ow20-stage-head p {
+    display: none;
+  }
+
   .ow20-form-row,
   .ow20-grid-2,
   .ow20-grid-3 {
@@ -1183,11 +1231,80 @@ body.ow20-active:has(#hudLeaderboard:not([hidden])) .ap-mcp-wrap {
   }
 }
 
+@keyframes ow20MenuReveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ow20CanvasReveal {
+  from {
+    opacity: 0.55;
+    transform: scale(1.045);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ow20CardRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ow20FlightEnter {
+  from {
+    opacity: 0;
+    transform: scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+body.ow20-active canvas.world {
+  animation: ow20CanvasReveal 0.7s var(--ow-ease) both;
+}
+
+body.ow20-active #ow20MenuShell {
+  animation: ow20MenuReveal 0.48s var(--ow-ease) both;
+}
+
+body.ow20-active .ow20-card,
+body.ow20-active .ow20-step-tab {
+  animation: ow20CardRise 0.36s var(--ow-ease) both;
+}
+
+body.ow20-active.flight-ui #hud,
+body.ow20-active.flight-ui #glassReadouts {
+  animation: ow20FlightEnter 0.42s var(--ow-ease) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  body.ow20-active canvas.world,
+  body.ow20-active #ow20MenuShell,
+  body.ow20-active .ow20-card,
+  body.ow20-active .ow20-step-tab,
+  body.ow20-active.flight-ui #hud,
+  body.ow20-active.flight-ui #glassReadouts,
   .ow20-btn,
   .ow20-nav-btn,
   .ow20-step-tab,
   .ow20-item-card {
+    animation: none !important;
     transition: none !important;
   }
 }

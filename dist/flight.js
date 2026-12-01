@@ -7069,7 +7069,7 @@ function initialize(){
     if(inMenuIdle){
       const menuShell=byId('ow20MenuShell');
       const planEl=byId('plan');
-      if((menuShell||(planEl&&!planEl.hidden))&&(render.menuWarmDone||0)>=3&&(now-(render.lastMenuDraw||0))<250){
+      if((menuShell||(planEl&&!planEl.hidden))&&(render.menuWarmDone||0)>=3&&(now-(render.lastMenuDraw||0))<45){
         last=now;return;
       }
       render.lastMenuDraw=now;

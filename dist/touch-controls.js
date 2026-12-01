@@ -246,5 +246,7 @@ const touchControls=(()=>{
   addEventListener('pagehide',reset);
   document.addEventListener('visibilitychange',reset);
   applyMode();
-  return {input,axes,reset,stopMotion,isActivePointer,mode,panel};
+  const api={input,axes,reset,stopMotion,isActivePointer,mode,panel};
+  if(typeof window!=='undefined') window.touchControls=api;
+  return api;
 })();
