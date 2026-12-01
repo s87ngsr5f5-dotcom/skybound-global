@@ -7064,11 +7064,12 @@ function initialize(){
     if(document.hidden||webglContextLost){last=now;return;}
     const noticeEl=byId('startupNotice');
     if(noticeEl&&!noticeEl.hidden){last=now;return;}
-    const inMenuIdle=!flight&&!hangarMode&&!inspectionMode;
+    const geActiveInit=typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+    const inMenuIdle=!flight&&!hangarMode&&!inspectionMode&&!geActiveInit;
     if(inMenuIdle){
       const menuShell=byId('ow20MenuShell');
       const planEl=byId('plan');
-      if((menuShell||(planEl&&!planEl.hidden))&&render.menuWarmDone&&(now-(render.lastMenuDraw||0))<900){
+      if((menuShell||(planEl&&!planEl.hidden))&&(render.menuWarmDone||0)>=3&&(now-(render.lastMenuDraw||0))<250){
         last=now;return;
       }
       render.lastMenuDraw=now;

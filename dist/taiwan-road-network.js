@@ -2790,6 +2790,7 @@
         let nA = routeData.nodes[s.nodeA];
         let nB = routeData.nodes[s.nodeB];
         if (!nA || !nB) continue;
+        if (inLocalRunwayZone((nA.x + nB.x) * 0.5, (nA.z + nB.z) * 0.5)) continue;
 
         const isConnector = s.category === 'connector';
         let skipConnRails = false;
@@ -2929,6 +2930,7 @@
         const s = run[i];
         const nA = pts[i];
         const nB = pts[i + 1];
+        if (inLocalRunwayZone((nA.x + nB.x) * 0.5, (nA.z + nB.z) * 0.5)) { cumDist += s.len; continue; }
         const v0 = cumDist / 24;
         const v1 = (cumDist + s.len) / 24;
         cumDist += s.len;
@@ -3008,6 +3010,15 @@
         grp.add(mRocks);
       }
     }
+  }
+
+  function inLocalRunwayZone(x, z) {
+    // Never draw public roads across the Songshan (RCSS) runway / apron strip.
+    try {
+      if (typeof localRunway !== 'function' || typeof runway10 === 'undefined') return false;
+      const f = localRunway(x, z);
+      return Math.abs(f.along) < runway10.length / 2 + 120 && Math.abs(f.cross) < runway10.width / 2 + 68;
+    } catch (_) { return false; }
   }
 
   function refreshNear(scene, cx, cz, lonLatToWorld, renderedGround) {

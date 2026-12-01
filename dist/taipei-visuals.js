@@ -64,7 +64,7 @@ function* buildTaipeiVisuals(scene,terrain){
       geometry.computeVertexNormals();batch(geometry,mat);
     }
   }
-  const inRunwayZone=p=>{const f=localRunway(p.x,p.z);return Math.abs(f.along)<runway10.length/2+40&&Math.abs(f.cross)<runway10.width/2+30;};
+  const inRunwayZone=p=>{const f=localRunway(p.x,p.z);return Math.abs(f.along)<runway10.length/2+120&&Math.abs(f.cross)<runway10.width/2+68;};
   function outsideRunway(points){
     const runs=[];let run=[];
     const flush=()=>{if(run.length>1)runs.push(run);run=[];};
@@ -73,8 +73,10 @@ function* buildTaipeiVisuals(scene,terrain){
       if(inRunwayZone(p)){flush();continue;}
       if(run.length){
         const q=run[run.length-1];
+        const segLen=Math.hypot(p.x-q.x,p.z-q.z);
+        const steps=Math.max(12,Math.ceil(segLen/16));
         let crosses=false;
-        for(let k=1;k<8&&!crosses;k++)crosses=inRunwayZone({x:q.x+(p.x-q.x)*k/8,z:q.z+(p.z-q.z)*k/8});
+        for(let k=1;k<steps&&!crosses;k++)crosses=inRunwayZone({x:q.x+(p.x-q.x)*k/steps,z:q.z+(p.z-q.z)*k/steps});
         if(crosses)flush();
       }
       run.push(p);
