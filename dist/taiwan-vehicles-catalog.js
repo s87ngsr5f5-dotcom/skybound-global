@@ -2388,21 +2388,23 @@
   function buildTrafficVariant(THREElib, index) {
     const T = THREElib || (typeof THREE !== 'undefined' ? THREE : null);
     if (!T) throw new Error('SkyboundVehicles.buildTrafficVariant requires THREE');
-    const idx = Math.abs(Math.floor(index || 0)) % 6;
+    const idx = Math.abs(Math.floor(index || 0)) % 7;
 
     const grp = new T.Group();
     const headMat = new T.MeshBasicMaterial({ color: 0xfef9c3 });
-    const tailMat = new T.MeshBasicMaterial({ color: 0xff1744 });
+    const tailCruiseMat = new T.MeshBasicMaterial({ color: 0xb91c1c });
+    const tailBrakeMat = new T.MeshBasicMaterial({ color: 0xff2a4b });
     const glassMat = new T.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.28 });
     const wheelMat = new T.MeshStandardMaterial({ color: 0x181c22, roughness: 0.85 });
 
     const configs = [
-      { kind: 'taxi', color: 0xfacc15, w: 1.78, h: 0.62, l: 4.55, cabH: 0.48, style: 'sedan' },
-      { kind: 'rav4', color: 0xf1f5f9, w: 1.86, h: 0.74, l: 4.60, cabH: 0.54, style: 'suv' },
-      { kind: 'altis', color: 0xcbd5e1, w: 1.78, h: 0.60, l: 4.60, cabH: 0.46, style: 'sedan' },
-      { kind: 'veryca', color: 0x1d4ed8, w: 1.58, h: 0.56, l: 4.15, cabH: 0.66, style: 'truck' },
-      { kind: 'police', color: 0xf8fafc, w: 1.86, h: 0.62, l: 4.85, cabH: 0.48, style: 'sedan' },
-      { kind: 'suv', color: 0x475569, w: 1.88, h: 0.76, l: 4.70, cabH: 0.56, style: 'suv' }
+      { kind: 'taxi', color: 0xfacc15, w: 1.78, h: 0.62, l: 4.55, cabH: 0.48, style: 'sedan', baseSpeedKmh: 108, preferredLane: 1 },
+      { kind: 'rav4', color: 0xf1f5f9, w: 1.86, h: 0.74, l: 4.60, cabH: 0.54, style: 'suv', baseSpeedKmh: 106, preferredLane: 1 },
+      { kind: 'altis', color: 0xcbd5e1, w: 1.78, h: 0.60, l: 4.60, cabH: 0.46, style: 'sedan', baseSpeedKmh: 112, preferredLane: 0 },
+      { kind: 'veryca', color: 0x1d4ed8, w: 1.58, h: 0.56, l: 4.15, cabH: 0.66, style: 'truck', baseSpeedKmh: 86, preferredLane: 2 },
+      { kind: 'police', color: 0xf8fafc, w: 1.86, h: 0.62, l: 4.85, cabH: 0.48, style: 'sedan', baseSpeedKmh: 118, preferredLane: 0 },
+      { kind: 'suv', color: 0x475569, w: 1.88, h: 0.76, l: 4.70, cabH: 0.56, style: 'suv', baseSpeedKmh: 104, preferredLane: 1 },
+      { kind: 'bus', color: 0xf8fafc, w: 2.42, h: 1.50, l: 10.6, cabH: 1.20, style: 'bus', baseSpeedKmh: 90, preferredLane: 2 }
     ];
     const c = configs[idx];
     grp.name = 'Traffic_' + c.kind;
@@ -2419,7 +2421,20 @@
     const beltY = baseY + c.h;
     const roofY = beltY + c.cabH;
 
-    if (c.style === 'truck') {
+    if (c.style === 'bus') {
+      const busPts = [
+        [-c.l * 0.49, baseY], [c.l * 0.49, baseY],
+        [c.l * 0.49, roofY - 0.12], [c.l * 0.45, roofY],
+        [-c.l * 0.45, roofY], [-c.l * 0.49, roofY - 0.18]
+      ];
+      const busGeo = getCachedTrafficGeo(T, 'tr_bus_body', busPts, c.w, 0.06, 0.04);
+      const busMesh = new T.Mesh(busGeo, bodyMat);
+      grp.add(busMesh);
+      const greenStripeMat = new T.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.35 });
+      addBox(T, grp, c.w + 0.02, 0.32, c.l * 0.94, greenStripeMat, 0, baseY + 0.46, 0);
+      addBox(T, grp, c.w + 0.03, 0.92, c.l * 0.84, glassMat, 0, baseY + 1.55, 0.12);
+      addBox(T, grp, c.w * 0.92, 1.05, 0.08, glassMat, 0, baseY + 1.60, -c.l * 0.492);
+    } else if (c.style === 'truck') {
       // Sculpted cab-over Veryca traffic truck
       const cabPts = [
         [-c.l * 0.48, baseY], [-c.l * 0.12, baseY], [-c.l * 0.12, roofY],
@@ -2446,7 +2461,7 @@
       ];
       const bodyGeo = getCachedTrafficGeo(T, `tr_body_${c.kind}`, bodyPts, c.w, 0.07, 0.045);
       const bodyMesh = new T.Mesh(bodyGeo, bodyMat);
-      bodyMesh.castShadow = true;
+      bodyMesh.castShadow = false;
       grp.add(bodyMesh);
 
       const glassPts = [
@@ -2460,16 +2475,27 @@
     }
 
     // 4 lightweight wheels
+    const wRadius = c.style === 'bus' ? 0.46 : 0.31;
     for (const [wx, wz] of [[-c.w * 0.46, -c.l * 0.30], [c.w * 0.46, -c.l * 0.30], [-c.w * 0.46, c.l * 0.30], [c.w * 0.46, c.l * 0.30]]) {
-      const wMesh = new T.Mesh(new T.CylinderGeometry(0.31, 0.31, 0.20, 12), wheelMat);
+      const wMesh = new T.Mesh(new T.CylinderGeometry(wRadius, wRadius, 0.20, 10), wheelMat);
       wMesh.rotation.z = Math.PI / 2;
-      wMesh.position.set(wx, 0.31, wz);
+      wMesh.position.set(wx, wRadius, wz);
       grp.add(wMesh);
     }
 
-    // Headlights & Taillights
-    addBox(T, grp, c.w * 0.78, 0.11, 0.08, headMat, 0, 0.56, -c.l * 0.495);
-    addBox(T, grp, c.w * 0.78, 0.11, 0.08, tailMat, 0, 0.58, c.l * 0.495);
+    // Active dual Headlights & Taillights (brake-reactive via tailMeshes)
+    const hlGeo = new T.BoxGeometry(0.32, 0.11, 0.08);
+    const tlGeo = new T.BoxGeometry(0.36, 0.11, 0.08);
+    const tailMeshes = [];
+    for (const lx of [-c.w * 0.34, c.w * 0.34]) {
+      const hl = new T.Mesh(hlGeo, headMat);
+      hl.position.set(lx, c.style === 'bus' ? 0.72 : 0.56, -c.l * 0.495);
+      grp.add(hl);
+      const tl = new T.Mesh(tlGeo, tailCruiseMat);
+      tl.position.set(lx, c.style === 'bus' ? 0.82 : 0.58, c.l * 0.495);
+      grp.add(tl);
+      tailMeshes.push(tl);
+    }
 
     // Special Taiwan taxi roof dome / Red Zebra police stripe + lightbar
     if (c.kind === 'taxi') {
@@ -2484,6 +2510,17 @@
       addBox(T, grp, 0.48, 0.09, 0.18, redMat, -0.26, roofY + 0.05, 0.05);
       addBox(T, grp, 0.48, 0.09, 0.18, blueMat, 0.26, roofY + 0.05, 0.05);
     }
+
+    grp.userData.trafficMeta = {
+      kind: c.kind,
+      style: c.style,
+      length: c.l,
+      baseSpeedKmh: c.baseSpeedKmh,
+      preferredLane: c.preferredLane,
+      tailMeshes,
+      tailCruiseMat,
+      tailBrakeMat
+    };
 
     return grp;
   }

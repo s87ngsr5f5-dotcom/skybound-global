@@ -1604,7 +1604,10 @@ function createWorldCity(scene, ground, airports = []) {
     glassTowerMat.roughness = wet ? 0.14 : 0.22;
     roadMat.roughness = wet ? 0.35 : 0.92;
 
-    if (!ready) return;
+    if (!ready) {
+      if (!indexRequested && (Math.abs(x) > 120000 || Math.abs(z) > 220000)) ensureWorldCityIndex();
+      return;
+    }
     const range = quality === 'low' ? 9500 : quality === 'medium' ? 14500 : 21000;
     const maxTiles = quality === 'low' ? 6 : quality === 'medium' ? 12 : 20;
 
@@ -1644,7 +1647,7 @@ function createWorldCity(scene, ground, airports = []) {
     }
 
     // Time-budgeted geometry construction
-    const deadline = performance.now() + 3.2;
+    const deadline = performance.now() + 2.2;
     while (jobs.length && performance.now() < deadline) {
       const job = jobs[0];
       const step = job.it.next();
@@ -1658,7 +1661,7 @@ function createWorldCity(scene, ground, airports = []) {
         }
       }
     }
-    while (roadJobs.length && performance.now() < deadline + 1.2) {
+    while (roadJobs.length && performance.now() < deadline + 0.8) {
       const job = roadJobs[0];
       const step = job.it.next();
       if (step.done) {
@@ -1675,21 +1678,26 @@ function createWorldCity(scene, ground, airports = []) {
     if (Math.hypot(x - lastInfillX, z - lastInfillZ) > 950) refreshInfill(x, z, range);
   }
 
-  Promise.all([
-    fetch('world-city/index.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch('world-city/roads/index.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch('world-city/settlements.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null)
-  ]).then(([idx, rIdx, sIdx]) => {
-    if (idx && Array.isArray(idx.tiles)) {
-      buildingIndex = indexTileCenters(idx.tiles, idx.tileSize || 4800);
-      cellSize = idx.cellSize || 120;
-      ready = idx.tiles.length > 0;
-      stats.ready = ready;
-      stats.totalTiles = idx.tiles.length;
-    }
-    if (rIdx && Array.isArray(rIdx.tiles)) roadIndex = indexTileCenters(rIdx.tiles, rIdx.tileSize || 4800);
-    if (sIdx && Array.isArray(sIdx.cells)) settlementCells = sIdx.cells;
-  });
+  let indexRequested = false;
+  function ensureWorldCityIndex() {
+    if (indexRequested) return;
+    indexRequested = true;
+    Promise.all([
+      fetch('world-city/index.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('world-city/roads/index.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('world-city/settlements.json?v=pilot1').then(r => (r.ok ? r.json() : null)).catch(() => null)
+    ]).then(([idx, rIdx, sIdx]) => {
+      if (idx && Array.isArray(idx.tiles)) {
+        buildingIndex = indexTileCenters(idx.tiles, idx.tileSize || 4800);
+        cellSize = idx.cellSize || 120;
+        ready = idx.tiles.length > 0;
+        stats.ready = ready;
+        stats.totalTiles = idx.tiles.length;
+      }
+      if (rIdx && Array.isArray(rIdx.tiles)) roadIndex = indexTileCenters(rIdx.tiles, rIdx.tileSize || 4800);
+      if (sIdx && Array.isArray(sIdx.cells)) settlementCells = sIdx.cells;
+    });
+  }
 
   const api = { root, inside, blocked, update, stats, REG_PALETTES };
   if (typeof window !== 'undefined') window.__SKYBOUND_WORLD_CITY = api;

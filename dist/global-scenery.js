@@ -1448,7 +1448,7 @@ function createGlobalScenery(scene, ground, airports = []) {
 
           if (allowUrban && (blockCbdDist < (hubInfo.cbdRadius || 2800) || (isMetroCore && blockSeed > 0.45))) {
             const ai = getMapAI();
-            const aiPred = ai ? ai.predictParcel(geo.lat, geo.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
+            const aiPred = ai ? ai.predictParcel(ll.lat, ll.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
             const w = (32 + hash2(k, bc + col) * 26) * (aiPred ? (0.75 + aiPred.footprintScale * 0.25) : 1);
             const d = (30 + hash2(br + row, k) * 24) * (aiPred ? (0.75 + aiPred.footprintScale * 0.25) : 1);
             const maxH = isEuropean ? 40 : isMiddleEast ? 128 : 104;
@@ -1649,7 +1649,7 @@ function createGlobalScenery(scene, ground, airports = []) {
             const d = 18 + hash2(br + row, k) * 20;
             const bSeed = col * 131 + row * 97 + bc * 29 + br * 17 + k * 7;
             const ai = getMapAI();
-            const aiPred = ai ? ai.predictParcel(geo.lat, geo.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
+            const aiPred = ai ? ai.predictParcel(ll.lat, ll.lon, hubInfo, blockCbdDist / 1000, lg, (hash2(bSeed, 7.3) - 0.5) * 2, false, nearAirportInd) : null;
             const maxH = isEuropean ? 42 : isMiddleEast ? 135 : 110;
             const baseH = (isEuropean ? 18 : 22) + Math.pow(hash2(col + k, row - k + bc), 1.6) * (blockCbdDist < 1800 ? maxH : maxH * 0.55);
             const h = aiPred ? (baseH * 0.45 + aiPred.heightM * 0.55) : baseH;
@@ -2196,7 +2196,7 @@ function createGlobalScenery(scene, ground, airports = []) {
 
   const animatedLandmarks = [];
 
-  const realLandmarksBuilt = new Set();
+  const realLandmarksBuilt = new Map();
   function buildRealLandmarkAtGPS(lm) {
     if (lm.type === 'pin_only' || typeof geoPoint !== 'function') return null;
     const pt = geoPoint(lm.lat, lm.lon);
@@ -2466,11 +2466,17 @@ function createGlobalScenery(scene, ground, airports = []) {
       addBox(bldgWallMat, 58, 45, 76, cx, gy + 22, cz);
       beacons.push({ x: cx, y: gy + 174, z: cz });
     }
-    // Automatic Blender .glb landmark model loader via models/glb-manifest.json (or explicit lm.glb)
-    if (typeof THREE.GLTFLoader === 'function') {
+    // Defer Blender .glb landmark model load until player approaches within 22 km
+    g.userData.requestGlb = () => {
+      if (g.userData.glbRequested || typeof THREE.GLTFLoader !== 'function') return;
+      g.userData.glbRequested = true;
       const loadGlbFile = (relPath) => {
         try {
           new THREE.GLTFLoader().load('models/' + relPath, (gltf) => {
+            if (g.userData.disposed) {
+              gltf?.scene?.traverse?.(o => { if (o.geometry) o.geometry.dispose?.(); });
+              return;
+            }
             if (gltf && gltf.scene) {
               // Hide procedural fallback meshes once Blender .glb arrives
               g.children.forEach(ch => { ch.visible = false; });
@@ -2484,12 +2490,13 @@ function createGlobalScenery(scene, ground, airports = []) {
         loadGlbFile(lm.glb);
       } else if (typeof getSkyboundGlbManifest === 'function') {
         getSkyboundGlbManifest().then(manifest => {
+          if (g.userData.disposed) return;
           if (manifest && Array.isArray(manifest.landmarks) && manifest.landmarks.includes(lm.id)) {
             loadGlbFile('landmarks/' + lm.id + '.glb');
           }
         });
       }
-    }
+    };
     if (beacons.length) {
       const dummy = new THREE.Object3D();
       const bInst = new THREE.InstancedMesh(new THREE.SphereGeometry(1.4, 8, 6), beaconMat, beacons.length);
@@ -2505,19 +2512,35 @@ function createGlobalScenery(scene, ground, airports = []) {
 
   function ensureRealGPSLandmarks(px, pz) {
     if (typeof geoPoint !== 'function') return;
+    for (const [id, entry] of realLandmarksBuilt) {
+      const d2 = (px - entry.x) ** 2 + (pz - entry.z) ** 2;
+      if (d2 > 75000 * 75000) {
+        if (entry.grp) {
+          entry.grp.userData.disposed = true;
+          disposeGroup(entry.grp);
+        }
+        realLandmarksBuilt.delete(id);
+      } else if (entry.grp && d2 < 22000 * 22000) {
+        entry.grp.userData.requestGlb?.();
+      }
+    }
     for (let i = 0; i < REAL_WORLD_LANDMARKS.length; i++) {
       const lm = REAL_WORLD_LANDMARKS[i];
       if (realLandmarksBuilt.has(lm.id)) continue;
       if (lm.id === 'taipei_cks' && typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks) {
-        realLandmarksBuilt.add(lm.id);
+        realLandmarksBuilt.set(lm.id, { grp: null, x: 0, z: 0 });
         continue;
       }
       const pt = geoPoint(lm.lat, lm.lon);
       if (!pt) continue;
-      if (Math.hypot(px - pt.x, pz - pt.z) > 105000) continue;
-      realLandmarksBuilt.add(lm.id);
+      const d2 = (px - pt.x) ** 2 + (pz - pt.z) ** 2;
+      if (d2 > 48000 * 48000) continue;
       const grp = buildRealLandmarkAtGPS(lm);
-      if (grp) root.add(grp);
+      realLandmarksBuilt.set(lm.id, { grp: grp || null, x: pt.x, z: pt.z });
+      if (grp) {
+        root.add(grp);
+        if (d2 < 22000 * 22000) grp.userData.requestGlb?.();
+      }
     }
   }
 

@@ -65,7 +65,11 @@
   const ROAD_HALF_W = 13.0; // 26m wide divided 6-lane freeway deck
   const STREAM_RADIUS = 3400;
   const REBUILD_MOVE_M = 450;
-  const TRAFFIC_COUNT = 14;
+  const TRAFFIC_COUNT = 18;
+  const LANE_CENTERS = [2.78, 6.15, 9.65]; // Inner fast, middle, outer slow/truck/bus lanes
+  const TRAFFIC_ACTIVE_RADIUS_M = 1150;
+  const TRAFFIC_SPAWN_MIN_M = 280;
+  const TRAFFIC_SPAWN_MAX_M = 1080;
 
   let nodes = [];
   let segments = [];
@@ -313,6 +317,7 @@
 
     segments = [];
     spatialBuckets.clear();
+    let totalDistM = 0;
 
     for (let i = 0; i < nodes.length - 1; i++) {
       const a = nodes[i];
@@ -335,7 +340,7 @@
         ya: a.smoothY, yb: b.smoothY,
         elevA: a.elevatedH, elevB: b.elevatedH,
         elevSampled: false,
-        len, dx, dz,
+        len, cumDistM: totalDistM, dx, dz,
         yaw, slope: 0,
         elevOffset,
         km: (a.km + b.km) * 0.5,
@@ -344,6 +349,7 @@
         southHdg: Math.atan2(-dx, -dz),
         northHdg: Math.atan2(dx, dz)
       };
+      totalDistM += len;
       segments.push(seg);
       addSegToBuckets(seg);
     }
@@ -1185,6 +1191,96 @@
     return drawn;
   }
 
+  function setCarDistM(tc, targetDistM) {
+    const lastSeg = segments[segments.length - 1];
+    const maxDistM = lastSeg ? (lastSeg.cumDistM + lastSeg.len) : 1;
+    let d = targetDistM;
+    if (d < 0) d = maxDistM + (d % maxDistM);
+    else if (d >= maxDistM) d = d % maxDistM;
+
+    // Binary search segment containing d
+    let lo = 0;
+    let hi = segments.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (segments[mid].cumDistM <= d) lo = mid;
+      else hi = mid - 1;
+    }
+    const seg = segments[lo];
+    tc.segIdx = lo;
+    tc.t = Math.max(0, Math.min(1, (d - seg.cumDistM) / (seg.len || 1)));
+    tc.distM = d;
+  }
+
+  function hasClearanceInLane(candidateDistM, dir, laneIdx, excludeCar) {
+    for (let i = 0; i < trafficCars.length; i++) {
+      const other = trafficCars[i];
+      if (other === excludeCar || other.dir !== dir || other.laneIdx !== laneIdx) continue;
+      if (Math.abs(other.distM - candidateDistM) < 48) return false;
+    }
+    return true;
+  }
+
+  function placeCarNearBase(tc, baseDistM, slotIdx) {
+    const dir = tc.dir;
+    const laneIdx = tc.laneIdx;
+    // Spread across ahead/behind slots in the active window without overlapping
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const span = TRAFFIC_SPAWN_MIN_M + (((slotIdx * 137 + attempt * 89) % 1000) / 1000) * (TRAFFIC_SPAWN_MAX_M - TRAFFIC_SPAWN_MIN_M);
+      const sign = ((slotIdx + attempt) % 2 === 0) ? 1 : -1;
+      const cand = baseDistM + sign * span;
+      if (hasClearanceInLane(cand, dir, laneIdx, tc)) {
+        setCarDistM(tc, cand);
+        tc.currentSpeed = tc.baseSpeedMps;
+        tc.braking = false;
+        return;
+      }
+    }
+    setCarDistM(tc, baseDistM + (slotIdx % 2 === 0 ? 1 : -1) * (TRAFFIC_SPAWN_MIN_M + slotIdx * 55));
+    tc.currentSpeed = tc.baseSpeedMps;
+    tc.braking = false;
+  }
+
+  function buildFallbackTrafficCar(paletteMats, headMat, tailCruiseMat, tailBrakeMat, cabinMat, tireMat, wheelGeo, i) {
+    const car = new THREE.Group();
+    const bodyMat = paletteMats[i % paletteMats.length];
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.72, 4.45), bodyMat);
+    body.position.y = 0.64;
+    car.add(body);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.42, 1.95), cabinMat);
+    glass.position.set(0, 1.14, 0.12);
+    car.add(glass);
+    for (const wx of [-0.84, 0.84]) {
+      for (const wz of [-1.32, 1.32]) {
+        const wh = new THREE.Mesh(wheelGeo, tireMat);
+        wh.position.set(wx, 0.32, wz);
+        car.add(wh);
+      }
+    }
+    const hlGeo = new THREE.BoxGeometry(0.34, 0.11, 0.08);
+    const tlGeo = new THREE.BoxGeometry(0.38, 0.11, 0.08);
+    const tailMeshes = [];
+    for (const lx of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(hlGeo, headMat);
+      hl.position.set(lx, 0.58, -2.24);
+      const tl = new THREE.Mesh(tlGeo, tailCruiseMat);
+      tl.position.set(lx, 0.62, 2.24);
+      car.add(hl, tl);
+      tailMeshes.push(tl);
+    }
+    car.userData.trafficMeta = {
+      kind: 'sedan',
+      style: 'sedan',
+      length: 4.5,
+      baseSpeedKmh: 106,
+      preferredLane: i % 2,
+      tailMeshes,
+      tailCruiseMat,
+      tailBrakeMat
+    };
+    return car;
+  }
+
   function ensureTrafficCluster(scene, cx, cz) {
     if (!scene || typeof THREE === 'undefined' || segments.length < 10) return;
     if (!trafficGroup) {
@@ -1192,149 +1288,167 @@
       trafficGroup.name = 'Taiwan_N1_Live_Traffic';
       scene.add(trafficGroup);
 
+      const useCatalog = typeof root !== 'undefined' && root.SkyboundVehicles && typeof root.SkyboundVehicles.buildTrafficVariant === 'function';
       const palette = [0xe8edf2, 0x1e293b, 0x991b1b, 0x1d4ed8, 0x64748b, 0x334155, 0x0f766e];
       const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6cc });
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1e38 });
-      const cabinMat = new THREE.MeshPhysicalMaterial
-        ? new THREE.MeshPhysicalMaterial({ color: 0x0c1320, roughness: 0.12, metalness: 0.75, clearcoat: 1.0, clearcoatRoughness: 0.08 })
-        : new THREE.MeshStandardMaterial({ color: 0x0c1320, roughness: 0.14, metalness: 0.72 });
+      const tailCruiseMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+      const tailBrakeMat = new THREE.MeshBasicMaterial({ color: 0xff2a4b });
+      const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0c1320, roughness: 0.14, metalness: 0.72 });
       const tireMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.88, metalness: 0.05 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.28, metalness: 0.85 });
-
-      // Sculpted beveled sedan/SUV side-profile extrusion (eliminates blocky box AI traffic!)
-      let sedanGeo = null;
-      if (typeof THREE.Shape === 'function' && typeof THREE.ExtrudeGeometry === 'function') {
-        const s = new THREE.Shape();
-        s.moveTo(-2.15, 0.24);
-        s.lineTo(2.15, 0.24);
-        s.quadraticCurveTo(2.26, 0.34, 2.20, 0.66);
-        s.quadraticCurveTo(1.75, 0.78, 1.15, 0.82);
-        s.lineTo(0.55, 1.32);
-        s.lineTo(-0.78, 1.32);
-        s.lineTo(-1.42, 0.84);
-        s.quadraticCurveTo(-2.08, 0.78, -2.22, 0.56);
-        s.closePath();
-        sedanGeo = new THREE.ExtrudeGeometry(s, { depth: 1.62, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.09, bevelSegments: 2 });
-        sedanGeo.translate(0, 0, -0.81);
-        sedanGeo.rotateY(Math.PI * 0.5);
-      }
-      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
+      const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
       wheelGeo.rotateZ(Math.PI * 0.5);
       const PaintCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
       const paletteMats = palette.map((c) => new PaintCtor({ color: c, roughness: 0.22, metalness: 0.68, clearcoat: 0.9, clearcoatRoughness: 0.1 }));
 
       for (let i = 0; i < TRAFFIC_COUNT; i++) {
-        const car = new THREE.Group();
-        const bodyMat = paletteMats[i % paletteMats.length];
-        const body = new THREE.Mesh(sedanGeo || new THREE.BoxGeometry(1.88, 0.68, 4.4), bodyMat);
-        body.castShadow = false;
-        body.receiveShadow = false;
-        car.add(body);
-        // Dark tinted greenhouse glass wrap
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.42, 1.85), cabinMat);
-        glass.position.set(0, 1.06, -0.10);
-        car.add(glass);
-        // Batch 4 wheels into 1 geometry + 2 headlights into 1 mesh + 2 taillights into 1 mesh (5 calls/car instead of 10)
-        if (typeof THREE.InstancedMesh === 'function') {
-          const whBatch = new THREE.InstancedMesh(wheelGeo, tireMat, 4);
-          const _wm = new THREE.Matrix4();
-          let wi = 0;
-          for (const wx of [-0.84, 0.84]) {
-            for (const wz of [-1.32, 1.32]) {
-              _wm.makeTranslation(wx, 0.32, wz);
-              whBatch.setMatrixAt(wi++, _wm);
-            }
-          }
-          whBatch.instanceMatrix.needsUpdate = true;
-          car.add(whBatch);
-          const hlGeo = new THREE.BoxGeometry(0.36, 0.12, 0.08);
-          const hlBatch = new THREE.InstancedMesh(hlGeo, headMat, 2);
-          _wm.makeTranslation(-0.62, 0.60, -2.22); hlBatch.setMatrixAt(0, _wm);
-          _wm.makeTranslation(0.62, 0.60, -2.22); hlBatch.setMatrixAt(1, _wm);
-          hlBatch.instanceMatrix.needsUpdate = true;
-          const tlGeo = new THREE.BoxGeometry(0.42, 0.12, 0.08);
-          const tlBatch = new THREE.InstancedMesh(tlGeo, tailMat, 2);
-          _wm.makeTranslation(-0.62, 0.64, 2.22); tlBatch.setMatrixAt(0, _wm);
-          _wm.makeTranslation(0.62, 0.64, 2.22); tlBatch.setMatrixAt(1, _wm);
-          tlBatch.instanceMatrix.needsUpdate = true;
-          car.add(hlBatch, tlBatch);
-        } else {
-          for (const wx of [-0.84, 0.84]) {
-            for (const wz of [-1.32, 1.32]) {
-              const wh = new THREE.Mesh(wheelGeo, tireMat);
-              wh.position.set(wx, 0.32, wz);
-              car.add(wh);
-            }
-          }
-          for (const lx of [-0.62, 0.62]) {
-            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.08), headMat);
-            hl.position.set(lx, 0.60, -2.22);
-            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), tailMat);
-            tl.position.set(lx, 0.64, 2.22);
-            car.add(hl, tl);
-          }
-        }
+        const car = useCatalog
+          ? root.SkyboundVehicles.buildTrafficVariant(THREE, i)
+          : buildFallbackTrafficCar(paletteMats, headMat, tailCruiseMat, tailBrakeMat, cabinMat, tireMat, wheelGeo, i);
+        car.visible = false;
         trafficGroup.add(car);
+
+        const meta = car.userData?.trafficMeta || {};
+        const dir = i % 2 === 0 ? 1 : -1; // 1 = Southbound, -1 = Northbound
+        const laneIdx = Number.isFinite(meta.preferredLane) ? meta.preferredLane : (i % LANE_CENTERS.length);
+        // Taiwan Right-Hand Traffic: (rx, rz) = (dz/len, -dx/len) points LEFT of Southbound, RIGHT of Northbound
+        const laneOffset = (dir > 0 ? -1 : 1) * LANE_CENTERS[laneIdx];
+        const baseKmh = (meta.baseSpeedKmh || 105) + ((i % 3) - 1) * 4;
+        const baseSpeedMps = baseKmh / 3.6;
 
         trafficCars.push({
           mesh: car,
-          segIdx: Math.floor((i / TRAFFIC_COUNT) * Math.min(80, segments.length - 1)),
-          t: (i * 0.37) % 1,
-          dir: i % 2 === 0 ? 1 : -1, // 1 = Southbound, -1 = Northbound
-          laneOffset: (i % 2 === 0 ? 1 : -1) * (4.4 + (i % 3) * 3.1),
-          speedMps: 25 + (i % 4) * 3.8
+          segIdx: 0,
+          t: 0,
+          distM: 0,
+          dir,
+          laneIdx,
+          laneOffset,
+          length: meta.length || 4.6,
+          baseSpeedMps,
+          currentSpeed: baseSpeedMps,
+          phase: i * 1.17,
+          braking: false,
+          wasBraking: false,
+          meta
         });
       }
     }
 
-    const nearest = findNearestSegment(cx, cz, 4000);
+    const nearest = findNearestSegment(cx, cz, 2400);
     if (nearest) {
-      const centerIdx = nearest.seg.idx;
+      const baseDistM = nearest.seg.cumDistM + nearest.t * nearest.seg.len;
       for (let i = 0; i < trafficCars.length; i++) {
         const tc = trafficCars[i];
-        if (Math.abs(tc.segIdx - centerIdx) > 35 || Math.abs(tc.segIdx - centerIdx) < 2) {
-          const offset = (i - Math.floor(TRAFFIC_COUNT / 2)) * 2;
-          const safeOff = Math.abs(offset) < 2 ? (offset >= 0 ? 3 : -3) : offset;
-          tc.segIdx = Math.max(0, Math.min(segments.length - 1, centerIdx + safeOff));
+        if (Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 200 || Math.abs(tc.distM - baseDistM) < 60) {
+          placeCarNearBase(tc, baseDistM, i);
         }
       }
     }
   }
 
+  let trafficClock = 0;
+
   function updateTraffic(dt, cx, cz) {
     if (!built || trafficCars.length === 0 || segments.length === 0) return;
-    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
-    const nearest = findNearestSegment(cx, cz, 5000);
-    const baseIdx = nearest ? nearest.seg.idx : null;
+    const nearest = findNearestSegment(cx, cz, 2400);
+    if (!nearest) {
+      if (trafficGroup) trafficGroup.visible = false;
+      return;
+    }
+    if (trafficGroup) trafficGroup.visible = true;
 
+    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    trafficClock += safeDt;
+    const baseDistM = nearest.seg.cumDistM + nearest.t * nearest.seg.len;
+
+    // 1. Respawn any cars outside the active corridor around the player
     for (let i = 0; i < trafficCars.length; i++) {
       const tc = trafficCars[i];
-      if (baseIdx !== null && Math.abs(tc.segIdx - baseIdx) > 45) {
-        tc.segIdx = Math.max(0, Math.min(segments.length - 1, baseIdx + (tc.dir > 0 ? -24 : 24) + (i % 7) * 2));
+      if (Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 250) {
+        placeCarNearBase(tc, baseDistM, i);
       }
-      const seg = segments[tc.segIdx];
-      if (!seg) continue;
+    }
 
-      tc.t += tc.dir * (tc.speedMps * safeDt) / (seg.len || 50);
-      if (tc.t > 1) {
-        tc.t -= 1;
-        tc.segIdx = (tc.segIdx + 1) % segments.length;
-      } else if (tc.t < 0) {
-        tc.t += 1;
-        tc.segIdx = (tc.segIdx - 1 + segments.length) % segments.length;
+    // 2. Car-following spacing, speed modulation & braking per (dir, laneIdx)
+    for (let i = 0; i < trafficCars.length; i++) {
+      const tc = trafficCars[i];
+      const wave = Math.sin(trafficClock * 0.35 + tc.phase) * 1.15;
+      let targetSpeed = tc.baseSpeedMps + wave;
+      let minGapAhead = 1e9;
+      let aheadSpeed = targetSpeed;
+
+      for (let j = 0; j < trafficCars.length; j++) {
+        if (i === j) continue;
+        const other = trafficCars[j];
+        if (other.dir !== tc.dir || other.laneIdx !== tc.laneIdx) continue;
+        const rawDelta = (other.distM - tc.distM) * tc.dir;
+        if (rawDelta > 0 && rawDelta < 140) {
+          const bumperGap = rawDelta - (tc.length + other.length) * 0.5;
+          if (bumperGap < minGapAhead) {
+            minGapAhead = bumperGap;
+            aheadSpeed = other.currentSpeed;
+          }
+        }
       }
+
+      const safeGap = 5.5 + tc.currentSpeed * 1.15;
+      let isBraking = false;
+      if (minGapAhead < safeGap) {
+        const urgency = Math.max(0, 1 - minGapAhead / safeGap);
+        targetSpeed = Math.min(targetSpeed, Math.max(0, aheadSpeed * (1 - urgency * 0.45)));
+        if (minGapAhead < 4.5) targetSpeed = 0;
+        if (tc.currentSpeed > aheadSpeed + 1.2 || minGapAhead < safeGap * 0.65) {
+          isBraking = true;
+        }
+      }
+
+      const accelRate = targetSpeed < tc.currentSpeed ? (isBraking ? 11.0 : 5.5) : 3.2;
+      const dv = targetSpeed - tc.currentSpeed;
+      const step = Math.sign(dv) * Math.min(Math.abs(dv), accelRate * safeDt);
+      tc.currentSpeed = Math.max(0, tc.currentSpeed + step);
+      tc.braking = isBraking || (dv < -2.0 * safeDt);
+
+      // Toggle shared cruise/brake taillight material only on state change
+      if (tc.braking !== tc.wasBraking && tc.meta?.tailMeshes) {
+        tc.wasBraking = tc.braking;
+        const nextMat = tc.braking ? tc.meta.tailBrakeMat : tc.meta.tailCruiseMat;
+        if (nextMat) {
+          for (let m = 0; m < tc.meta.tailMeshes.length; m++) {
+            tc.meta.tailMeshes[m].material = nextMat;
+          }
+        }
+      }
+
+      // Advance along N1 freeway
+      setCarDistM(tc, tc.distM + tc.dir * tc.currentSpeed * safeDt);
 
       const cur = segments[tc.segIdx];
-      const isVisible = baseIdx === null ? false : Math.abs(tc.segIdx - baseIdx) <= 12;
+      if (!cur) continue;
+
+      // Smooth C1-continuous normal & tangent interpolation across segment nodes
+      const nA = nodes[cur.nodeA];
+      const nB = nodes[cur.nodeB];
+      let rx = nA ? (nA.rx + (nB.rx - nA.rx) * tc.t) : (cur.dz / cur.len);
+      let rz = nA ? (nA.rz + (nB.rz - nA.rz) * tc.t) : (-cur.dx / cur.len);
+      const rLen = Math.hypot(rx, rz) || 1;
+      rx /= rLen;
+      rz /= rLen;
+
+      const px = cur.ax + cur.dx * tc.t + rx * tc.laneOffset;
+      const pz = cur.az + cur.dz * tc.t + rz * tc.laneOffset;
+      const distSq = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+      const isVisible = distSq <= TRAFFIC_ACTIVE_RADIUS_M * TRAFFIC_ACTIVE_RADIUS_M;
       tc.mesh.visible = isVisible;
-      if (isVisible && lastRenderedGround && !cur.elevSampled) {
+      if (!isVisible) continue;
+
+      if (lastRenderedGround && !cur.elevSampled) {
         smoothNodeElevations(cur.nodeA, cur.nodeB, lastRenderedGround);
       }
-      const px = cur.ax + cur.dx * tc.t + (cur.dz / cur.len) * tc.laneOffset;
-      const pz = cur.az + cur.dz * tc.t - (cur.dx / cur.len) * tc.laneOffset;
       const trafficY = Number.isFinite(cur.ya) ? (cur.ya + (cur.yb - cur.ya) * tc.t) : cur.my;
       tc.mesh.position.set(px, trafficY + 0.14, pz);
-      tc.mesh.rotation.y = tc.dir > 0 ? cur.southHdg : cur.northHdg;
+      tc.mesh.rotation.order = 'YXZ';
+      tc.mesh.rotation.y = tc.dir > 0 ? Math.atan2(rz, -rx) : Math.atan2(-rz, rx);
+      tc.mesh.rotation.x = tc.dir * (cur.slope || 0);
     }
   }
 

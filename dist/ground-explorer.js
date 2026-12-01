@@ -823,9 +823,10 @@ window.SkyboundGroundExplorer = (() => {
         const pz = s.az + s.dz * t;
         const rx = s.dz / (s.len || 1);
         const rz = -s.dx / (s.len || 1);
+        // Taiwan right-hand traffic: (rx, rz) points left of Southbound, so Southbound middle lane is -6.15m
         return {
-          x: px + rx * 5.8, // Southbound middle lane cleanly on top deck
-          z: pz + rz * 5.8,
+          x: px - rx * 6.15,
+          z: pz - rz * 6.15,
           hdg: s.southHdg
         };
       }
@@ -845,10 +846,12 @@ window.SkyboundGroundExplorer = (() => {
         const revHdg = Math.atan2(s.dx, s.dz);
         const diffFwd = Math.abs(Math.atan2(Math.sin(fwdHdg - thdg), Math.cos(fwdHdg - thdg)));
         const diffRev = Math.abs(Math.atan2(Math.sin(revHdg - thdg), Math.cos(revHdg - thdg)));
-        const alignedHdg = (!s.divided && diffRev < diffFwd) ? revHdg : fwdHdg;
+        const useRev = (!s.divided || s.divided) && diffRev < diffFwd;
+        const alignedHdg = useRev ? revHdg : fwdHdg;
+        const signedLane = useRev ? laneOff : -laneOff;
         return {
-          x: px + rx * laneOff,
-          z: pz + rz * laneOff,
+          x: px + rx * signedLane,
+          z: pz + rz * signedLane,
           hdg: alignedHdg
         };
       }
@@ -1035,6 +1038,9 @@ window.SkyboundGroundExplorer = (() => {
       document.body.classList.toggle('ge-ground-active', isGround);
     }
     syncExitButtonLabel(isGround);
+    if (mode === 'drive') {
+      window.SkyboundVehicleAudio?.unlockAudio?.();
+    }
     window.SkyboundVehicleAudio?.setActive?.(mode === 'drive');
     forceHudRefresh = true;
     updateTerminalBtnVisibility();
@@ -1236,6 +1242,7 @@ window.SkyboundGroundExplorer = (() => {
     window.addEventListener('keydown', (e) => {
       if (mode === 'flight') return;
       if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (mode === 'drive') window.SkyboundVehicleAudio?.unlockAudio?.();
       const code = e.code;
       if (code === 'KeyW' || code === 'ArrowUp') { input.fwd = true; e.preventDefault(); }
       else if (code === 'KeyS' || code === 'ArrowDown') { input.back = true; e.preventDefault(); }
@@ -1270,6 +1277,7 @@ window.SkyboundGroundExplorer = (() => {
     });
     window.addEventListener('pointerdown', (e) => {
       if (mode === 'flight') return;
+      if (mode === 'drive') window.SkyboundVehicleAudio?.unlockAudio?.();
       if (e.target.closest('#geHud,#geModeBar,#geTouchPad,header')) return;
       if (hudEl?.classList.contains('ge-pickers-open')) hudEl.classList.remove('ge-pickers-open');
       input.dragLook = true;
@@ -1651,7 +1659,7 @@ window.SkyboundGroundExplorer = (() => {
       spec,
       rpm: car.rpm,
       speedKmh: kmh,
-      throttle: input.fwd ? 1 : 0,
+      throttle: input.fwd ? 1 : (input.back ? 0.55 : 0),
       braking: isBraking,
       gear: car.gear,
       slipRatio,

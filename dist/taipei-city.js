@@ -1183,13 +1183,26 @@ function createTaipeiCity(scene,ground,airports){
   const tyres=new THREE.InstancedMesh(tyre,new THREE.MeshStandardMaterial({color:0x252b2e,roughness:.95}),256);
   root.add(vehicles,cabins,headlamps,tailLamps,tyres);
   const matrix=new THREE.Object3D(),cars=Array.from({length:64},(_,i)=>({route:null,t:Math.random(),pace:.85+Math.random()*.3}));
+  for(const m of [vehicles,cabins,tyres,headlamps,tailLamps])m.frustumCulled=false;
   for(let i=0;i<64;i++)vehicles.setColorAt(i,new THREE.Color(['#dedfdc','#c3b14a','#4a6573','#a8b2b2','#faf6e7','#ae4e43'][i%6]));
-  let trafficTime=0;
+  let trafficTime=0,cachedRoutes=[],cachedRoutesRev=-1;
+  function getRouteMetrics(route){
+    if(route._segLens)return route;
+    const p=route[2],lens=[];let total=0;
+    for(let n=2;n<p.length;n+=2){const seg=Math.hypot(p[n]-p[n-2],p[n+1]-p[n-1]);lens.push(seg);total+=seg;}
+    route._segLens=lens;route._totalLen=total;
+    return route;
+  }
   function traffic(dt,x,z,paused,mobile){
     trafficTime+=dt;if(trafficTime<.05)return;
     dt=trafficTime;trafficTime=0;
-    const available=[...loaded.values()].filter(g=>g.visible).flatMap(g=>g.userData.routes);
-    const count=Math.min(mobile?40:64,available.length);vehicles.count=cabins.count=count;
+    if(cachedRoutesRev!==stats.maskRevision){
+      cachedRoutes=[];
+      for(const g of loaded.values()){if(g.visible&&g.userData.routes)for(const r of g.userData.routes)cachedRoutes.push(getRouteMetrics(r));}
+      cachedRoutesRev=stats.maskRevision;
+    }
+    const available=cachedRoutes;
+    const count=Math.min(mobile?32:56,available.length);vehicles.count=cabins.count=count;
     stats.vehicles=count;
     headlamps.count=tailLamps.count=count*2;tyres.count=count*4;
     headlamps.visible=tailLamps.visible=day<.4;
@@ -1198,8 +1211,7 @@ function createTaipeiCity(scene,ground,airports){
       const car=cars[i];
       // Route remains selected while its tile is loaded: no per-frame jumps.
       if(!car.route||!available.includes(car.route))car.route=available[Math.floor(Math.random()*available.length)];
-      const [width,bridge,p]=car.route,points=[];let length=0;
-      for(let n=2;n<p.length;n+=2){const segment=Math.hypot(p[n]-p[n-2],p[n+1]-p[n-1]);points.push(segment);length+=segment;}
+      const [width,bridge,p]=car.route,points=car.route._segLens,length=car.route._totalLen;
       if(!paused)car.t=(car.t+(width>15?17:10)*car.pace*dt/Math.max(1,length))%1;
       let distance=car.t*length,j=0;while(j<points.length-1&&distance>points[j])distance-=points[j++];
       const f=distance/Math.max(.01,points[j]),n=j*2,dx=p[n+2]-p[n],dz=p[n+3]-p[n+1],norm=Math.max(.01,points[j]);
@@ -1217,13 +1229,21 @@ function createTaipeiCity(scene,ground,airports){
         instance(tyres,i*4+wheel,px+dz/norm*ox+dx/norm*oz,y-.05,pz-dx/norm*ox+dz/norm*oz,1,1,1,angle);
       }
     }
-    for(const mesh of [vehicles,cabins,tyres,headlamps,tailLamps]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();}
+    for(const mesh of [vehicles,cabins,tyres,headlamps,tailLamps])mesh.instanceMatrix.needsUpdate=true;
   }
   function update(dt,x,z,quality,activeDay,wet,paused){
     clock+=Math.min(dt,.1);day=activeDay;
     const at=latLon(x,z),near=at.lat>24.90&&at.lat<25.22&&at.lon>121.35&&at.lon<121.74;
-    root.visible=near;if(!near)return;
+    root.visible=near;
+    if(!near){
+      if(loaded.size){
+        for(const key of Array.from(loaded.keys()))dispose(key);
+        jobs.length=0;pending.clear();stats.loading=0;cachedRoutes=[];cachedRoutesRev=-1;
+      }
+      return;
+    }
     const mobile=touchControls.mode.value==='mobile',range=mobile?4800:quality==='ultra'?11000:quality==='high'?9000:6500;
+    const maxLoaded=mobile?14:26;
     const nightAmt=1-day,nightCurve=Math.pow(nightAmt,1.2);
     matApt.emissiveIntensity=nightAmt*.82;
     matGlass.emissiveIntensity=nightCurve*1.18;matGlass.envMapIntensity=.22+day*.85;
@@ -1257,8 +1277,14 @@ function createTaipeiCity(scene,ground,airports){
         if(distance<range+800&&!mesh&&!pending.has(tile[0])&&(failed.get(tile[0])??0)<clock&&pending.size<2)request(tile);
         if(mesh&&distance>range+4200)dispose(tile[0]);
       }
+      if(loaded.size>maxLoaded){
+        for(let i=distances.length-1;i>=0&&loaded.size>maxLoaded;i--){
+          const key=distances[i][0][0];
+          if(loaded.has(key))dispose(key);
+        }
+      }
     }
-    const end=performance.now()+(mobile?1.8:2.8);
+    const end=performance.now()+(mobile?1.2:2.0);
     while(jobs.length&&performance.now()<end){
       const job=jobs[0];
       try{

@@ -621,16 +621,30 @@ function initialize(){
       satelliteCredit.hidden=false;
     });
   }
-  function loadMountainTerrain(col,row){
-    if(mountainLayerRequested||col< -18||col>6||row< -1||row>27) return;
-    mountainLayerRequested=true;
+  let kinmenLayerRequested=false,islandLayerRequested=false,naritaLayerRequested=false;
+  function loadLazyScript(src,onDone){
     const script=document.createElement('script');
-    script.src='central-mountains.js?v=terrain24';
-    script.onload=()=>{
-      terrainHeights.clear();
-      terrainColorRevision++;
-    };
+    script.src=src;
+    script.onload=onDone;
     document.head.appendChild(script);
+  }
+  function loadMountainTerrain(col,row){
+    if(!mountainLayerRequested&&col>=-18&&col<=6&&row>=-1&&row<=27){
+      mountainLayerRequested=true;
+      loadLazyScript('central-mountains.js?v=terrain24',()=>{terrainHeights.clear();terrainColorRevision++;});
+    }
+    if(!kinmenLayerRequested&&col<=-16){
+      kinmenLayerRequested=true;
+      loadLazyScript('kinmen-elevation.js',()=>{terrainHeights.clear();terrainColorRevision++;});
+    }
+    if(!naritaLayerRequested&&col>=105){
+      naritaLayerRequested=true;
+      loadLazyScript('narita-elevation.js',()=>{terrainHeights.clear();terrainColorRevision++;});
+    }
+    if(!islandLayerRequested&&(col<-9||col>7||row<-9||row>14)){
+      islandLayerRequested=true;
+      loadLazyScript('island-elevation.js',()=>{terrainHeights.clear();terrainColorRevision++;});
+    }
   }
   const terrainLookDir=new THREE.Vector3(0,0,-1);
   function terrainVertex(x,z){
@@ -677,7 +691,8 @@ function initialize(){
     taiwanSatellite.update(cx,cz,q,lx,lz);
     taiwanSatellite.updateDetailClipmap?.(x,z,q);
     for(const [k,patch] of terrainChunks){
-      const [pc,pr]=k.split(':').map(Number);
+      const pc=patch.userData.col,pr=patch.userData.row;
+      if(pc===undefined)continue;
       const satMat=taiwanSatellite.material(pc,pr)??terrainMaterial;
       if(patch.material!==satMat) patch.material=satMat;
     }
@@ -738,8 +753,9 @@ function initialize(){
     const centerKey=cx+':'+cz;
     const centerPatch=terrainChunks.get(centerKey);
     const missingCenter=!centerPatch||centerPatch.userData?.colorRevision!==terrainColorRevision||(centerPatch.userData?.step??999)>120;
-    const batchSize=missingCenter?2400:64;
-    const deadline=performance.now()+(missingCenter?140:3.2);
+    const batchSize=missingCenter?1800:64;
+    const t0=performance.now();
+    const deadline=t0+(missingCenter?20:2.2);
     while(terrainBuild||terrainQueue.length){
       if(!terrainBuild){
         const {col,row,key,step,mountain}=terrainQueue.shift();
@@ -816,6 +832,8 @@ function initialize(){
         patch.position.set(px,0,pz);
         patch.userData.colorRevision=terrainColorRevision;
         patch.userData.step=step;
+        patch.userData.col=col;
+        patch.userData.row=row;
         patch.userData.terrainTile=true;
         const old=terrainChunks.get(key);
         if(old){scene.remove(old);old.geometry.dispose();}
@@ -2013,18 +2031,40 @@ function initialize(){
   }
   const aeroFX=createTouchdownSmokeAndVortex(scene);
   const models=new Map(),airlinerDetails={};
+  const highDefScripts={
+    b773:{src:'b773-highdef.js?v=73',ready:()=>typeof buildB773Airframe==='function'},
+    sf748:{src:'b748f-highdef.js?v=74',ready:()=>typeof buildB748FAirframe==='function'},
+    an124:{src:'an124-highdef.js?v=4',ready:()=>typeof buildAn124Airframe==='function'},
+    sf16:{src:'f16-highdef.js?v=1',ready:()=>typeof buildF16Airframe==='function'},
+    f16v:{src:'f16-highdef.js?v=1',ready:()=>typeof buildF16Airframe==='function'},
+    f14b:{src:'f14-highdef.js?v=1',ready:()=>typeof buildF14Airframe==='function'},
+    fa18c:{src:'fa18-highdef.js?v=2',ready:()=>typeof buildFa18Airframe==='function'}
+  };
+  const highDefLoading=new Set();
+  function disposeCachedModel(id,old){
+    if(!old)return;
+    if(old.userData)old.userData.disposed=true;
+    const geos=new Set(),mats=new Set(),texs=new Set();
+    const sharedBump=typeof AeroCraft!=='undefined'&&AeroCraft.getPanelBumpTexture?AeroCraft.getPanelBumpTexture(THREE):null;
+    for(const root of [old,old.userData?.cabin,old.userData?.downloaded])if(root){root.removeFromParent();root.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){mats.add(m);for(const k of ['map','emissiveMap','roughnessMap','metalnessMap','normalMap','bumpMap','alphaMap']){if(m[k]&&m[k]!==environment&&m[k]!==landTexture&&m[k]!==sharedBump)texs.add(m[k]);}}});}
+    texs.forEach(t=>t.dispose?.());geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());
+    aircraftSkins.releaseProfile?.(id);
+    models.delete(id);delete airlinerDetails[id];
+  }
   function aircraftModel(profile){
+    const hd=highDefScripts[profile.id];
+    if(hd&&!hd.ready()&&!highDefLoading.has(hd.src)){
+      highDefLoading.add(hd.src);
+      loadLazyScript(hd.src,()=>{
+        for(const [id,spec] of Object.entries(highDefScripts)){
+          if(spec.src===hd.src&&models.has(id))disposeCachedModel(id,models.get(id));
+        }
+      });
+    }
     if(models.has(profile.id))return models.get(profile.id);
     if(models.size>=4){
       const victim=[...models.keys()].find(id=>id!==flight?.aircraft.id);
-      if(victim){
-        const old=models.get(victim),geos=new Set(),mats=new Set(),texs=new Set();
-        const sharedBump=typeof AeroCraft!=='undefined'&&AeroCraft.getPanelBumpTexture?AeroCraft.getPanelBumpTexture(THREE):null;
-        for(const root of [old,old.userData.cabin])if(root){root.removeFromParent();root.traverse(o=>{if(o.geometry)geos.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){mats.add(m);for(const k of ['map','emissiveMap','roughnessMap','metalnessMap','normalMap','bumpMap','alphaMap']){if(m[k]&&m[k]!==environment&&m[k]!==landTexture&&m[k]!==sharedBump)texs.add(m[k]);}}});}
-        texs.forEach(t=>t.dispose?.());geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());
-        aircraftSkins.releaseProfile?.(victim);
-        models.delete(victim);delete airlinerDetails[victim];
-      }
+      if(victim)disposeCachedModel(victim,models.get(victim));
     }
     const model=profile.helicopter?buildHelicopter(profile,scene):profile.role?buildBenchmarkAirframe(profile,scene):makeAircraft(profile,fleet.indexOf(profile));
     if(profile.role==='fighter'&&!model.userData.skipGenericFighterRefinement)refineFighter(model,profile);
@@ -2237,7 +2277,9 @@ function initialize(){
   const volume=byId('flightVolume'),volumeValue=byId('volumeValue');
   try{volume.value=localStorage.getItem('skybound-volume')??'85';}catch{}
   function syncVolume(){
-    flightAudio.volume(Number(volume.value)/100);
+    const vol=Number(volume.value)/100;
+    flightAudio.volume(vol);
+    if(typeof window!=='undefined') window.SkyboundVehicleAudio?.setVolume?.(vol);
     volumeValue.textContent=volume.value+'%';
   }
   volume.oninput=()=>{
@@ -2245,7 +2287,12 @@ function initialize(){
     try{localStorage.setItem('skybound-volume',volume.value);}catch{}
   };
   syncVolume();
-  const unlockAudio=()=>{if(audioEnabled) flightAudio.start();};
+  const unlockAudio=()=>{
+    if(audioEnabled){
+      flightAudio.start();
+      if(typeof window!=='undefined') window.SkyboundVehicleAudio?.unlockAudio?.();
+    }
+  };
   addEventListener('keydown',unlockAudio,{once:true});
   addEventListener('pointerdown',unlockAudio,{once:true});
   const soundButtons=[byId('sound'),byId('mobileSound')];
@@ -2258,6 +2305,10 @@ function initialize(){
   for(const button of soundButtons){
     button.onclick=()=>{
       audioEnabled=!audioEnabled&&flightAudio.start();
+      if(typeof window!=='undefined'){
+        window.SkyboundVehicleAudio?.setMuted?.(!audioEnabled);
+        if(audioEnabled) window.SkyboundVehicleAudio?.unlockAudio?.();
+      }
       try{localStorage.setItem('skybound-audio',audioEnabled?'on':'off');}catch{}
       updateAudioButtons();
       button.blur();
@@ -4654,20 +4705,20 @@ function initialize(){
     orientationResizeTimers.push(setTimeout(resize,120),setTimeout(resize,350));
   }
   function adjustResolution(now,seconds){
-    if(qualitySelect.value!=='balanced'&&qualitySelect.value!=='high') return;
+    if(!['balanced','high','ultra'].includes(qualitySelect.value)) return;
     measuredFrameTime+=seconds;
     measuredFrames++;
     if(now<nextResolutionReview) return;
     const average=measuredFrameTime/measuredFrames;
-    const target=average>.046?Math.max(.88,resolutionScale-.08):
-      average<.024?Math.min(1,resolutionScale+.06):resolutionScale;
+    const target=average>.036?Math.max(.88,resolutionScale-.06):
+      average<.022?Math.min(1,resolutionScale+.05):resolutionScale;
     if(target!==resolutionScale){
       resolutionScale=target;
       window.SkyboundPerf?.setResolutionScale?.(resolutionScale);
       renderer.setPixelRatio(basePixelRatio*target);
     }
     measuredFrameTime=measuredFrames=0;
-    nextResolutionReview=now+2600;
+    nextResolutionReview=now+1200;
   }
   addEventListener('resize',resize);
   addEventListener('orientationchange',scheduleOrientationResize);
@@ -7059,6 +7110,9 @@ function initialize(){
     }
     data.updateCargoDoors?.(noseOpen,sideOpen,dt);
   }
+  const _rVecA=new THREE.Vector3(),_rVecB=new THREE.Vector3(),_rVecC=new THREE.Vector3();
+  const _rColorA=new THREE.Color();
+  let nextNearRefreshAt=0,lastNearRefreshX=1e12,lastNearRefreshZ=1e12;
   function render(now){
     requestAnimationFrame(render);
     if(document.hidden||webglContextLost){last=now;return;}
@@ -7325,8 +7379,8 @@ function initialize(){
           tug.visible=towbar.visible=true;
         }
         if(f.service?.pumping){
-          const side=new THREE.Vector3(Math.cos(f.heading),0,Math.sin(f.heading));
-          tanker.position.copy(pos).addScaledVector(side,profile.geometry[1]+4);
+          _rVecA.set(Math.cos(f.heading),0,Math.sin(f.heading));
+          tanker.position.copy(pos).addScaledVector(_rVecA,profile.geometry[1]+4);
           tanker.position.y=terrainHeight(tanker.position.x,tanker.position.z);
           tanker.rotation.y=-f.heading;tanker.visible=true;
         }
@@ -7405,14 +7459,16 @@ function initialize(){
         if(profile.role==='cargo'){
           if(f.ground&&(f.noseDoor||f.sideDoor)&&!f.cabinView&&!profile.antonov){
             const loaderFloorOffset=profile.id==='sf748'?-profile.gearHeight-0.65:-profile.gearHeight+.5;
-            const offset=new THREE.Vector3(f.sideDoor?-data.radius-5:0,loaderFloorOffset,f.sideDoor?data.sideDoor.position.z:profile.tailCargo?data.half+4:-data.half-4);
-            cargoLoader.position.copy(pos).add(offset.applyQuaternion(model.quaternion));
+            _rVecA.set(f.sideDoor?-data.radius-5:0,loaderFloorOffset,f.sideDoor?data.sideDoor.position.z:profile.tailCargo?data.half+4:-data.half-4);
+            cargoLoader.position.copy(pos).add(_rVecA.applyQuaternion(model.quaternion));
             cargoLoader.rotation.y=model.rotation.y+(f.sideDoor?Math.PI/2:0);
             cargoLoader.visible=true;
-            serviceLamp.position.copy(cargoLoader.position).add(new THREE.Vector3(0,13,0));
+            serviceLamp.position.copy(cargoLoader.position);
+            serviceLamp.position.y+=13;
             serviceLamp.intensity=f.lights?750:170;
           }else if(f.ground&&f.noseDoor&&!f.cabinView&&profile.antonov){
-            serviceLamp.position.copy(pos).add(new THREE.Vector3(0,11,-data.half-4).applyQuaternion(model.quaternion));
+            _rVecA.set(0,11,-data.half-4).applyQuaternion(model.quaternion);
+            serviceLamp.position.copy(pos).add(_rVecA);
             serviceLamp.intensity=f.lights?750:170;
           }
         }
@@ -7542,7 +7598,7 @@ function initialize(){
       crashShake*=Math.exp(-dt*2.8);
       const watchingCargo=cargoLoader.visible||(profile.antonov&&f.noseDoor&&f.ground&&!f.cabinView);
       if(cameraMode===0&&watchingCargo){
-        const door=new THREE.Vector3(f.sideDoor?-model.userData.radius:0,2,
+        const door=_rVecA.set(f.sideDoor?-model.userData.radius:0,2,
           f.sideDoor?model.userData.sideDoor.position.z:-model.userData.half*.78);
         const candidates=f.sideDoor
           ?[[-24,9,7],[-16,7,14],[24,11,7]]
@@ -7550,29 +7606,29 @@ function initialize(){
         const hasBC=typeof BuildingCollision!=='undefined'&&BuildingCollision.test;
         let chosenEye=null;
         for(const [ox,oy,oz] of candidates){
-          const candidate=door.clone().add(new THREE.Vector3(ox,oy,oz)).applyQuaternion(model.quaternion).add(pos);
+          const candidate=_rVecB.copy(door).add(_rVecC.set(ox,oy,oz)).applyQuaternion(model.quaternion).add(pos);
           if(!hasBC||!BuildingCollision.test(candidate.x,candidate.y,candidate.z,3.0)){chosenEye=candidate;break;}
         }
-        camera.position.copy(chosenEye||door.clone().add(new THREE.Vector3(candidates[0][0],candidates[0][1],candidates[0][2])).applyQuaternion(model.quaternion).add(pos));
-        camera.lookAt(door.clone().applyQuaternion(model.quaternion).add(pos));
+        camera.position.copy(chosenEye||_rVecB.copy(door).add(_rVecC.set(candidates[0][0],candidates[0][1],candidates[0][2])).applyQuaternion(model.quaternion).add(pos));
+        camera.lookAt(_rVecC.copy(door).applyQuaternion(model.quaternion).add(pos));
       }
       if(f.service&&f.cabinView){
         const window=f.cabinView==='window';
         const eye=model.userData.b773HighDef
-          ?new THREE.Vector3(window?-2.65:-1.06,window?.65:.66,window?-2.5:-6.5)
-          :new THREE.Vector3(window?profile.geometry[1]-.4:profile.centerSeats?.89:0,.68,2);
+          ?_rVecA.set(window?-2.65:-1.06,window?.65:.66,window?-2.5:-6.5)
+          :_rVecA.set(window?profile.geometry[1]-.4:profile.centerSeats?.89:0,.68,2);
         const look=model.userData.b773HighDef
-          ?(window?new THREE.Vector3(-22,-1.8,-1.5):new THREE.Vector3(-.35,.34,-20.5))
-          :(window?new THREE.Vector3(30,-1,0):new THREE.Vector3(0,.2,-profile.geometry[0]*.55));
+          ?(window?_rVecB.set(-22,-1.8,-1.5):_rVecB.set(-.35,.34,-20.5))
+          :(window?_rVecB.set(30,-1,0):_rVecB.set(0,.2,-profile.geometry[0]*.55));
         camera.position.copy(eye.applyQuaternion(model.quaternion).add(pos));
         camera.up.set(0,1,0);
         camera.lookAt(look.applyQuaternion(model.quaternion).add(pos));
       }else if(profile.role&&f.cabinView&&f.ground){
-        const eye=(model.userData.an124HighDef?new THREE.Vector3(.35,-.15,12.5):model.userData.b748fHighDef?new THREE.Vector3(.45,.72,19.5):new THREE.Vector3(.23,.92,18)).applyQuaternion(model.quaternion).add(pos);
+        const eye=(model.userData.an124HighDef?_rVecA.set(.35,-.15,12.5):model.userData.b748fHighDef?_rVecA.set(.45,.72,19.5):_rVecA.set(.23,.92,18)).applyQuaternion(model.quaternion).add(pos);
         camera.position.copy(eye);camera.up.set(0,1,0);
-        if(model.userData.an124HighDef) camera.lookAt(new THREE.Vector3(0,-1.55,-25.5).applyQuaternion(model.quaternion).add(pos));
-        else if(model.userData.b748fHighDef) camera.lookAt(new THREE.Vector3(0,.15,-24.0).applyQuaternion(model.quaternion).add(pos));
-        else camera.lookAt(pos.clone().addScaledVector(dir,11).add(new THREE.Vector3(0,.44,0)));
+        if(model.userData.an124HighDef) camera.lookAt(_rVecB.set(0,-1.55,-25.5).applyQuaternion(model.quaternion).add(pos));
+        else if(model.userData.b748fHighDef) camera.lookAt(_rVecB.set(0,.15,-24.0).applyQuaternion(model.quaternion).add(pos));
+        else camera.lookAt(_rVecB.copy(pos).addScaledVector(dir,11).setY(_rVecB.y+.44));
       }
       if(cameraMode===0||f.ended){
         const camFloor=renderedGround(camera.position.x,camera.position.z)+2.2;
@@ -7663,13 +7719,13 @@ function initialize(){
         if(['panel','night','cabin'].includes(inspection)){
           model.visible=false;model.rotation.set(0,0,0);
           const data=model.userData;data.cabin.quaternion.identity();
-          camera.position.copy(model.position).add(new THREE.Vector3(.42,.60,-.65));
+          camera.position.copy(model.position).add(_rVecA.set(.42,.60,-.65));
           camera.lookAt(camera.position.x,camera.position.y-.1,camera.position.z-10);
         }else if(hangarMode){
           model.rotation.set(0,0,0);
           const station={nose:[0,3,-18],side:[19,4,0],tail:[0,4,18],belly:[0,-9,4]}[inspection];
           const angle=hangarYaw??now*.0003;
-          const offset=station?new THREE.Vector3(...station):new THREE.Vector3(Math.sin(angle)*18,18*hangarElevation,Math.cos(angle)*18);
+          const offset=station?_rVecA.set(station[0],station[1],station[2]):_rVecA.set(Math.sin(angle)*18,18*hangarElevation,Math.cos(angle)*18);
           camera.position.copy(model.position).addScaledVector(offset,hangarZoom);camera.lookAt(model.position);
         }
       }
@@ -7721,8 +7777,8 @@ function initialize(){
             model.visible=false;data.cabin.visible=true;
             data.cabin.position.copy(model.position);data.cabin.quaternion.identity();
             const interior=inspection==='cabin'&&profile.role!=='fighter';
-            camera.position.copy(model.position).add(new THREE.Vector3(.20,interior?.88:profile.role==='fighter'?.68:data.radius*.17+.62,interior?h*.39:-h*.56));
-            if(data.cockpitEye){const eye=data.cockpitEye;camera.position.copy(model.position).add(new THREE.Vector3(eye.x,eye.y,eye.z));}
+            camera.position.copy(model.position).add(_rVecA.set(.20,interior?.88:profile.role==='fighter'?.68:data.radius*.17+.62,interior?h*.39:-h*.56));
+            if(data.cockpitEye){const eye=data.cockpitEye;camera.position.copy(model.position).add(_rVecA.set(eye.x,eye.y,eye.z));}
             camera.lookAt(p.x,model.position.y+(interior?.45:.20),interior?p.z-h*.44:p.z-h*.72);
             if(data.b773HighDef){
               if(interior){
@@ -7788,7 +7844,10 @@ function initialize(){
       const vis=!hangarMode&&(Math.hypot(px-airport.x,pz-airport.z)<24000||!flight&&planPreviewAirport===airport);
       group.visible=vis;
       if(!vis){
-        if(!hangarMode)releaseMappedPavement(item);
+        if(!hangarMode){
+          releaseMappedPavement(item);
+          if(typeof releaseAirportModel==='function')releaseAirportModel(item);
+        }
         continue;
       }
       if(renderer.instrumentOnly) continue;
@@ -7941,7 +8000,7 @@ function initialize(){
     sunlight.position.copy(sunlight.target.position).add(sunDirection);
     if(renderer.shadowMap.enabled&&activeDay>.18&&!hangarMode) aircraftShadow.visible=false;
     if(sceneryBuild&&(touchControls.mode.value==='desktop'||renderingQuality()!=='low')){
-      const budget=performance.now()+3;
+      const budget=performance.now()+1.8;
       try{
         do {
           if(sceneryBuild.next().done){sceneryBuild=null;break;}
@@ -8024,7 +8083,7 @@ function initialize(){
         weatherStorm.stepLightning(dt,camera.position);
         if(weatherStorm.state.lightning.flashActive){
           ambient.intensity+=weatherStorm.state.lightning.flashIntensity*1.8;
-          scene.background.set('#0b141e').lerp(new THREE.Color('#d0e4ff'),weatherStorm.state.lightning.flashIntensity*.88);
+          scene.background.set('#0b141e').lerp(_rColorA.setHex(0xd0e4ff),weatherStorm.state.lightning.flashIntensity*.88);
         }
       }
       const rainCanvas=byId('cockpitRainCanvas');
@@ -8056,19 +8115,26 @@ function initialize(){
       if(!hangarMode&&(flight||geActiveNow||inspectionMode)&&Math.abs(camera.position.x)<320000&&Math.abs(camera.position.z)<420000&&(camera.position.y<3200||(camera.position.y-renderedGround(camera.position.x,camera.position.z))<2200)){
         const twLonLat=(lon,lat)=>geoPoint(lat,lon);
         const geActive=typeof window!=='undefined'&&window.SkyboundGroundExplorer&&window.SkyboundGroundExplorer.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+        const movedNear=((camera.position.x-lastNearRefreshX)**2+(camera.position.z-lastNearRefreshZ)**2)>120*120;
+        const doNearRefresh=now>=nextNearRefreshAt||movedNear;
+        if(doNearRefresh){
+          nextNearRefreshAt=now+300;
+          lastNearRefreshX=camera.position.x;
+          lastNearRefreshZ=camera.position.z;
+        }
         if(typeof SkyboundTaiwanN1Freeway!=='undefined'&&camera.position.y<2600){
-          SkyboundTaiwanN1Freeway.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
+          if(doNearRefresh)SkyboundTaiwanN1Freeway.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
           if(!geActive)SkyboundTaiwanN1Freeway.updateTraffic(dt,camera.position.x,camera.position.z);
         }
-        if(typeof SkyboundTaiwanRoads!=='undefined'){
+        if(doNearRefresh&&typeof SkyboundTaiwanRoads!=='undefined'){
           SkyboundTaiwanRoads.ensureNlscLoaded?.(twLonLat,renderedGround);
           SkyboundTaiwanRoads.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
         }
         if(typeof SkyboundTaiwanScenic!=='undefined'){
-          SkyboundTaiwanScenic.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround,activeDay<.35);
+          if(doNearRefresh)SkyboundTaiwanScenic.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround,activeDay<.35);
           if(!geActive)SkyboundTaiwanScenic.updateEffects(dt,null);
         }
-        if(typeof SkyboundInteractiveLandmarks!=='undefined'){
+        if(doNearRefresh&&typeof SkyboundInteractiveLandmarks!=='undefined'){
           SkyboundInteractiveLandmarks.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
         }
       }

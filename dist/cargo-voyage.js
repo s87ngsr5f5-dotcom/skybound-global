@@ -11,6 +11,7 @@ const cargoVoyageRoute=[
   {name:'成田 34L',...airportPoint(naritaAirport,-1720,0)}
 ];
 function naritaHeight(x,z){
+  if(typeof naritaElevation==='undefined') return 0;
   const {lat,lon}=latLon(x,z);
   const u=(lon-140)/.003,v=(35.97-lat)/.003;
   const i=Math.floor(u),j=Math.floor(v);

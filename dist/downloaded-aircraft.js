@@ -80,7 +80,12 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
   if(asset.generated && !showCloseExterior && !data.downloadStarted)return;
   if(!data.downloadStarted){
     data.downloadStarted=true;
+    data.activeProfileId=profile.id;
     new THREE.GLTFLoader().load('models/'+asset.file,gltf=>{
+      if(data.disposed||data.activeProfileId!==profile.id){
+        gltf?.scene?.traverse?.(o=>{if(o.geometry)o.geometry.dispose?.();});
+        return;
+      }
       const legacy=new THREE.Group();
       for(const child of [...model.children]){
         legacy.add(child);

@@ -1645,14 +1645,41 @@ function createTaiwanCity(scene,ground,airports){
     }
   }
 
+  function disposeAllTaiwan(){
+    if(loaded.size){
+      for(const key of Array.from(loaded.keys()))disposeTile(key);
+    }
+    if(loadedRoadChunks.size){
+      for(const [ck,existing] of loadedRoadChunks){
+        existing.traverse(o=>o.geometry?.dispose());
+        root.remove(existing);
+      }
+      loadedRoadChunks.clear();
+    }
+    if(loadedChunks.size){
+      loadedChunks.clear();chunkRevision++;
+    }
+    jobs.length=0;pending.clear();pendingRoadChunks.clear();pendingChunks.clear();infillBuild=null;
+    stats.loading=0;
+    if(infillRes.count||infillResAlt.count||infillOffice.count||infillTech.count){
+      infillRes.count=infillResAlt.count=infillOffice.count=infillTech.count=0;
+      stats.activeInfill=0;
+      if(typeof BuildingCollision!=='undefined')BuildingCollision.clearGroup('tw:infill');
+    }
+  }
   function update(dt,x,z,quality,activeDay,wet){
     clock+=Math.min(dt,.1);day=activeDay;
     const at=latLon(x,z);
     const inTaiwan=at.lat>21.6&&at.lat<26.6&&at.lon>117.9&&at.lon<122.4;
-    const near=inTaiwan||landmarkSites.some(s=>Math.hypot(s.x-x,s.z-z)<65000);
-    root.visible=near;if(!near)return;
+    const near=inTaiwan||landmarkSites.some(s=>(s.x-x)**2+(s.z-z)**2<65000*65000);
+    root.visible=near;
+    if(!near){
+      disposeAllTaiwan();
+      return;
+    }
     const mobile=touchControls.mode.value==='mobile';
     const range=mobile?5000:quality==='ultra'?12000:quality==='high'?9600:7400;
+    const maxLoadedTiles=mobile?16:36;
     const sunHeight=Math.max(0,Math.min(1,day));
     const dusk=1-sunHeight;
     const nightApt=Math.pow(dusk,1.15)*0.86;
@@ -1677,11 +1704,12 @@ function createTaiwanCity(scene,ground,airports){
     roadMat.roughness=wet?.28:.84;roadMat.metalness=wet?.22:.02;
     roadMat.emissiveIntensity=Math.pow(1-day,1.25)*(wet?1.25:1.05);
     beaconMat.emissiveIntensity=(Math.sin(clock*4.5)>0?2.1:.15)*(0.45+(1-day)*1.4);
+    const lmkDist=quality==='ultra'?24000:quality==='high'?14000:9500;
+    const lmkDist2=lmkDist*lmkDist;
     for(let i=0;i<landmarkGroups.length;i++){
       const g=landmarkGroups[i];
-      const d=Math.hypot(g.position.x-x,g.position.z-z);
-      const lmkDist=quality==='ultra'?24000:quality==='high'?14000:9500;
-      const show=d<lmkDist;
+      const dx=g.position.x-x,dz=g.position.z-z;
+      const show=(dx*dx+dz*dz)<lmkDist2;
       g.visible=show;
       if(show&&!g.userData.grounded){
         g.position.y=ground(g.position.x,g.position.z);
@@ -1718,6 +1746,12 @@ function createTaiwanCity(scene,ground,airports){
         if(distance<range+3600&&!mesh&&!pending.has(tile[0])&&(failed.get(tile[0])??0)<clock&&pending.size<4)requestTile(tile);
         if(mesh&&distance>range+7500)disposeTile(tile[0]);
       }
+      if(loaded.size>maxLoadedTiles){
+        for(let i=distances.length-1;i>=0&&loaded.size>maxLoadedTiles;i--){
+          const key=distances[i][0][0];
+          if(loaded.has(key))disposeTile(key);
+        }
+      }
       ensureSettlementChunks(x,z,range);
       ensureRoadChunks(x,z,range);
     }
@@ -1727,8 +1761,8 @@ function createTaiwanCity(scene,ground,airports){
       lastInfillX=x;lastInfillZ=z;lastInfillRev=stats.maskRevision;lastChunkRev=chunkRevision;lastInfillRange=range;
       infillBuild=refreshInfill(x,z,range);
     }
-    const end=performance.now()+(mobile?4.0:8.0);
-    const infillEnd=jobs.length?end-(mobile?2:4):end;
+    const end=performance.now()+(mobile?2.2:3.5);
+    const infillEnd=jobs.length?end-(mobile?1.1:1.8):end;
     while(infillBuild&&performance.now()<infillEnd){
       if(infillBuild.next().done)infillBuild=null;
     }

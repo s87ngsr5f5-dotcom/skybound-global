@@ -317,10 +317,12 @@
   let nodes = null;
   let active = false;
   let muted = false;
+  let masterVolume = 1.0;
   let currentProfileId = null;
   let lastGear = null;
   let prevThrottle = 0;
   let lastPopTime = 0;
+  let lastResumeTryMs = 0;
   let unlockBound = false;
 
   function makeSaturationCurve(amount) {
@@ -355,7 +357,18 @@
 
       const masterGain = ac.createGain();
       masterGain.gain.setValueAtTime(0.0001, now);
-      masterGain.connect(ac.destination);
+      if (typeof ac.createDynamicsCompressor === 'function') {
+        const comp = ac.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-14, now);
+        comp.knee.setValueAtTime(16, now);
+        comp.ratio.setValueAtTime(4, now);
+        comp.attack.setValueAtTime(0.004, now);
+        comp.release.setValueAtTime(0.12, now);
+        masterGain.connect(comp);
+        comp.connect(ac.destination);
+      } else {
+        masterGain.connect(ac.destination);
+      }
 
       // Engine harmonic bus -> tone filter -> warm analog saturation -> master
       const engineBus = ac.createGain();
@@ -466,9 +479,10 @@
 
   function unlockAudio() {
     if (!audioCtx) ensureAudioGraph();
-    if (audioCtx && audioCtx.state === 'suspended') {
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
       audioCtx.resume().catch(() => {});
     }
+    return Boolean(audioCtx && audioCtx.state === 'running');
   }
 
   function bindAutoUnlock() {
@@ -477,14 +491,16 @@
     const onGesture = () => {
       unlockAudio();
       if (audioCtx && audioCtx.state === 'running') {
-        window.removeEventListener?.('pointerdown', onGesture);
-        window.removeEventListener?.('keydown', onGesture);
-        window.removeEventListener?.('touchstart', onGesture);
+        window.removeEventListener?.('pointerdown', onGesture, true);
+        window.removeEventListener?.('keydown', onGesture, true);
+        window.removeEventListener?.('touchstart', onGesture, true);
+        window.removeEventListener?.('click', onGesture, true);
       }
     };
-    window.addEventListener('pointerdown', onGesture, { passive: true });
-    window.addEventListener('keydown', onGesture, { passive: true });
-    window.addEventListener('touchstart', onGesture, { passive: true });
+    window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', onGesture, { passive: true, capture: true });
+    window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
+    window.addEventListener('click', onGesture, { passive: true, capture: true });
   }
   bindAutoUnlock();
 
@@ -526,6 +542,10 @@
     }
   }
 
+  function getTargetMasterGain() {
+    return (active && !muted) ? Math.max(0.0001, 0.56 * masterVolume) : 0.0001;
+  }
+
   function setActive(isOn) {
     active = Boolean(isOn);
     if (!active) {
@@ -533,10 +553,11 @@
       prevThrottle = 0;
     } else {
       bindAutoUnlock();
+      unlockAudio();
     }
     if (nodes && audioCtx) {
       const now = audioCtx.currentTime;
-      const target = (active && !muted) ? 0.24 : 0.0001;
+      const target = getTargetMasterGain();
       nodes.masterGain.gain.setTargetAtTime(target, now, active ? 0.06 : 0.09);
       if (!active) {
         nodes.squealGain.gain.setTargetAtTime(0.0001, now, 0.05);
@@ -548,15 +569,32 @@
   function setMuted(isMuted) {
     muted = Boolean(isMuted);
     if (nodes && audioCtx) {
-      const target = (active && !muted) ? 0.24 : 0.0001;
+      const target = getTargetMasterGain();
       nodes.masterGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.05);
+    }
+  }
+
+  function setVolume(vol) {
+    const num = Number(vol);
+    if (!Number.isFinite(num)) return;
+    masterVolume = Math.max(0, Math.min(1, num));
+    if (nodes && audioCtx) {
+      nodes.masterGain.gain.setTargetAtTime(getTargetMasterGain(), audioCtx.currentTime, 0.05);
     }
   }
 
   function update(params) {
     if (!active || !params) return;
     if (!nodes && !ensureAudioGraph()) return;
-    if (!audioCtx || audioCtx.state === 'suspended') return;
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+      const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (nowMs - lastResumeTryMs > 250) {
+        lastResumeTryMs = nowMs;
+        audioCtx.resume().catch(() => {});
+      }
+      return;
+    }
 
     const profile = getProfileForSpec(params.spec);
     applyProfile(profile);
@@ -571,10 +609,10 @@
     const boost = Boolean(params.boost);
 
     const rpmNorm = Math.max(0, Math.min(1, (rpm - 800) / 7800));
-    const load = Math.min(1.15, 0.28 + throttle * 0.72 + (boost && throttle > 0.2 ? 0.15 : 0));
+    const load = Math.min(1.25, 0.42 + throttle * 0.58 + (boost && throttle > 0.2 ? 0.18 : 0));
 
     // Master volume smoothly tracks active/mute state
-    const targetMaster = muted ? 0.0001 : 0.24;
+    const targetMaster = getTargetMasterGain();
     nodes.masterGain.gain.setTargetAtTime(targetMaster, now, 0.05);
 
     if (profile.isEv) {
@@ -583,7 +621,7 @@
       nodes.osc1.frequency.setTargetAtTime(invFreq, now, 0.03);
       nodes.osc2.frequency.setTargetAtTime(invFreq * profile.harm2, now, 0.03);
       nodes.osc3.frequency.setTargetAtTime(invFreq * profile.harm3, now, 0.03);
-      const evLevel = Math.min(1, 0.06 + (speedKmh / 140) * 0.65 + throttle * 0.28);
+      const evLevel = Math.min(1, 0.22 + (speedKmh / 120) * 0.58 + throttle * 0.20);
       nodes.gain1.gain.setTargetAtTime(profile.baseGain * evLevel, now, 0.04);
       nodes.gain2.gain.setTargetAtTime(profile.h2Gain * evLevel, now, 0.04);
       nodes.gain3.gain.setTargetAtTime(profile.h3Gain * evLevel * (0.4 + throttle * 0.6), now, 0.04);
@@ -657,8 +695,10 @@
     PROFILES,
     VEHICLE_PROFILE_MAP,
     getProfileForSpec,
+    unlockAudio,
     setActive,
     setMuted,
+    setVolume,
     isMuted: () => muted,
     isActive: () => active,
     update

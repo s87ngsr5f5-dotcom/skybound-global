@@ -785,7 +785,7 @@ function regionalHeight(x,z){
   }
   const intlH=internationalTerrainHeight(x,z);
   if(intlH>height) height=intlH;
-  if(typeof naritaHeight==='function'&&x>1500000){
+  if(typeof naritaHeight==='function'&&typeof naritaElevation!=='undefined'&&x>1500000){
     const nh=naritaHeight(x,z);
     if(nh>0) height=nh;
   }
