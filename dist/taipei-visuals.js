@@ -23,7 +23,7 @@ function* buildTaipeiVisuals(scene,terrain){
     const flat=geometry.index?geometry.toNonIndexed():geometry;
     flat.computeBoundingBox();
     const center=flat.boundingBox.getCenter(new THREE.Vector3());
-    const key=Math.floor(center.x/1200)+':'+Math.floor(center.z/1200)+':'+material.uuid;
+    const key=Math.floor(center.x/2400)+':'+Math.floor(center.z/2400)+':'+material.uuid;
     const entry=batches.get(key)||{material,geometries:[]};
     entry.geometries.push(flat);batches.set(key,entry);
     if(flat!==geometry)geometry.dispose();
@@ -199,8 +199,16 @@ function* buildTaipeiVisuals(scene,terrain){
   }
   yield* flush();
   const vehicleCount=Math.min(160,routes.length*2);
-  const vehiclePaint=makeMat('#ffffff',{roughness:.42,metalness:.15});
-  const cars=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),vehiclePaint,vehicleCount);
+  const vehiclePaint=makeMat('#ffffff',{roughness:.32,metalness:.35});
+  let unitCarGeo=null;
+  if(typeof THREE.Shape==='function'&&typeof THREE.ExtrudeGeometry==='function'){
+    const cs=new THREE.Shape();
+    cs.moveTo(-0.49,-0.46);cs.lineTo(0.49,-0.46);cs.quadraticCurveTo(0.50,-0.12,0.28,0.02);
+    cs.lineTo(0.14,0.48);cs.lineTo(-0.20,0.48);cs.lineTo(-0.36,0.06);cs.quadraticCurveTo(-0.50,-0.08,-0.49,-0.46);
+    unitCarGeo=new THREE.ExtrudeGeometry(cs,{depth:0.86,bevelEnabled:true,bevelThickness:0.06,bevelSize:0.05,bevelSegments:2});
+    unitCarGeo.translate(0,0,-0.43);unitCarGeo.rotateY(Math.PI*0.5);unitCarGeo.computeVertexNormals();
+  }
+  const cars=new THREE.InstancedMesh(unitCarGeo||new THREE.BoxGeometry(1,1,1),vehiclePaint,vehicleCount);
   const windows=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),glass,vehicleCount);
   const lamps=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xffe9b6}),vehicleCount);
   const tyreMat=makeMat('#1b2023');
@@ -214,7 +222,7 @@ function* buildTaipeiVisuals(scene,terrain){
   function update(dt,x,z,day,wet,paused,quality="balanced",traffic=true){
     root.visible=Math.hypot(x,z)<26000;
     if(!root.visible)return;
-    const range=quality==='ultra'?25500:quality==='low'?6500:quality==='high'?19000:12000;
+    const range=quality==='ultra'?25500:quality==='low'?5500:quality==='high'?16000:8500;
     for(const tile of tiles)tile.visible=Math.hypot(x-tile.userData.center.x,z-tile.userData.center.z)<range+tile.userData.radius;
     facades.forEach(mat=>mat.emissiveIntensity=day<.2?.8:.03);
     roadMat.roughness=wet?.25:.92;roadMat.metalness=wet?.26:.04;

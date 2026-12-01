@@ -14,13 +14,30 @@ const knotsPerMps = 3600/1852;
 const fastCruiseKmh = 2000; // Legacy fallback for unconfigured game aircraft.
 const finite = (n, fallback=0) => Number.isFinite(n) ? n : fallback;
 const isJetAircraft = (aircraft=trainer) => Boolean(aircraft && (aircraft.jet || (aircraft.thrust && !(Number.isFinite(aircraft.power) && aircraft.power > 0))));
-function safeTerrainHeight(terrainFn, x, z){
+function safeTerrainHeight(terrainFn, x, z, f){
+  const sx = finite(x,0), sz = finite(z,0);
+  let h = runway10.elevation;
   try {
-    const h = terrainFn(finite(x,0), finite(z,0));
-    return Number.isFinite(h) ? h : runway10.elevation;
-  } catch {
-    return runway10.elevation;
-  }
+    const raw = terrainFn(sx, sz);
+    if (Number.isFinite(raw)) h = raw;
+  } catch {}
+  try {
+    const visFn = typeof globalThis !== 'undefined' ? globalThis.__skyboundRenderedGround : null;
+    if (typeof visFn === 'function' && !f?.skipRenderedGround) {
+      const vis = visFn(sx, sz);
+      if (Number.isFinite(vis)) {
+        // Prevent wheels/belly from ever sinking beneath the rendered terrain triangles,
+        // while keeping flat airport runway elevations exact within <= 0.02m.
+        const apt = f?.ground ? (f.departure || f.destination) : null;
+        if (apt && Math.abs(sx - apt.x) < (apt.length || 2400) * 0.65 && Math.abs(sz - apt.z) < (apt.length || 2400) * 0.65) {
+          h = Math.max(h, Math.min(vis + 0.14, h + 0.35));
+        } else {
+          h = Math.max(h, vis + 0.04);
+        }
+      }
+    }
+  } catch {}
+  return h;
 }
 function aircraftCruiseKmh(aircraft=trainer){
   if(aircraft.helicopter)return aircraft.cruiseKmh||Math.round((aircraft.rotation||60)*1.852*1.6);
@@ -230,7 +247,7 @@ function stepTrainer(f, input, dt=simTick){
     flapDrag:Array.isArray(rawAircraft.flapDrag)&&rawAircraft.flapDrag.length>=3?rawAircraft.flapDrag:trainer.flapDrag
   };
   const terrain=f.regional?regionalHeight:groundHeight;
-  const initFloor=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
+  const initFloor=safeTerrainHeight(terrain,f.x,f.z,f)+aircraft.gearHeight;
   f.x=finite(f.x,0); f.z=finite(f.z,0); f.y=finite(f.y,initFloor);
   f.vx=limit(finite(f.vx,0),-1500,1500);
   f.vy=limit(finite(f.vy,0),-1500,1500);
@@ -269,6 +286,7 @@ function stepTrainer(f, input, dt=simTick){
   const forwardSpeed=airX*Math.sin(f.heading)-airZ*Math.cos(f.heading);
   const attitudeAssist=Boolean(f.hold||f.tactical?.aimAssist||input.attitudeAssist);
   const aerobaticManual=!f.ground&&!attitudeAssist&&input.response!==undefined;
+  const manualDirect=!f.hold&&!attitudeAssist&&input.response!==undefined;
   const bankCos=Math.cos(f.bank), bankSin=Math.sin(f.bank);
   const loopVertical=aerobaticManual&&forwardSpeed<0&&(Math.abs(f.pitch)>.62||Math.abs(airY)>horizSpeed*.75);
   const signedPathAngle=loopVertical?Math.atan2(airY,-horizSpeed):pathAngle;
@@ -297,7 +315,7 @@ function stepTrainer(f, input, dt=simTick){
 
   // Ground effect model (Wieselsberger induced drag reduction & cushion lift)
   const span=aircraft.wingSpan||(aircraft.geometry?aircraft.geometry[2]*2:Math.sqrt(aircraft.wingArea*7.5));
-  const floorPos=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
+  const floorPos=safeTerrainHeight(terrain,f.x,f.z,f)+aircraft.gearHeight;
   const agl=Math.max(0.05, f.y-floorPos);
   const eta=limit(agl/span, 0.05, 5.0);
   const groundEffectActive=!f.ground && eta<1.0;
@@ -371,7 +389,7 @@ function stepTrainer(f, input, dt=simTick){
   const centerPitch=trimBlend>0?normalPitch+trimBlend*(fastLevelPitch(f,q,speed,0,fighterManual?1.4:1)+f.trim*.25-normalPitch):normalPitch;
   const bankPitchFactor=attitudeAssist?1:(Math.sign(bankCos||1)*Math.max(.68,Math.abs(bankCos)));
   const speedBlend=limit((q*aircraft.wingArea/(mass*g)-.75)/1.2,0,1);
-  const manualGain=f.ground||attitudeAssist?1:.45+.55*speedBlend*speedBlend*(3-2*speedBlend);
+  const manualGain=f.ground||attitudeAssist?1:(manualDirect?.82:.45)+(manualDirect?.18:.55)*speedBlend*speedBlend*(3-2*speedBlend);
   // Keep a sustained rotation pull in attitude control until stick release.
   if(f.ground) f.rotationPull=input.pitch>.18;
   else if(input.pitch<=.18) f.rotationPull=false;
@@ -389,22 +407,26 @@ function stepTrainer(f, input, dt=simTick){
   // Manual ailerons command a roll rate, not a limited bank-angle target.
   // Assisted navigation retains its bank-angle controller for stable approaches.
   if(!f.ground&&!attitudeAssist){
-    const maxRollRate=aircraft.rollRate??(aircraft.role==='fighter'?3.05:aircraft.id==='c172s'?.75:aircraft.mass>20000?.72:1.72);
-    const authority=limit(q/600,.08,1)*highSpeedAuthority;
+    const maxRollRate=aircraft.rollRate??(aircraft.role==='fighter'?3.05:aircraft.id==='c172s'?(manualDirect?.92:.75):aircraft.mass>20000?(manualDirect?.90:.72):(manualDirect?1.75:1.72));
+    const authority=limit(q/(manualDirect?420:600),(manualDirect?.14:.08),1)*highSpeedAuthority;
     let rate=input.roll*manualGain*maxRollRate*authority;
     if(input.autoLevel&&Math.abs(input.roll)<.035)rate=limit(-wrapAngle(f.bank)*1.7,-maxRollRate*.60,maxRollRate*.60);
-    const responseTime=aircraft.role==='fighter'?.13:aircraft.mass>20000?.48:aircraft.id==='c172s'?.32:.22;
+    const responseTime=aircraft.role==='fighter'?(manualDirect?.11:.13):aircraft.mass>20000?(manualDirect?.22:.48):aircraft.id==='c172s'?(manualDirect?.20:.32):(manualDirect?.18:.22);
     const settling=Math.abs(rate)<Math.abs(f.bankRate)&&rate*f.bankRate>=0;
     f.bankRate+=(rate-f.bankRate)*(1-Math.exp(-dt/(responseTime*(settling?.42:1))));
   }else f.bankRate+=bankMoment/aircraft.inertia[1]*dt;
   // Actual lateral lift stays finite at 90 degrees; tan(bank) does not.
   const coordinatedYaw=attitudeAssist?Math.tan(limit(f.bank,-1.2,1.2))*g/Math.max(20,speed):
-    limit((bankCos<-.15?Math.abs(lift):Math.max(lift,mass*g*.85))*bankSin/(mass*Math.max(20,speed))*(aerobaticManual&&!gameAirborne?1.65:1),-1.3,1.3);
-  const rollTurnAssist=(aerobaticManual&&!gameAirborne&&bankCos>-.10)?input.roll*(fighterManual?.36:.28)*Math.max(.35,bankCos):0;
+    limit((bankCos<-.15?Math.abs(lift):Math.max(lift,mass*g*.85))*bankSin/(mass*Math.max(20,speed))*(aerobaticManual&&!gameAirborne?1.65:(manualDirect?1.15:1)),-1.3,1.3);
+  const rollTurnAssist=(aerobaticManual&&!gameAirborne&&bankCos>-.10)?input.roll*(fighterManual?.36:(manualDirect?.34:.28))*Math.max(.35,bankCos):0;
   const bankedPullTurn=(aerobaticManual&&!gameAirborne&&Math.abs(bankSin)>.12&&Math.abs(input.pitch)>.12)?
     input.pitch*bankSin*(fighterManual?.44:.32)*highSpeedAuthority:0;
-  const targetYaw=(f.ground?input.rudder*(aircraft.role&&aircraft.role!=='fighter'?.34:.45):
-    coordinatedYaw+manualGain*(rollTurnAssist+bankedPullTurn)+manualGain*input.rudder*(fighterManual?.37:.25)*(attitudeAssist?1:bankCos)+beta*.35) + propPfactor;
+  const groundRollSteer=Math.abs(input.rudder)>0.05?input.roll*0.35:input.roll*0.92;
+  const groundSteerCmd=manualDirect?limit(input.rudder+groundRollSteer,-1,1):input.rudder;
+  const groundSpeedTaper=limit(1.0-Math.max(0,forwardSpeed-24)/50,0.48,1.0);
+  const groundYawAuth=manualDirect?((aircraft.role&&aircraft.role!=='fighter'?.68:.80)*groundSpeedTaper):(aircraft.role&&aircraft.role!=='fighter'?.34:.45);
+  const targetYaw=(f.ground?groundSteerCmd*groundYawAuth:
+    coordinatedYaw+manualGain*(rollTurnAssist+bankedPullTurn)+manualGain*input.rudder*(fighterManual?.37:(manualDirect?.30:.25))*(attitudeAssist?1:bankCos)+beta*.35) + propPfactor;
   const yawMoment=(targetYaw+asymmetricYaw-f.yawRate)*8800*(aerobaticManual?1.85:1)*aircraft.inertia[2]/2850;
   const loopMode=!rotating&&aerobaticManual&&!f.cobraActive&&(Math.abs(input.pitch)>.32||Math.abs(f.pitch)>=.42||bankCos<=-.20);
   if(loopMode){
@@ -460,7 +482,8 @@ function stepTrainer(f, input, dt=simTick){
   // Lift/drag still model stall; remove artificial attitude jitter for a steady view.
   f.buffet=0;
 
-  f.heading=wrapAngle(f.heading+f.yawRate*dt*(f.ground?limit(Math.hypot(f.vx,f.vz)/3.5,0,1):1));
+  const _gs = Math.hypot(f.vx, f.vz);
+  f.heading=wrapAngle(f.heading+f.yawRate*dt*(f.ground?(manualDirect?(_gs>0.25?limit(0.32+_gs/2.2,0.32,1):0):limit(_gs/3.5,0,1)):1));
   if(f.ground){
     f.lateralAcceleration=0;
     f.bank=f.bankRate=0;
@@ -508,7 +531,7 @@ function stepTrainer(f, input, dt=simTick){
         const cushionBlend=Math.min(1,dt*(2.8+(52-agl)*0.16));
         f.vy+=(flareFloor-f.vy)*cushionBlend;
       }
-      if(agl<28&&Math.abs(input.roll||0)<0.15){
+      if(agl<28&&Math.abs(input.roll||0)<0.04){
         f.bank*=Math.max(0,1-dt*3.2);
       }
       if(agl<18&&f.pitch<0.04&&Math.abs(input.pitch||0)<0.12){
@@ -544,7 +567,16 @@ function stepTrainer(f, input, dt=simTick){
   f.vy=limit(finite(f.vy,0),-1500,1500);
   f.vz=limit(finite(f.vz,0),-1500,1500);
   f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;
-  const floor=safeTerrainHeight(terrain,f.x,f.z)+aircraft.gearHeight;
+  const floorCenter=safeTerrainHeight(terrain,f.x,f.z,f);
+  const floorFwd=Math.sin(f.heading), floorCos=Math.cos(f.heading);
+  const floorHalfL=(aircraft.geometry?.[0]||6)*0.42, floorHalfW=(aircraft.geometry?.[2]||5)*0.32;
+  const floorEnv=f.ground||f.y<floorCenter+aircraft.gearHeight+8?Math.max(
+    floorCenter,
+    safeTerrainHeight(terrain,f.x+floorFwd*floorHalfL,f.z-floorCos*floorHalfL,f),
+    safeTerrainHeight(terrain,f.x-floorCos*floorHalfW,f.z-floorFwd*floorHalfW,f),
+    safeTerrainHeight(terrain,f.x+floorCos*floorHalfW,f.z+floorFwd*floorHalfW,f)
+  ):floorCenter;
+  const floor=floorEnv+aircraft.gearHeight;
   if(!Number.isFinite(f.y)) f.y=floor;
   if(f.ground || f.y<=floor){
     if(!f.ground){

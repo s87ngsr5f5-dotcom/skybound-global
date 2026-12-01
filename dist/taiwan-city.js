@@ -1680,7 +1680,8 @@ function createTaiwanCity(scene,ground,airports){
     for(let i=0;i<landmarkGroups.length;i++){
       const g=landmarkGroups[i];
       const d=Math.hypot(g.position.x-x,g.position.z-z);
-      const show=d<Math.max(28000,range*2.4);
+      const lmkDist=quality==='ultra'?24000:quality==='high'?14000:9500;
+      const show=d<lmkDist;
       g.visible=show;
       if(show&&!g.userData.grounded){
         g.position.y=ground(g.position.x,g.position.z);

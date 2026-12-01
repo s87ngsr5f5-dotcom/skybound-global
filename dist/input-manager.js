@@ -13,9 +13,9 @@
   const SIM_TICK = 1 / 120;
 
   const CONTROL_MODES = controlsLib.CONTROL_MODES || {
-    simple:   { id: 'simple',   label: '簡易', sensitivity: 0.45, deadzone: 0.14, keepBank: false, autoLevel: true,  autoCoordination: true,  attitudeAssist: true,  expo: 0.62, maneuverScale: 0.85 },
-    standard: { id: 'standard', label: '標準', sensitivity: 0.55, deadzone: 0.12, keepBank: false, autoLevel: true,  autoCoordination: true,  attitudeAssist: false, expo: 0.42, maneuverScale: 1.0  },
-    pro:      { id: 'pro',      label: '專業', sensitivity: 0.80, deadzone: 0.06, keepBank: true,  autoLevel: false, autoCoordination: false, attitudeAssist: false, expo: 0.22, maneuverScale: 1.15 }
+    simple:   { id: 'simple',   label: '簡易', sensitivity: 0.68, deadzone: 0.14, keepBank: false, autoLevel: true,  autoCoordination: true,  attitudeAssist: true,  expo: 0.45, maneuverScale: 0.95 },
+    standard: { id: 'standard', label: '標準', sensitivity: 0.78, deadzone: 0.12, keepBank: false, autoLevel: true,  autoCoordination: true,  attitudeAssist: false, expo: 0.28, maneuverScale: 1.05 },
+    pro:      { id: 'pro',      label: '專業', sensitivity: 0.95, deadzone: 0.06, keepBank: true,  autoLevel: false, autoCoordination: false, attitudeAssist: false, expo: 0.18, maneuverScale: 1.15 }
   };
 
   const ACTION_META = Object.freeze({

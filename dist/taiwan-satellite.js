@@ -437,7 +437,7 @@ function createTaiwanSatellite(makeMaterial,renderer,onLoaded){
   }
 
   function process(){
-    const maxConcurrent=isLowMem?4:8;
+    const maxConcurrent=isLowMem?2:3;
     while(loading<maxConcurrent&&queue.length){
       const [tile,variant]=queue.shift();
       if(tile.variant!==variant||tile.loading) continue;

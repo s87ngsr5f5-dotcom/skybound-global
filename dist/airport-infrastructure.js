@@ -105,14 +105,28 @@
       coneMesh.position.y = baseHeight + coneHeight * 0.5 + 0.4;
       group.add(coneMesh);
 
-      // Alford-Loop Slot Antenna Perimeter Array (48 elements)
+      // Alford-Loop Slot Antenna Perimeter Array (24 elements -> 1 InstancedMesh)
       const antCount = 24;
       const antRadius = baseRadius * 0.88;
-      for (let i = 0; i < antCount; i++) {
-        const a = (i * Math.PI * 2) / antCount;
-        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6), steelMat);
-        ant.position.set(Math.cos(a) * antRadius, baseHeight + 1.0, Math.sin(a) * antRadius);
-        group.add(ant);
+      const antGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6);
+      const useInstVor = typeof THREE.InstancedMesh === 'function' && typeof THREE.Matrix4 === 'function';
+      if (useInstVor) {
+        const antInst = new THREE.InstancedMesh(antGeo, steelMat, antCount);
+        const _m = new THREE.Matrix4();
+        for (let i = 0; i < antCount; i++) {
+          const a = (i * Math.PI * 2) / antCount;
+          _m.makeTranslation(Math.cos(a) * antRadius, baseHeight + 1.0, Math.sin(a) * antRadius);
+          antInst.setMatrixAt(i, _m);
+        }
+        antInst.instanceMatrix.needsUpdate = true;
+        group.add(antInst);
+      } else {
+        for (let i = 0; i < antCount; i++) {
+          const a = (i * Math.PI * 2) / antCount;
+          const ant = new THREE.Mesh(antGeo, steelMat);
+          ant.position.set(Math.cos(a) * antRadius, baseHeight + 1.0, Math.sin(a) * antRadius);
+          group.add(ant);
+        }
       }
 
       // Adjacent DME Antenna Mast (Red/White Striped Lattice Tower)
@@ -125,13 +139,22 @@
       group.add(dmeMesh);
 
       // DME Red stripes
-      for (let s = 0; s < 3; s++) {
-        const stripe = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.36, 0.42, 2.0, 8),
-          redMat
-        );
-        stripe.position.set(baseRadius * 1.35, 3.5 + s * 4.2, 0);
-        group.add(stripe);
+      const stripeGeo = new THREE.CylinderGeometry(0.36, 0.42, 2.0, 8);
+      if (useInstVor) {
+        const stripeInst = new THREE.InstancedMesh(stripeGeo, redMat, 3);
+        const _m = new THREE.Matrix4();
+        for (let s = 0; s < 3; s++) {
+          _m.makeTranslation(baseRadius * 1.35, 3.5 + s * 4.2, 0);
+          stripeInst.setMatrixAt(s, _m);
+        }
+        stripeInst.instanceMatrix.needsUpdate = true;
+        group.add(stripeInst);
+      } else {
+        for (let s = 0; s < 3; s++) {
+          const stripe = new THREE.Mesh(stripeGeo, redMat);
+          stripe.position.set(baseRadius * 1.35, 3.5 + s * 4.2, 0);
+          group.add(stripe);
+        }
       }
 
       // Top Obstruction Strobe
@@ -160,20 +183,40 @@
       truss.position.y = 2.4;
       group.add(truss);
 
-      // Support legs
-      for (let i = -2; i <= 2; i++) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6), steelMat);
-        leg.position.set(i * (trussWidth * 0.22), 1.2, 0);
-        group.add(leg);
-      }
-
-      // 16 Log-Periodic Antenna Elements
+      // Support legs + 14 Log-Periodic Antenna Elements (InstancedMesh)
+      const legGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.4, 6);
+      const elemGeo = new THREE.BoxGeometry(0.35, 1.8, 1.2);
       const elemCount = 14;
-      for (let i = 0; i < elemCount; i++) {
-        const ex = (i - (elemCount - 1) / 2) * (trussWidth / elemCount);
-        const elem = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.8, 1.2), orangeMat);
-        elem.position.set(ex, 2.5, 0.3);
-        group.add(elem);
+      if (typeof THREE.InstancedMesh === 'function' && typeof THREE.Matrix4 === 'function') {
+        const _m = new THREE.Matrix4();
+        const legInst = new THREE.InstancedMesh(legGeo, steelMat, 5);
+        for (let i = -2; i <= 2; i++) {
+          _m.makeTranslation(i * (trussWidth * 0.22), 1.2, 0);
+          legInst.setMatrixAt(i + 2, _m);
+        }
+        legInst.instanceMatrix.needsUpdate = true;
+        group.add(legInst);
+
+        const elemInst = new THREE.InstancedMesh(elemGeo, orangeMat, elemCount);
+        for (let i = 0; i < elemCount; i++) {
+          const ex = (i - (elemCount - 1) / 2) * (trussWidth / elemCount);
+          _m.makeTranslation(ex, 2.5, 0.3);
+          elemInst.setMatrixAt(i, _m);
+        }
+        elemInst.instanceMatrix.needsUpdate = true;
+        group.add(elemInst);
+      } else {
+        for (let i = -2; i <= 2; i++) {
+          const leg = new THREE.Mesh(legGeo, steelMat);
+          leg.position.set(i * (trussWidth * 0.22), 1.2, 0);
+          group.add(leg);
+        }
+        for (let i = 0; i < elemCount; i++) {
+          const ex = (i - (elemCount - 1) / 2) * (trussWidth / elemCount);
+          const elem = new THREE.Mesh(elemGeo, orangeMat);
+          elem.position.set(ex, 2.5, 0.3);
+          group.add(elem);
+        }
       }
 
       group.position.copy(position);
@@ -351,11 +394,20 @@
 
       const ledGeo = new THREE.BoxGeometry(0.65, 0.22, 0.65);
       const edgeGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.45, 5);
+      const useInst = typeof THREE.InstancedMesh === 'function' && typeof THREE.Matrix4 === 'function';
+      const ledBuckets = useInst ? new Map() : null;
       const addLed = (geo, mat, along, cross, yOff = 0.14) => {
         const p = aptPt(along, cross);
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(p.x - r.x, yOff, p.z - r.z);
-        group.add(m);
+        if (useInst) {
+          const key = geo === edgeGeo ? 'edge_' + (mat === blueLedMat ? 'b' : 'o') : (mat === greenLedMat ? 'g' : 'a');
+          let b = ledBuckets.get(key);
+          if (!b) { b = { geo, mat, pts: [] }; ledBuckets.set(key, b); }
+          b.pts.push([p.x - r.x, yOff, p.z - r.z]);
+        } else {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(p.x - r.x, yOff, p.z - r.z);
+          group.add(m);
+        }
       };
 
       // A. Parallel Taxiway Green Centerline LEDs + Blue Edge Lights (full runway length)
@@ -384,19 +436,53 @@
         }
       }
 
+      if (useInst) {
+        const _m = new THREE.Matrix4();
+        ledBuckets.forEach((b) => {
+          const inst = new THREE.InstancedMesh(b.geo, b.mat, b.pts.length);
+          for (let i = 0; i < b.pts.length; i++) {
+            const pt = b.pts[i];
+            _m.makeTranslation(pt[0], pt[1], pt[2]);
+            inst.setMatrixAt(i, _m);
+          }
+          inst.instanceMatrix.needsUpdate = true;
+          group.add(inst);
+        });
+      }
+
       // C. Terminal Apron High-Mast Floodlight Towers (4 masts illuminating apron & gates)
       const mastPoleGeo = new THREE.CylinderGeometry(0.24, 0.46, 22, 6);
       const mastHeadGeo = new THREE.BoxGeometry(3.4, 0.9, 1.2);
       const mastAlongs = [-halfL * 0.28, -halfL * 0.09, halfL * 0.09, halfL * 0.28];
-      for (const mAl of mastAlongs) {
-        const p = aptPt(mAl, apronEdgeCross);
-        const pole = new THREE.Mesh(mastPoleGeo, mastMat);
-        pole.position.set(p.x - r.x, 11.0, p.z - r.z);
-        group.add(pole);
-        const head = new THREE.Mesh(mastHeadGeo, floodHeadMat);
-        head.position.set(p.x - r.x, 22.1, p.z - r.z);
-        head.rotation.y = r.heading;
-        group.add(head);
+      if (useInst && typeof THREE.Quaternion === 'function') {
+        const poleInst = new THREE.InstancedMesh(mastPoleGeo, mastMat, mastAlongs.length);
+        const headInst = new THREE.InstancedMesh(mastHeadGeo, floodHeadMat, mastAlongs.length);
+        const _pm = new THREE.Matrix4();
+        const _hq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r.heading || 0);
+        const _hp = new THREE.Vector3();
+        const _hs = new THREE.Vector3(1, 1, 1);
+        for (let i = 0; i < mastAlongs.length; i++) {
+          const p = aptPt(mastAlongs[i], apronEdgeCross);
+          _pm.makeTranslation(p.x - r.x, 11.0, p.z - r.z);
+          poleInst.setMatrixAt(i, _pm);
+          _hp.set(p.x - r.x, 22.1, p.z - r.z);
+          _pm.compose(_hp, _hq, _hs);
+          headInst.setMatrixAt(i, _pm);
+        }
+        poleInst.instanceMatrix.needsUpdate = true;
+        headInst.instanceMatrix.needsUpdate = true;
+        group.add(poleInst, headInst);
+      } else {
+        for (const mAl of mastAlongs) {
+          const p = aptPt(mAl, apronEdgeCross);
+          const pole = new THREE.Mesh(mastPoleGeo, mastMat);
+          pole.position.set(p.x - r.x, 11.0, p.z - r.z);
+          group.add(pole);
+          const head = new THREE.Mesh(mastHeadGeo, floodHeadMat);
+          head.position.set(p.x - r.x, 22.1, p.z - r.z);
+          head.rotation.y = r.heading;
+          group.add(head);
+        }
       }
 
       // D. Runway Threshold / Apron Terminal Direction Signboards (complete worldwide guidance)
@@ -539,7 +625,7 @@
       infraGroup.visible = visible;
       if (!visible) return;
 
-      const range = quality === 'ultra' ? 12000 : quality === 'low' ? 4200 : 7500;
+      const range = quality === 'ultra' ? 9000 : quality === 'low' ? 3200 : 5200;
       for (const item of infraGroup.children) {
         const dx = item.position.x - cameraPos.x;
         const dy = item.position.y - cameraPos.y;

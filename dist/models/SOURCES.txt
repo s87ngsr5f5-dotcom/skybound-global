@@ -39,3 +39,11 @@ AgustaWestland AW101 Merlin Helicopter
 Source https://sketchfab.com/3d-models/helicopter-ef70283b1dea4ae8b18eec9231ce390e via https://github.com/srcejon/sdrangel-3d-models
 Author Gigantic Burger (https://sketchfab.com/gigantic.burger). License CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 The game adapts this model for high-resolution exterior rendering with dynamic main and tail rotors.
+
+Streamlined Multi-Class GLB Vehicle Pack (models/vehicles/):
+- hypercar.glb, streamliner.glb, endurance.glb, wedge.glb, rally.glb:
+  From Collect Cars (https://github.com/drcollect/collect-cars), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution: Collect Cars / drcollect.
+- sedan_candeia.glb, coupe_fogareiro.glb, hatch_rojao.glb, suv_pamonha.glb, mpv_vereda.glb, pickup_tabuleiro.glb, van_chuvarada.glb:
+  From Scitizia: frota 64 bits (https://github.com/kayquer/scitizia-frota-64), dedicated under CC0 1.0 Public Domain.
+- motorcycle.glb (vehicle-motorcycle.glb):
+  From Kenney Starter Kit Racing (https://github.com/KenneyNL/Starter-Kit-Racing), licensed under CC0 1.0 Public Domain.

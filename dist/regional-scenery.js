@@ -53,8 +53,8 @@ function* buildRegionalScenery(scene,ground,airports,roadData,cityData,taipeiBou
     if(inAirport(x,z,195+Math.max(width,depth)/2)) continue;
     tileAt(x,z).buildings.push({x,z,width,depth,height,tone});
   }
-  const asphalt=new THREE.MeshStandardMaterial({color:0x42464a,roughness:.90,side:THREE.DoubleSide});
-  const stripe=new THREE.MeshBasicMaterial({color:0xe4dfc7,side:THREE.DoubleSide});
+  const asphalt=new THREE.MeshStandardMaterial({color:0x42464a,roughness:.90,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const stripe=new THREE.MeshBasicMaterial({color:0xe4dfc7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const road=new THREE.Mesh(new THREE.BufferGeometry(),asphalt);
   const lines=new THREE.Mesh(new THREE.BufferGeometry(),stripe);
   scene.add(road,lines);
@@ -282,13 +282,19 @@ function* buildRegionalScenery(scene,ground,airports,roadData,cityData,taipeiBou
         const tile=tiles.get(tileKey(i,j));
         if(!tile) continue;
         for(const {a,b,width,normalA,normalB,riseA,riseB} of tile.roads){
+          const midX=(a.x+b.x)*0.5, midZ=(a.z+b.z)*0.5;
+          if(typeof window!=='undefined'&&(window.SkyboundTaiwanN1Freeway?.isNearRoad?.(midX,midZ,55)||window.SkyboundTaiwanRoads?.isNearRoad?.(midX,midZ,48))) continue;
           const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
           const count=Math.max(1,Math.ceil(len/25));
           for(let k=0;k<count;k++){
             const u=k/count,v=(k+1)/count;
             const ax=a.x+dx*u,az=a.z+dz*u,bx=a.x+dx*v,bz=a.z+dz*v;
-            const ay=ground(ax,az)+.72+riseA+(riseB-riseA)*u;
-            const by=ground(bx,bz)+.72+riseA+(riseB-riseA)*v;
+            const nAx=normalA.x+(normalB.x-normalA.x)*u, nAz=normalA.z+(normalB.z-normalA.z)*u;
+            const nBx=normalA.x+(normalB.x-normalA.x)*v, nBz=normalA.z+(normalB.z-normalA.z)*v;
+            const hw=width*0.5;
+            const gMid=ground((ax+bx)*0.5,(az+bz)*0.5);
+            const ay=Math.max(ground(ax,az),ground(ax-nAx*hw,az-nAz*hw),ground(ax+nAx*hw,az+nAz*hw),gMid)+.72+riseA+(riseB-riseA)*u;
+            const by=Math.max(ground(bx,bz),ground(bx-nBx*hw,bz-nBz*hw),ground(bx+nBx*hw,bz+nBz*hw),gMid)+.72+riseA+(riseB-riseA)*v;
             const quad=(target,offset,half,lift,end=1)=>{
               function point(t,edge){
                 const v0=u+(v-u)*t;

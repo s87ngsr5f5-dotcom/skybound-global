@@ -4,7 +4,7 @@ const CONTROL_MODES = Object.freeze({
     id: 'simple',
     label: '簡易',
     description: '自動回正與協調轉向輔助，操控更柔和穩定',
-    sensitivity: 0.45,
+    sensitivity: 0.68,
     deadzone: 0.14,
     keepBank: false,
     autoLevel: true,
@@ -17,7 +17,7 @@ const CONTROL_MODES = Object.freeze({
     id: 'standard',
     label: '標準',
     description: '平衡手感與自動微幅回正，適合大多數飛行課目',
-    sensitivity: 0.55,
+    sensitivity: 0.78,
     deadzone: 0.12,
     keepBank: false,
     autoLevel: true,
@@ -30,7 +30,7 @@ const CONTROL_MODES = Object.freeze({
     id: 'pro',
     label: '專業',
     description: '完整手動滾轉與方向舵權限，關閉自動回正與協調輔助',
-    sensitivity: 0.80,
+    sensitivity: 0.95,
     deadzone: 0.06,
     keepBank: true,
     autoLevel: false,
@@ -46,7 +46,7 @@ function normalizeControlMode(mode){
 }
 
 const defaultControls=Object.freeze({
-  version:4,deadzone:.12,sensitivity:.55,invert:true,
+  version:4,deadzone:.12,sensitivity:.78,invert:true,
   mouse:false,keepBank:false,throttleKeys:'KeyW,KeyS',mode:'standard'
 });
 
@@ -97,12 +97,14 @@ function smoothControls(f,input,dt){
   const previous=f.manualControls??={pitch:0,roll:0,rudder:0};
   const heavy=(f.aircraft?.mass||1040)>20000;
   const fighter=f.aircraft?.role==='fighter'&&!f.ground&&!f.hold&&!f.gear&&!f.flaps;
-  const modeFactor=input?.mode==='simple'?1.25:input?.mode==='pro'?.78:1;
-  const ramp=((fighter?.12:heavy?.36:.14)*modeFactor)/Math.max(.2,input?.response||.55);
+  const modeFactor=input?.mode==='simple'?1.18:input?.mode==='pro'?.78:1;
+  const rampPitch=((fighter?.12:heavy?.36:.14)*modeFactor)/Math.max(.2,input?.response||.55);
+  const rampSteer=((f.ground?(heavy?.10:.06):(fighter?.06:heavy?.16:.08))*modeFactor)/Math.max(.35,input?.response||.78);
   const filtered={...input};
   for(const name of ['pitch','roll','rudder']){
     const target=Number.isFinite(input?.[name])?input[name]:0;
     const returning=Math.abs(target)<Math.abs(previous[name])&&Math.sign(target)===Math.sign(previous[name])||target===0;
+    const ramp=name==='pitch'?rampPitch:rampSteer;
     const time=returning?ramp*.5:ramp;
     previous[name]+=(target-previous[name])*(1-Math.exp(-dt/time));
     if(Math.abs(previous[name])<.00001) previous[name]=0;

@@ -945,7 +945,7 @@ function createTaipeiCity(scene,ground,airports){
     }
   }
   const tmpWallColor=new THREE.Color(),tmpRoofColor=new THREE.Color(),tmpCrownColor=new THREE.Color();
-  function* build(key,data){
+  function* build(key,data,tile){
     const group=new THREE.Group();group.name='Taipei tile '+key;
     group.userData.masks=[];
     const BC=typeof BuildingCollision!=='undefined'?BuildingCollision:null;
@@ -1108,8 +1108,9 @@ function createTaipeiCity(scene,ground,airports){
           const liftBridge=bridge?8:0,half=width/2;
           const lx1=x+nx*half,lz1=z+nz*half,rx1=x-nx*half,rz1=z-nz*half;
           const lx2=x2+nx*half,lz2=z2+nz*half,rx2=x2-nx*half,rz2=z2-nz*half;
-          const yL1=ground(lx1,lz1)+.18+liftBridge,yR1=ground(rx1,rz1)+.18+liftBridge;
-          const yR2=ground(rx2,rz2)+.18+liftBridge,yL2=ground(lx2,lz2)+.18+liftBridge;
+          const gMid=ground((x+x2)*.5,(z+z2)*.5)+.24+liftBridge;
+          const yL1=Math.max(ground(lx1,lz1)+.22+liftBridge,gMid),yR1=Math.max(ground(rx1,rz1)+.22+liftBridge,gMid);
+          const yR2=Math.max(ground(rx2,rz2)+.22+liftBridge,gMid),yL2=Math.max(ground(lx2,lz2)+.22+liftBridge,gMid);
           triFlat(roads,lx1,yL1,lz1,rx1,yR1,rz1,rx2,yR2,rz2,1,1,1,0,1,0,0,v0,1,v0,1,v1);
           triFlat(roads,lx1,yL1,lz1,rx2,yR2,rz2,lx2,yL2,lz2,1,1,1,0,1,0,0,v0,1,v1,0,v1);
           if(bridge||width>=11){
@@ -1154,7 +1155,7 @@ function createTaipeiCity(scene,ground,airports){
     for(let s=0;s<4;s++)mesh(group,wallBufs[s],wallMats[s],wallNames[s]);
     mesh(group,roofFlatBuf,roofFlat,'Taipei flat rooftops');mesh(group,roofPitchedBuf,roofPitched,'Taipei pitched & corrugated roofs');
     mesh(group,roads,asphalt,'Taipei streets and bridges');mesh(group,curbs,concreteCurb,'Taipei curbs and viaduct piers');mesh(group,lines,stripe,'Road markings');mesh(group,waters,water,'Taipei water');
-    Object.assign(group.userData,{buildings:built,roads:data.r.length,routes:data.r.filter(r=>r[0]>=11&&r[2].length>=6)});root.add(group);loaded.set(key,group);
+    Object.assign(group.userData,{buildings:built,roads:data.r.length,routes:data.r.filter(r=>r[0]>=11&&r[2].length>=6),groundRef:tile?ground(tile[1],tile[2]):null});root.add(group);loaded.set(key,group);
     stats.buildings+=built;stats.roads+=data.r.length;stats.tiles=loaded.size;
     stats.maskRevision++;
   }
@@ -1169,7 +1170,7 @@ function createTaipeiCity(scene,ground,airports){
   function request(tile){
     const key=tile[0];pending.add(key);stats.loading=pending.size;
     fetch('taipei-city/'+key+'.json?v=27').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
-      .then(data=>jobs.push({key,iterator:build(key,data)}))
+      .then(data=>jobs.push({key,iterator:build(key,data,tile)}))
       .catch(()=>{failed.set(key,clock+15);pending.delete(key);stats.loading=pending.size;});
   }
   const vehicleMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.46,metalness:.12});
@@ -1244,8 +1245,15 @@ function createTaipeiCity(scene,ground,airports){
     if(index&&clock>=nextScan){
       nextScan=clock+.5;
       const distances=index.tiles.map(t=>[t,Math.hypot(t[1]-x,t[2]-z)]).sort((a,b)=>a[1]-b[1]);
+      let redraped=0;
       for(const [tile,distance] of distances){
-        const mesh=loaded.get(tile[0]);if(mesh)mesh.visible=distance<range+1150;
+        const mesh=loaded.get(tile[0]);
+        if(mesh){
+          mesh.visible=distance<range+1150;
+          if(!redraped&&mesh.visible&&distance<4200&&mesh.userData.groundRef!==null&&!pending.size&&Math.abs(ground(tile[1],tile[2])-mesh.userData.groundRef)>0.45){
+            dispose(tile[0]);request(tile);redraped=1;continue;
+          }
+        }
         if(distance<range+800&&!mesh&&!pending.has(tile[0])&&(failed.get(tile[0])??0)<clock&&pending.size<2)request(tile);
         if(mesh&&distance>range+4200)dispose(tile[0]);
       }

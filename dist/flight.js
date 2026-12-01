@@ -816,6 +816,7 @@ function initialize(){
         patch.position.set(px,0,pz);
         patch.userData.colorRevision=terrainColorRevision;
         patch.userData.step=step;
+        patch.userData.terrainTile=true;
         const old=terrainChunks.get(key);
         if(old){scene.remove(old);old.geometry.dispose();}
         terrainChunks.set(key,patch);
@@ -1237,6 +1238,7 @@ function initialize(){
     const c=stitchedHeight(cx,cz+step,step),d=stitchedHeight(cx+step,cz+step,step);
     return (u+v<=1?a*(1-u-v)+b*u+c*v:d*(u+v-1)+b*(1-v)+c*(1-u))-.14;
   }
+  if(typeof window!=='undefined') window.__skyboundRenderedGround=renderedGround;
   // Keep the city dataset off the mobile startup path. Failed optional
   // layers must not prevent loading the runway and flight controls.
   const sceneryLayers=new THREE.Group();
@@ -2321,7 +2323,7 @@ function initialize(){
   populateAircraft('a223');
   planeCategory.onchange=()=>{populateAircraft(byId('aircraft').value);drawPlan();};
   byId('aircraft').value='a223';
-  const selectedAircraft=()=>fleet.find(m=>m.id===byId('aircraft').value);
+  const selectedAircraft=()=>fleet.find(m=>m.id===byId('aircraft').value)||fleet[0];
   const selectedAirport=name=>airports.find(r=>r.code===byId(name).value);
   function parsePlan(custom=true){
     const departure=selectedAirport('departure'), destination=selectedAirport('destination');
@@ -4574,7 +4576,7 @@ function initialize(){
     if(flight&&button) action(button.dataset.action);
   });
   const qualitySelect=byId('quality');
-  const defaultQuality='ultra';
+  const defaultQuality='balanced';
   let savedQuality;
   try{savedQuality=localStorage.getItem('skybound-quality');}catch{}
   qualitySelect.value=savedQuality||defaultQuality;
@@ -4615,7 +4617,7 @@ function initialize(){
     renderer.shadowMap.enabled=perfProf?Boolean(perfProf.shadowsEnabled&&(ultra||isHigh||isBalanced)):(ultra||isHigh||isBalanced);
     if(renderer.shadowMap.enabled){
       renderer.shadowMap.autoUpdate=false;
-      const targetShadow=perfProf?perfProf.effectiveShadowMapSize:(mobile?1024:(ultra||isHigh)?2048:1536);
+      const targetShadow=perfProf?perfProf.effectiveShadowMapSize:(mobile?1024:(ultra||isHigh)?2048:1024);
       if(sunlight.shadow.mapSize.x!==targetShadow){
         sunlight.shadow.mapSize.set(targetShadow,targetShadow);
         if(sunlight.shadow.map){sunlight.shadow.map.dispose();sunlight.shadow.map=null;}
@@ -7060,6 +7062,18 @@ function initialize(){
   function render(now){
     requestAnimationFrame(render);
     if(document.hidden||webglContextLost){last=now;return;}
+    const noticeEl=byId('startupNotice');
+    if(noticeEl&&!noticeEl.hidden){last=now;return;}
+    const inMenuIdle=!flight&&!hangarMode&&!inspectionMode;
+    if(inMenuIdle){
+      const menuShell=byId('ow20MenuShell');
+      const planEl=byId('plan');
+      if((menuShell||(planEl&&!planEl.hidden))&&render.menuWarmDone&&(now-(render.lastMenuDraw||0))<900){
+        last=now;return;
+      }
+      render.lastMenuDraw=now;
+      render.menuWarmDone=(render.menuWarmDone||0)+1;
+    }
     const frameSeconds=clamp((now-last)/1000,0,1);
     const dt=Math.min(.25,frameSeconds);last=now;
     adjustResolution(now,frameSeconds);
@@ -7111,7 +7125,7 @@ function initialize(){
         if(rate<previousFlightRate) accumulator*=rate/previousFlightRate;
         if(!paused&&!f.finished) accumulator=Math.min(accumulator+Math.min(frameSeconds,.1)*rate,Math.max(.1,rate*.1));
         // Catch up gradually after a long frame so fast-forward cannot stall rendering.
-        const simDeadline=performance.now()+5;
+        const simDeadline=performance.now()+12;
         let autopilotInput;
         for(let ticks=0;!paused&&!f.finished&&!document.hidden&&accumulator+1e-10>=simTick&&
             ticks<96&&performance.now()<simDeadline;ticks++){
@@ -7906,10 +7920,10 @@ function initialize(){
     const viewerZ=flight?.z??selectedAirport('departure').z;
     for(const detail of airportDetails)detail.update(camera.position.x,camera.position.z,activeDay,renderingQuality());
     taipeiCity.root.visible=!hangarMode;
-    if(!renderer.instrumentOnly&&!hangarMode)taipeiCity.update(dt,camera.position.x,camera.position.z,
+    if(!renderer.instrumentOnly&&!hangarMode&&(!inMenuIdle||render.menuWarmDone<=1))taipeiCity.update(dt,camera.position.x,camera.position.z,
       renderingQuality(),activeDay,byId('weather').value==='wet'||byId('weather').value==='storm',paused||Boolean(replay));
     taiwanCity.root.visible=!hangarMode;
-    if(!renderer.instrumentOnly&&!hangarMode)taiwanCity.update(dt,camera.position.x,camera.position.z,
+    if(!renderer.instrumentOnly&&!hangarMode&&(!inMenuIdle||render.menuWarmDone<=1))taiwanCity.update(dt,camera.position.x,camera.position.z,
       renderingQuality(),activeDay,byId('weather').value==='wet'||byId('weather').value==='storm');
     groundDetail.root.visible=!hangarMode;
     if(!renderer.instrumentOnly&&!hangarMode)groundDetail.update(camera.position.x,camera.position.y,camera.position.z,activeDay,renderingQuality());
@@ -7933,7 +7947,7 @@ function initialize(){
         }while(performance.now()<budget);
       }catch(error){sceneryUnavailable(error);}
     }
-    if(detailedScenery&&sceneryLayers.visible&&!hangarMode){
+    if(detailedScenery&&sceneryLayers.visible&&!hangarMode&&(!inMenuIdle||render.menuWarmDone<=1)){
       const {x,y,z}=camera.position;
       const heightAboveGround=y-renderedGround(x,z);
       const groundTraffic=heightAboveGround<1500;
@@ -8034,7 +8048,11 @@ function initialize(){
       if(typeof SkyboundWorldBridges!=='undefined'){
         SkyboundWorldBridges.update(camera.position,activeDay<.35,!hangarMode);
       }
-      if(!hangarMode&&Math.abs(camera.position.x)<320000&&Math.abs(camera.position.z)<420000&&(camera.position.y<3200||(camera.position.y-renderedGround(camera.position.x,camera.position.z))<2200)){
+      if(typeof carrierOps!=='undefined'){
+        carrierOps.updateVisibility?.(camera.position,!hangarMode);
+      }
+      const geActiveNow=typeof window!=='undefined'&&window.SkyboundGroundExplorer&&window.SkyboundGroundExplorer.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+      if(!hangarMode&&(flight||geActiveNow||inspectionMode)&&Math.abs(camera.position.x)<320000&&Math.abs(camera.position.z)<420000&&(camera.position.y<3200||(camera.position.y-renderedGround(camera.position.x,camera.position.z))<2200)){
         const twLonLat=(lon,lat)=>geoPoint(lat,lon);
         const geActive=typeof window!=='undefined'&&window.SkyboundGroundExplorer&&window.SkyboundGroundExplorer.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
         if(typeof SkyboundTaiwanN1Freeway!=='undefined'&&camera.position.y<2600){

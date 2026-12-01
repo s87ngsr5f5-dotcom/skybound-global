@@ -47,7 +47,7 @@
       failureReason: '',
       failureDetail: null,
       lastProgressAt: Date.now(),
-      timeoutMs: 25000,
+      timeoutMs: 45000,
       watchdogTimer: null,
       listeners: new Set(),
       callbacks: {

@@ -472,6 +472,14 @@ const carrierOps = (() => {
     return { ...arrestState };
   }
 
+  function updateVisibility(cameraPos, visible = true) {
+    if (!carrierMesh) return;
+    if (!visible || !cameraPos) { carrierMesh.visible = false; return; }
+    const dx = carrierMesh.position.x ? (carrierMesh.position.x - cameraPos.x) : (carrier.x - cameraPos.x);
+    const dz = carrierMesh.position.z ? (carrierMesh.position.z - cameraPos.z) : (carrier.z - cameraPos.z);
+    carrierMesh.visible = (dx * dx + dz * dz) < 36000 * 36000;
+  }
+
   return {
     getCarrierData,
     getDeckPoint,
@@ -480,6 +488,7 @@ const carrierOps = (() => {
     stepArrestor,
     calculateFLOLS,
     buildCarrier3D,
+    updateVisibility,
     getCatapultState,
     getArrestState
   };

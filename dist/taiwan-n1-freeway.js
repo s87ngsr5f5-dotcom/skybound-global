@@ -144,8 +144,14 @@
 
     for (let k = 0; k < count; k++) {
       const nd = nodes[lo + k];
-      const g = hasGround ? renderedGround(nd.x, nd.z) : nd.groundY;
-      const baseG = Number.isFinite(g) ? g : 10;
+      let baseG = hasGround ? renderedGround(nd.x, nd.z) : nd.groundY;
+      if (!Number.isFinite(baseG)) baseG = 10;
+      if (hasGround) {
+        const gL = renderedGround(nd.x - nd.rx * (ROAD_HALF_W + 0.8), nd.z - nd.rz * (ROAD_HALF_W + 0.8));
+        const gR = renderedGround(nd.x + nd.rx * (ROAD_HALF_W + 0.8), nd.z + nd.rz * (ROAD_HALF_W + 0.8));
+        if (Number.isFinite(gL) && gL > baseG) baseG = gL;
+        if (Number.isFinite(gR) && gR > baseG) baseG = gR;
+      }
       nd.groundY = baseG;
       yBuf[k] = baseG + nd.elevatedH;
     }
@@ -159,11 +165,33 @@
       }
       for (let k = 0; k < count; k++) {
         const nd = nodes[lo + k];
-        // Keep road deck safely above terrain on early passes while letting later passes round crests smoothly
+        // Keep road deck safely above terrain & cross-slopes
         if (pass < 4 && nd.elevatedH < 2.0) {
-          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.24);
+          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.34);
         } else {
-          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.14);
+          yBuf[k] = Math.max(tmp[k], nd.groundY + 0.22);
+        }
+      }
+    }
+
+    // Convex ridge chord clearance across shoulders so mid-segments never clip hills
+    if (hasGround && count >= 2) {
+      for (let k = 0; k < count - 1; k++) {
+        const nA = nodes[lo + k], nB = nodes[lo + k + 1];
+        const rxM = (nA.rx + nB.rx) * 0.5, rzM = (nA.rz + nB.rz) * 0.5;
+        let maxDef = 0;
+        for (const t of [0.33, 0.67]) {
+          const px = nA.x + (nB.x - nA.x) * t, pz = nA.z + (nB.z - nA.z) * t;
+          const gC = renderedGround(px, pz);
+          const gL = renderedGround(px - rxM * ROAD_HALF_W, pz - rzM * ROAD_HALF_W);
+          const gR = renderedGround(px + rxM * ROAD_HALF_W, pz + rzM * ROAD_HALF_W);
+          const req = Math.max(Number.isFinite(gC) ? gC : -1e9, Number.isFinite(gL) ? gL : -1e9, Number.isFinite(gR) ? gR : -1e9) + 0.24;
+          const def = req - (yBuf[k] + (yBuf[k + 1] - yBuf[k]) * t);
+          if (def > maxDef) maxDef = def;
+        }
+        if (maxDef > 0) {
+          yBuf[k] += maxDef + 0.06;
+          yBuf[k + 1] += maxDef + 0.06;
         }
       }
     }
@@ -688,7 +716,10 @@
         roughnessMap: asphaltPbr.roughnessMap,
         roughness: 0.62,
         metalness: 0.08,
-        envMapIntensity: 0.95
+        envMapIntensity: 0.95,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -3
       }),
       concrete: new THREE.MeshStandardMaterial({
         color: concretePbr.map ? 0xffffff : 0x7c8186,
@@ -708,8 +739,8 @@
         metalness: 0.05,
         envMapIntensity: 0.60
       }),
-      yellowLine: new THREE.MeshStandardMaterial({ color: 0xe6b52e, roughness: 0.52, metalness: 0.04, envMapIntensity: 0.72 }),
-      whiteLine: new THREE.MeshStandardMaterial({ color: 0xe2e6eb, roughness: 0.54, metalness: 0.04, envMapIntensity: 0.72 }),
+      yellowLine: new THREE.MeshStandardMaterial({ color: 0xe6b52e, roughness: 0.52, metalness: 0.04, envMapIntensity: 0.72, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }),
+      whiteLine: new THREE.MeshStandardMaterial({ color: 0xe2e6eb, roughness: 0.54, metalness: 0.04, envMapIntensity: 0.72, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }),
       steel: new THREE.MeshStandardMaterial({ color: 0x838e9a, roughness: 0.42, metalness: 0.68, envMapIntensity: 0.95 }),
       lampHead: new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffc145, emissiveIntensity: 1.6, roughness: 0.25 }),
       etcBanner: new THREE.MeshStandardMaterial({ color: 0x059669, emissive: 0x10b981, emissiveIntensity: 0.35, roughness: 0.3 }),
@@ -820,8 +851,10 @@
     if (!scene || typeof THREE === 'undefined') return 0;
     if (!ensureBuilt(lonLatToWorld, lastRenderedGround)) return 0;
 
-    const curGroundY = typeof lastRenderedGround === 'function' ? (lastRenderedGround(cx, cz) || 0) : 0;
-    const groundChanged = Math.abs(curGroundY - lastBuildGroundY) > 1.5;
+    const curGroundY = typeof lastRenderedGround === 'function'
+      ? (lastRenderedGround(cx, cz) || 0) + (lastRenderedGround(cx + 800, cz) || 0) * 0.25 + (lastRenderedGround(cx, cz + 800) || 0) * 0.25
+      : 0;
+    const groundChanged = Math.abs(curGroundY - lastBuildGroundY) > 0.35;
     if (!groundChanged && Math.hypot(cx - lastBuildPos.x, cz - lastBuildPos.z) < REBUILD_MOVE_M && streamGroup) {
       return lastDrawnSegments;
     }
@@ -831,7 +864,7 @@
     if (streamGroup && streamGroup.parent) {
       streamGroup.parent.remove(streamGroup);
       streamGroup.traverse((o) => {
-        if (o.geometry && typeof o.geometry.dispose === 'function') o.geometry.dispose();
+        if (o.geometry && !o.userData?.sharedGeo && typeof o.geometry.dispose === 'function') o.geometry.dispose();
       });
     }
 
@@ -904,6 +937,46 @@
     const railBuf = createRibbonBuffers();
     const girderBuf = createRibbonBuffers();
 
+    const useInst = typeof THREE.InstancedMesh === 'function' && typeof THREE.Matrix4 === 'function';
+    const postH = 7.4;
+    const archH = 6.8;
+    const structGeos = useInst ? (refreshNear._geos || (refreshNear._geos = {
+      pier: new THREE.CylinderGeometry(1.05, 1.25, 1, 8),
+      pole: new THREE.CylinderGeometry(0.12, 0.18, 9.2, 6),
+      arm: new THREE.BoxGeometry(5.6, 0.16, 0.16),
+      bulb: new THREE.BoxGeometry(0.75, 0.18, 0.38),
+      gantryPost: new THREE.CylinderGeometry(0.24, 0.28, postH, 6),
+      gantryBeam: new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.4, 0.45, 0.45),
+      etcCol: new THREE.BoxGeometry(0.55, archH, 0.55),
+      etcTruss: new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.2, 1.35, 0.9),
+      etcSensor: new THREE.BoxGeometry(1.1, 0.28, 0.35),
+      board: new THREE.BoxGeometry(11.5, 2.8, 0.25)
+    })) : null;
+    const batches = useInst ? {
+      pier: [], pole: [], arm: [], bulb: [],
+      gantryPost: [], gantryBeam: [],
+      etcCol: [], etcTruss: [], etcSensor: []
+    } : null;
+    const _up = useInst ? new THREE.Vector3(0, 1, 0) : null;
+    const _idQ = useInst ? new THREE.Quaternion() : null;
+    const _q = useInst ? new THREE.Quaternion() : null;
+    const _p = useInst ? new THREE.Vector3() : null;
+    const _off = useInst ? new THREE.Vector3() : null;
+    const _sc = useInst ? new THREE.Vector3(1, 1, 1) : null;
+    const _scUnit = useInst ? new THREE.Vector3(1, 1, 1) : null;
+    const pushBatch = (arr, mx, my, mz, yaw, lx, ly, lz, sy = 1) => {
+      const m = new THREE.Matrix4();
+      _q.setFromAxisAngle(_up, yaw);
+      _off.set(lx, ly, lz).applyQuaternion(_q);
+      _p.set(mx + _off.x, my + _off.y, mz + _off.z);
+      if (sy === 1) m.compose(_p, _q, _scUnit);
+      else {
+        _sc.set(1, sy, 1);
+        m.compose(_p, yaw === 0 ? _idQ : _q, _sc);
+      }
+      arr.push(m);
+    };
+
     let drawn = 0;
     for (let r = 0; r < runs.length; r++) {
       const run = runs[r];
@@ -919,7 +992,7 @@
         cumDist += s.len;
 
         // 1. 26m Wide Continuous 6-Lane Asphalt Deck Ribbon (top exactly at smoothY + 0.14 matching sampleRoadSurface)
-        emitExtrudedRibbon(deckBuf, nA, nB, -ROAD_HALF_W, ROAD_HALF_W, -0.35, 0.14, v0, v1, false);
+        emitExtrudedRibbon(deckBuf, nA, nB, -ROAD_HALF_W, ROAD_HALF_W, s.elevOffset > 3.0 ? -0.35 : -0.95, 0.14, v0, v1, false);
 
         // 2. Continuous Central New Jersey Concrete Median Barrier
         emitExtrudedRibbon(medianBuf, nA, nB, -0.475, 0.475, 0.14, 0.98, v0, v1, false);
@@ -951,86 +1024,151 @@
             const rLen = Math.hypot(rnx, rnz) || 1;
             const ux = rnx / rLen, uz = rnz / rLen;
             for (const sx of [-6.2, 6.2]) {
-              const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, pierH, 8), mats.concrete);
-              pier.position.set(s.mx + ux * sx, s.my - 2.0 - pierH * 0.5, s.mz + uz * sx);
-              grp.add(pier);
+              if (useInst) {
+                pushBatch(batches.pier, s.mx + ux * sx, s.my - 2.0 - pierH * 0.5, s.mz + uz * sx, 0, 0, 0, 0, pierH);
+              } else {
+                const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, pierH, 8), mats.concrete);
+                pier.position.set(s.mx + ux * sx, s.my - 2.0 - pierH * 0.5, s.mz + uz * sx);
+                grp.add(pier);
+              }
             }
           }
         }
 
         // 5. Median Double-Arm Streetlight Poles every 2 segments (plumb vertical)
         if (s.idx % 2 === 0) {
-          const poleGrp = new THREE.Group();
-          poleGrp.position.set(s.mx, s.my + 0.14, s.mz);
-          poleGrp.rotation.y = s.yaw;
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 9.2, 6), mats.steel);
-          pole.position.set(0, 4.6, 0);
-          poleGrp.add(pole);
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 0.16), mats.steel);
-          arm.position.set(0, 9.0, 0);
-          poleGrp.add(arm);
-          for (const lx of [-2.7, 2.7]) {
-            const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.18, 0.38), mats.lampHead);
-            bulb.position.set(lx, 8.85, 0);
-            poleGrp.add(bulb);
+          if (useInst) {
+            const baseY = s.my + 0.14;
+            pushBatch(batches.pole, s.mx, baseY, s.mz, s.yaw, 0, 4.6, 0);
+            pushBatch(batches.arm, s.mx, baseY, s.mz, s.yaw, 0, 9.0, 0);
+            pushBatch(batches.bulb, s.mx, baseY, s.mz, s.yaw, -2.7, 8.85, 0);
+            pushBatch(batches.bulb, s.mx, baseY, s.mz, s.yaw, 2.7, 8.85, 0);
+          } else {
+            const poleGrp = new THREE.Group();
+            poleGrp.position.set(s.mx, s.my + 0.14, s.mz);
+            poleGrp.rotation.y = s.yaw;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 9.2, 6), mats.steel);
+            pole.position.set(0, 4.6, 0);
+            poleGrp.add(pole);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 0.16), mats.steel);
+            arm.position.set(0, 9.0, 0);
+            poleGrp.add(arm);
+            for (const lx of [-2.7, 2.7]) {
+              const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.18, 0.38), mats.lampHead);
+              bulb.position.set(lx, 8.85, 0);
+              poleGrp.add(bulb);
+            }
+            grp.add(poleGrp);
           }
-          grp.add(poleGrp);
         }
 
         // 6. Authentic Green Overhead Interchange Gantry Sign
         if (s.isInterchangeNode) {
           const cleanTitle = s.interchange.split(' ')[0];
           const signTex = getGantrySignTexture(THREE, cleanTitle, `國道1號 中山高 · ${s.km.toFixed(0)}K`);
-          const signGrp = new THREE.Group();
-          signGrp.position.set(s.mx, s.my + 0.14, s.mz);
-          signGrp.rotation.y = s.yaw;
-          const postH = 7.4;
-          for (const px of [-ROAD_HALF_W - 0.5, ROAD_HALF_W + 0.5]) {
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, postH, 6), mats.steel);
-            post.position.set(px, postH * 0.5, 0);
-            signGrp.add(post);
-          }
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.4, 0.45, 0.45), mats.steel);
-          beam.position.set(0, postH, 0);
-          signGrp.add(beam);
+          const baseY = s.my + 0.14;
+          if (useInst) {
+            pushBatch(batches.gantryPost, s.mx, baseY, s.mz, s.yaw, -ROAD_HALF_W - 0.5, postH * 0.5, 0);
+            pushBatch(batches.gantryPost, s.mx, baseY, s.mz, s.yaw, ROAD_HALF_W + 0.5, postH * 0.5, 0);
+            pushBatch(batches.gantryBeam, s.mx, baseY, s.mz, s.yaw, 0, postH, 0);
+            if (signTex) {
+              const signMat = new THREE.MeshStandardMaterial({
+                map: signTex,
+                emissiveMap: signTex,
+                emissive: 0xffffff,
+                emissiveIntensity: 0.35,
+                roughness: 0.4
+              });
+              const board = new THREE.Mesh(structGeos.board, signMat);
+              board.userData.sharedGeo = true;
+              _q.setFromAxisAngle(_up, s.yaw);
+              _off.set(0, postH - 0.1, 0.35).applyQuaternion(_q);
+              board.position.set(s.mx + _off.x, baseY + _off.y, s.mz + _off.z);
+              board.rotation.y = s.yaw;
+              grp.add(board);
+            }
+          } else {
+            const signGrp = new THREE.Group();
+            signGrp.position.set(s.mx, baseY, s.mz);
+            signGrp.rotation.y = s.yaw;
+            for (const px of [-ROAD_HALF_W - 0.5, ROAD_HALF_W + 0.5]) {
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, postH, 6), mats.steel);
+              post.position.set(px, postH * 0.5, 0);
+              signGrp.add(post);
+            }
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.4, 0.45, 0.45), mats.steel);
+            beam.position.set(0, postH, 0);
+            signGrp.add(beam);
 
-          if (signTex) {
-            const signMat = new THREE.MeshStandardMaterial({
-              map: signTex,
-              emissiveMap: signTex,
-              emissive: 0xffffff,
-              emissiveIntensity: 0.35,
-              roughness: 0.4
-            });
-            const board = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.8, 0.25), signMat);
-            board.position.set(0, postH - 0.1, 0.35);
-            signGrp.add(board);
+            if (signTex) {
+              const signMat = new THREE.MeshStandardMaterial({
+                map: signTex,
+                emissiveMap: signTex,
+                emissive: 0xffffff,
+                emissiveIntensity: 0.35,
+                roughness: 0.4
+              });
+              const board = new THREE.Mesh(new THREE.BoxGeometry(11.5, 2.8, 0.25), signMat);
+              board.position.set(0, postH - 0.1, 0.35);
+              signGrp.add(board);
+            }
+            grp.add(signGrp);
           }
-          grp.add(signGrp);
         } else if (s.idx % 160 === 40) {
           // 7. Taiwan eTag ETC Electronic Toll Gantry Arch
-          const etcGrp = new THREE.Group();
-          etcGrp.position.set(s.mx, s.my + 0.14, s.mz);
-          etcGrp.rotation.y = s.yaw;
-          const archH = 6.8;
-          for (const px of [-ROAD_HALF_W - 0.4, ROAD_HALF_W + 0.4]) {
-            const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, archH, 0.55), mats.steel);
-            col.position.set(px, archH * 0.5, 0);
-            etcGrp.add(col);
+          const baseY = s.my + 0.14;
+          if (useInst) {
+            pushBatch(batches.etcCol, s.mx, baseY, s.mz, s.yaw, -ROAD_HALF_W - 0.4, archH * 0.5, 0);
+            pushBatch(batches.etcCol, s.mx, baseY, s.mz, s.yaw, ROAD_HALF_W + 0.4, archH * 0.5, 0);
+            pushBatch(batches.etcTruss, s.mx, baseY, s.mz, s.yaw, 0, archH, 0);
+            for (const lx of [-8.0, -4.5, 4.5, 8.0]) {
+              pushBatch(batches.etcSensor, s.mx, baseY, s.mz, s.yaw, lx, archH - 0.85, 0);
+            }
+          } else {
+            const etcGrp = new THREE.Group();
+            etcGrp.position.set(s.mx, baseY, s.mz);
+            etcGrp.rotation.y = s.yaw;
+            for (const px of [-ROAD_HALF_W - 0.4, ROAD_HALF_W + 0.4]) {
+              const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, archH, 0.55), mats.steel);
+              col.position.set(px, archH * 0.5, 0);
+              etcGrp.add(col);
+            }
+            const truss = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.2, 1.35, 0.9), mats.etcBanner);
+            truss.position.set(0, archH, 0);
+            etcGrp.add(truss);
+            for (const lx of [-8.0, -4.5, 4.5, 8.0]) {
+              const sensor = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.35), mats.etcLed);
+              sensor.position.set(lx, archH - 0.85, 0);
+              etcGrp.add(sensor);
+            }
+            grp.add(etcGrp);
           }
-          const truss = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.2, 1.35, 0.9), mats.etcBanner);
-          truss.position.set(0, archH, 0);
-          etcGrp.add(truss);
-          for (const lx of [-8.0, -4.5, 4.5, 8.0]) {
-            const sensor = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.28, 0.35), mats.etcLed);
-            sensor.position.set(lx, archH - 0.85, 0);
-            etcGrp.add(sensor);
-          }
-          grp.add(etcGrp);
         }
 
         drawn++;
       }
+    }
+
+    if (useInst) {
+      const flushInst = (arr, geo, mat, name) => {
+        if (!arr || !arr.length) return;
+        const inst = new THREE.InstancedMesh(geo, mat, arr.length);
+        inst.name = name;
+        inst.userData.sharedGeo = true;
+        for (let k = 0; k < arr.length; k++) inst.setMatrixAt(k, arr[k]);
+        inst.instanceMatrix.needsUpdate = true;
+        if (typeof inst.computeBoundingSphere === 'function') inst.computeBoundingSphere();
+        grp.add(inst);
+      };
+      flushInst(batches.pier, structGeos.pier, mats.concrete, 'N1_Piers_Instanced');
+      flushInst(batches.pole, structGeos.pole, mats.steel, 'N1_Poles_Instanced');
+      flushInst(batches.arm, structGeos.arm, mats.steel, 'N1_Arms_Instanced');
+      flushInst(batches.bulb, structGeos.bulb, mats.lampHead, 'N1_Bulbs_Instanced');
+      flushInst(batches.gantryPost, structGeos.gantryPost, mats.steel, 'N1_GantryPosts_Instanced');
+      flushInst(batches.gantryBeam, structGeos.gantryBeam, mats.steel, 'N1_GantryBeams_Instanced');
+      flushInst(batches.etcCol, structGeos.etcCol, mats.steel, 'N1_ETCCols_Instanced');
+      flushInst(batches.etcTruss, structGeos.etcTruss, mats.etcBanner, 'N1_ETCTrusses_Instanced');
+      flushInst(batches.etcSensor, structGeos.etcSensor, mats.etcLed, 'N1_ETCSensors_Instanced');
     }
 
     addRibbonMesh(THREE, grp, deckBuf, mats.asphalt, 'N1_Asphalt_Deck_Ribbon');
@@ -1082,34 +1220,59 @@
       }
       const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
       wheelGeo.rotateZ(Math.PI * 0.5);
+      const PaintCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
+      const paletteMats = palette.map((c) => new PaintCtor({ color: c, roughness: 0.22, metalness: 0.68, clearcoat: 0.9, clearcoatRoughness: 0.1 }));
 
       for (let i = 0; i < TRAFFIC_COUNT; i++) {
         const car = new THREE.Group();
-        const PaintCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
-        const bodyMat = new PaintCtor({ color: palette[i % palette.length], roughness: 0.22, metalness: 0.68, clearcoat: 0.9, clearcoatRoughness: 0.1 });
+        const bodyMat = paletteMats[i % paletteMats.length];
         const body = new THREE.Mesh(sedanGeo || new THREE.BoxGeometry(1.88, 0.68, 4.4), bodyMat);
-        body.castShadow = true;
-        body.receiveShadow = true;
+        body.castShadow = false;
+        body.receiveShadow = false;
         car.add(body);
         // Dark tinted greenhouse glass wrap
         const glass = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.42, 1.85), cabinMat);
         glass.position.set(0, 1.06, -0.10);
         car.add(glass);
-        // 4 realistic wheels
-        for (const wx of [-0.84, 0.84]) {
-          for (const wz of [-1.32, 1.32]) {
-            const wh = new THREE.Mesh(wheelGeo, tireMat);
-            wh.position.set(wx, 0.32, wz);
-            car.add(wh);
+        // Batch 4 wheels into 1 geometry + 2 headlights into 1 mesh + 2 taillights into 1 mesh (5 calls/car instead of 10)
+        if (typeof THREE.InstancedMesh === 'function') {
+          const whBatch = new THREE.InstancedMesh(wheelGeo, tireMat, 4);
+          const _wm = new THREE.Matrix4();
+          let wi = 0;
+          for (const wx of [-0.84, 0.84]) {
+            for (const wz of [-1.32, 1.32]) {
+              _wm.makeTranslation(wx, 0.32, wz);
+              whBatch.setMatrixAt(wi++, _wm);
+            }
           }
-        }
-        // Twin LED headlights & taillights
-        for (const lx of [-0.62, 0.62]) {
-          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.08), headMat);
-          hl.position.set(lx, 0.60, -2.22);
-          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), tailMat);
-          tl.position.set(lx, 0.64, 2.22);
-          car.add(hl, tl);
+          whBatch.instanceMatrix.needsUpdate = true;
+          car.add(whBatch);
+          const hlGeo = new THREE.BoxGeometry(0.36, 0.12, 0.08);
+          const hlBatch = new THREE.InstancedMesh(hlGeo, headMat, 2);
+          _wm.makeTranslation(-0.62, 0.60, -2.22); hlBatch.setMatrixAt(0, _wm);
+          _wm.makeTranslation(0.62, 0.60, -2.22); hlBatch.setMatrixAt(1, _wm);
+          hlBatch.instanceMatrix.needsUpdate = true;
+          const tlGeo = new THREE.BoxGeometry(0.42, 0.12, 0.08);
+          const tlBatch = new THREE.InstancedMesh(tlGeo, tailMat, 2);
+          _wm.makeTranslation(-0.62, 0.64, 2.22); tlBatch.setMatrixAt(0, _wm);
+          _wm.makeTranslation(0.62, 0.64, 2.22); tlBatch.setMatrixAt(1, _wm);
+          tlBatch.instanceMatrix.needsUpdate = true;
+          car.add(hlBatch, tlBatch);
+        } else {
+          for (const wx of [-0.84, 0.84]) {
+            for (const wz of [-1.32, 1.32]) {
+              const wh = new THREE.Mesh(wheelGeo, tireMat);
+              wh.position.set(wx, 0.32, wz);
+              car.add(wh);
+            }
+          }
+          for (const lx of [-0.62, 0.62]) {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.08), headMat);
+            hl.position.set(lx, 0.60, -2.22);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.08), tailMat);
+            tl.position.set(lx, 0.64, 2.22);
+            car.add(hl, tl);
+          }
         }
         trafficGroup.add(car);
 
@@ -1162,7 +1325,7 @@
       }
 
       const cur = segments[tc.segIdx];
-      const isVisible = baseIdx === null ? false : Math.abs(tc.segIdx - baseIdx) <= 32;
+      const isVisible = baseIdx === null ? false : Math.abs(tc.segIdx - baseIdx) <= 12;
       tc.mesh.visible = isVisible;
       if (isVisible && lastRenderedGround && !cur.elevSampled) {
         smoothNodeElevations(cur.nodeA, cur.nodeB, lastRenderedGround);

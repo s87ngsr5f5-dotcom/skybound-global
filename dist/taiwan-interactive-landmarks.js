@@ -4,8 +4,8 @@
 // smooth walkable staircases/interiors (getFloorY), scenery exclusion (isInsideLandmark),
 // lazy distance streaming (refreshNear), and interactive E-key tour guide UI.
 (function initSkyboundInteractiveLandmarks(globalScope) {
-  const LOAD_DIST = 4500;
-  const UNLOAD_DIST = 5200;
+  const LOAD_DIST = 2600;
+  const UNLOAD_DIST = 3200;
   const INTERACT_DIST = 180;
 
   const LANDMARKS = [
@@ -1042,6 +1042,69 @@
     if (root) {
       root.position.set(st.wx, st.baseY, st.wz);
       root.rotation.y = 0;
+      if (typeof THREE.BufferGeometry === 'function' && typeof THREE.BufferAttribute === 'function') {
+        const buckets = new Map();
+        const listChildren = root.children.slice();
+        for (const ch of listChildren) {
+          if (!ch.isMesh || !ch.geometry || !ch.material || Array.isArray(ch.material) || ch.userData?.dynamic) continue;
+          ch.updateMatrix();
+          const rawG = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry;
+          const pos = rawG.getAttribute('position');
+          if (!pos) continue;
+          let b = buckets.get(ch.material);
+          if (!b) { b = []; buckets.set(ch.material, b); }
+          b.push({ mesh: ch, rawG, mat: ch.matrix.clone(), castShadow: ch.castShadow, receiveShadow: ch.receiveShadow });
+        }
+        for (const [mat, list] of buckets.entries()) {
+          if (list.length < 3) {
+            for (const it of list) { if (it.rawG !== it.mesh.geometry) it.rawG.dispose(); }
+            continue;
+          }
+          let totalVerts = 0, hasUv = true, hasNrm = true;
+          for (const it of list) {
+            const p = it.rawG.getAttribute('position');
+            totalVerts += p.count;
+            if (!it.rawG.getAttribute('normal')) hasNrm = false;
+            if (!it.rawG.getAttribute('uv')) hasUv = false;
+          }
+          const posArr = new Float32Array(totalVerts * 3);
+          const nrmArr = hasNrm ? new Float32Array(totalVerts * 3) : null;
+          const uvArr = hasUv ? new Float32Array(totalVerts * 2) : null;
+          const v3 = new THREE.Vector3(), n3 = new THREE.Vector3(), nMat = new THREE.Matrix3();
+          let off3 = 0, off2 = 0, anyCast = false, anyRecv = false;
+          for (const it of list) {
+            const g = it.rawG, p = g.getAttribute('position');
+            const n = hasNrm ? g.getAttribute('normal') : null;
+            const u = hasUv ? g.getAttribute('uv') : null;
+            nMat.getNormalMatrix(it.mat);
+            anyCast = anyCast || it.castShadow;
+            anyRecv = anyRecv || it.receiveShadow;
+            for (let vi = 0; vi < p.count; vi++) {
+              v3.fromBufferAttribute(p, vi).applyMatrix4(it.mat);
+              posArr[off3] = v3.x; posArr[off3 + 1] = v3.y; posArr[off3 + 2] = v3.z;
+              if (nrmArr && n) {
+                n3.fromBufferAttribute(n, vi).applyMatrix3(nMat).normalize();
+                nrmArr[off3] = n3.x; nrmArr[off3 + 1] = n3.y; nrmArr[off3 + 2] = n3.z;
+              }
+              if (uvArr && u) {
+                uvArr[off2] = u.getX(vi); uvArr[off2 + 1] = u.getY(vi);
+              }
+              off3 += 3; off2 += 2;
+            }
+            root.remove(it.mesh);
+            it.mesh.geometry.dispose();
+            if (it.rawG !== it.mesh.geometry) it.rawG.dispose();
+          }
+          const merged = new THREE.BufferGeometry();
+          merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          if (nrmArr) merged.setAttribute('normal', new THREE.BufferAttribute(nrmArr, 3));
+          if (uvArr) merged.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+          const mMesh = new THREE.Mesh(merged, mat);
+          mMesh.castShadow = anyCast;
+          mMesh.receiveShadow = anyRecv;
+          root.add(mMesh);
+        }
+      }
     }
     return root;
   }

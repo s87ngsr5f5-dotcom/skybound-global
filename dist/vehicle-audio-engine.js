@@ -185,9 +185,8 @@
     }
   };
 
-  // Explicit 1:1 mapping for all 44 fleet vehicles
-  const VEHICLE_PROFILE_MAP = {
-    // V10 / V12 Exotic
+  // Per-vehicle bespoke acoustic signatures across ALL 44 fleet vehicles (each car sounds distinct!)
+  const VEHICLE_BASE_PROFILE = {
     revuelto: 'v10_v12_exotic',
     lexus_lfa: 'v10_v12_exotic',
     huracan_sto: 'v10_v12_exotic',
@@ -195,12 +194,8 @@
     pagani_utopia: 'v10_v12_exotic',
     chiron: 'v10_v12_exotic',
     koenigsegg_jesko: 'v10_v12_exotic',
-
-    // Flat-6 / High-Rev NA Track
     gt3rs: 'flat6_track',
     nsx_na2: 'flat6_track',
-
-    // V8 Supercar / Muscle 4x4
     sf90: 'v8_supercar',
     ferrari_296: 'v8_supercar',
     ferrari_f40: 'v8_supercar',
@@ -210,8 +205,6 @@
     aston_vantage: 'v8_supercar',
     amg_g63: 'v8_supercar',
     wrangler_392: 'v8_supercar',
-
-    // Inline-6 / Turbo JDM & Euro Performance
     m4comp: 'i6_turbo_jdm',
     tw_police: 'i6_turbo_jdm',
     supra: 'i6_turbo_jdm',
@@ -219,23 +212,15 @@
     skyline_r34: 'i6_turbo_jdm',
     civic_typer: 'i6_turbo_jdm',
     focus_stline: 'i6_turbo_jdm',
-
-    // 13B Rotary
     rx7_fd: 'rotary_rx7',
-
-    // Electric Vehicles
     model3p: 'ev_futuristic',
     taycan_turbo_gt: 'ev_futuristic',
     gogoro_moto: 'ev_futuristic',
-
-    // Diesel 4x4 & Commercial
     delica_4x4: 'diesel_4x4_commercial',
     defender_110: 'diesel_4x4_commercial',
     ranger_raptor: 'diesel_4x4_commercial',
     taipei_bus: 'diesel_4x4_commercial',
     veryca: 'diesel_4x4_commercial',
-
-    // Everyday Taiwan Street Inline-4
     altis: 'inline4_street',
     corolla_cross: 'inline4_street',
     rav4: 'inline4_street',
@@ -248,10 +233,75 @@
     tw_taxi: 'inline4_street'
   };
 
+  const UNIQUE_AUDIO_TUNINGS = {
+    revuelto:        { label: 'V12 Hybrid Screamer',          cylMul: 6.10, pitchScale: 1.12, harm2: 1.5, harm3: 3.0, filterMin: 280, filterMax: 3900, filterQ: 2.6, drive: 20 },
+    lexus_lfa:       { label: 'Yamaha 4.8L V10 Concert Howl', cylMul: 5.05, pitchScale: 1.18, harm2: 1.5, harm3: 3.0, filterMin: 295, filterMax: 4200, filterQ: 4.1, drive: 17 },
+    huracan_sto:     { label: '5.2L V10 Odd-Firing Snarl',    cylMul: 4.92, pitchScale: 1.04, harm2: 1.25, harm3: 2.5, filterMin: 245, filterMax: 3350, filterQ: 2.9, drive: 24 },
+    audi_r8_v10:     { label: '5.2L FSI V10 German Roar',     cylMul: 4.82, pitchScale: 0.96, harm2: 1.5, harm3: 2.75, filterMin: 215, filterMax: 3100, filterQ: 2.3, drive: 19 },
+    pagani_utopia:   { label: 'AMG 6.0L BiTurbo V12 Metallic',cylMul: 5.72, pitchScale: 1.02, harm2: 2.0, harm3: 2.5, filterMin: 250, filterMax: 3600, filterQ: 3.4, drive: 22, turbo: true, turboFreq: 2050, turboGainMax: 0.055 },
+    chiron:          { label: '8.0L W16 Quad-Turbo Jet',      cylMul: 7.40, pitchScale: 0.85, harm2: 0.75, harm3: 1.5, filterMin: 145, filterMax: 2550, filterQ: 1.7, drive: 23, turbo: true, bov: true, turboFreq: 2450, turboGainMax: 0.095 },
+    koenigsegg_jesko:{ label: '5.0L Flat-Plane BiTurbo V8',   cylMul: 4.55, pitchScale: 1.24, harm2: 2.0, harm3: 3.5, filterMin: 270, filterMax: 3850, filterQ: 3.8, drive: 25, turbo: true, bov: true, turboFreq: 2250, turboGainMax: 0.075 },
+    gt3rs:           { label: '4.0L 9000RPM Flat-6 Mezger',   cylMul: 3.05, pitchScale: 1.15, harm2: 2.0, harm3: 3.0, filterMin: 255, filterMax: 3450, filterQ: 3.2, drive: 16 },
+    nsx_na2:         { label: '3.2L DOHC VTEC V6 Twin-Cam',   cylMul: 2.92, pitchScale: 1.05, harm2: 1.5, harm3: 3.0, filterMin: 210, filterMax: 2950, filterQ: 2.4, drive: 14 },
+    sf90:            { label: '4.0L Flat-Plane Twin-Turbo V8',cylMul: 4.15, pitchScale: 1.14, harm2: 2.0, harm3: 3.0, filterMin: 230, filterMax: 3150, filterQ: 2.6, drive: 21, turbo: true, bov: true, evBlend: 0.14, turboFreq: 2100 },
+    ferrari_296:     { label: '3.0L 120-Deg V6 Piccolo V12',  cylMul: 3.35, pitchScale: 1.19, harm2: 1.5, harm3: 3.0, filterMin: 240, filterMax: 3300, filterQ: 3.3, drive: 18, turbo: true, turboFreq: 2150 },
+    ferrari_f40:     { label: '2.9L Vintage IHI BiTurbo V8',  cylMul: 3.82, pitchScale: 0.94, harm2: 1.5, harm3: 2.5, filterMin: 185, filterMax: 2650, filterQ: 2.2, drive: 29, turbo: true, bov: true, turboFreq: 1980, turboGainMax: 0.088, bovPitch: 3900 },
+    mclaren750s:     { label: '4.0L M840T V8 Wastegate Snap', cylMul: 3.92, pitchScale: 1.08, harm2: 1.75, harm3: 3.0, filterMin: 215, filterMax: 2900, filterQ: 2.9, drive: 20, turbo: true, bov: true, turboFreq: 2200, bovPitch: 3500 },
+    corvette_z06:    { label: '5.5L LT6 Flat-Plane V8 Scream',cylMul: 4.30, pitchScale: 1.16, harm2: 2.0, harm3: 3.0, filterMin: 225, filterMax: 3650, filterQ: 2.7, drive: 22 },
+    amg_gt_bs:       { label: '4.0L AMG Flat-Plane Rumble',   cylMul: 3.72, pitchScale: 0.89, harm2: 0.5, harm3: 1.5, filterMin: 140, filterMax: 2200, filterQ: 1.7, drive: 27, turbo: true, turboFreq: 1750 },
+    aston_vantage:   { label: '4.0L British GT V8 Baritone',  cylMul: 3.88, pitchScale: 0.82, harm2: 0.5, harm3: 1.5, filterMin: 150, filterMax: 2150, filterQ: 2.0, drive: 21 },
+    amg_g63:         { label: 'Side-Pipe BiTurbo V8 Thump',   cylMul: 3.60, pitchScale: 0.74, harm2: 0.5, harm3: 1.25, filterMin: 118, filterMax: 1850, filterQ: 1.6, drive: 26, idleLope: 0.12 },
+    wrangler_392:    { label: '6.4L HEMI OHV Pushrod Chop',   cylMul: 3.48, pitchScale: 0.68, harm2: 0.5, harm3: 1.5, filterMin: 105, filterMax: 1680, filterQ: 1.5, drive: 29, idleLope: 0.18 },
+    m4comp:          { label: 'S58 3.0L BiTurbo Raspy I6',    cylMul: 3.12, pitchScale: 1.07, harm2: 2.0, harm3: 2.5, filterMin: 205, filterMax: 2750, filterQ: 2.7, drive: 20, turbo: true, bov: true, turboFreq: 2050 },
+    tw_police:       { label: 'B48 Interceptor Turbo Cruiser',cylMul: 2.22, pitchScale: 1.03, harm2: 2.0, harm3: 1.5, filterMin: 195, filterMax: 2350, filterQ: 2.1, drive: 15, turbo: true, bov: false, turboFreq: 1900 },
+    supra:           { label: 'B58 3.0L Straight-Six Burble', cylMul: 2.98, pitchScale: 0.94, harm2: 2.0, harm3: 0.5, filterMin: 180, filterMax: 2380, filterQ: 1.9, drive: 14, turbo: true, bov: true, turboFreq: 1850 },
+    gtr_r35:         { label: 'VR38DETT 3.8L Twin-Turbo V6',  cylMul: 3.22, pitchScale: 0.91, harm2: 1.5, harm3: 3.0, filterMin: 175, filterMax: 2680, filterQ: 2.3, drive: 18, turbo: true, bov: true, turboFreq: 2350, turboGainMax: 0.088 },
+    skyline_r34:     { label: 'RB26DETT 2.6L JDM Twin-Cam I6',cylMul: 3.02, pitchScale: 1.11, harm2: 2.0, harm3: 3.0, filterMin: 215, filterMax: 2950, filterQ: 2.6, drive: 16, turbo: true, bov: true, turboFreq: 2150, bovPitch: 3750 },
+    civic_typer:     { label: 'K20C1 VTEC Turbo Hot-Hatch',   cylMul: 2.16, pitchScale: 1.12, harm2: 2.0, harm3: 2.5, filterMin: 210, filterMax: 2580, filterQ: 2.5, drive: 17, turbo: true, bov: true, turboFreq: 2000 },
+    focus_stline:    { label: '1.5L 3-Cylinder EcoBoost Thrum',cylMul: 1.55, pitchScale: 1.02, harm2: 1.5, harm3: 2.0, filterMin: 165, filterMax: 2100, filterQ: 2.0, drive: 13, turbo: true, bov: true, turboFreq: 1780 },
+    rx7_fd:          { label: '13B-REW Sequential Twin-Rotor',cylMul: 2.50, pitchScale: 1.00, harm2: 2.0, harm3: 4.0, filterMin: 220, filterMax: 3050, filterQ: 3.1, drive: 15, rotaryBrap: true, turbo: true, bov: true },
+    model3p:         { label: 'Dual-Motor AWD Sine Inverter', isEv: true, evBaseHz: 118, evSlope: 4.8, harm2: 2.0, harm3: 3.5, baseGain: 0.22, filterMin: 360, filterMax: 4400, filterQ: 1.2 },
+    taycan_turbo_gt: { label: 'Porsche 800V Electric Sport',  isEv: true, evBaseHz: 86,  evSlope: 3.7, harm2: 1.5, harm3: 2.5, baseGain: 0.28, filterMin: 240, filterMax: 3200, filterQ: 1.9, drive: 6 },
+    gogoro_moto:     { label: 'Gogoro Belt-Drive Urban EV',   isEv: true, evBaseHz: 176, evSlope: 6.2, harm2: 2.0, harm3: 4.0, baseGain: 0.19, filterMin: 440, filterMax: 4800, filterQ: 1.9 },
+    delica_4x4:      { label: '4D56 Mechanical 4x4 Turbo Van',cylMul: 1.95, pitchScale: 0.82, harm2: 0.5, harm3: 1.5, filterMin: 110, filterMax: 1180, filterQ: 1.8, drive: 22, turbo: true, idleLope: 0.14, turboFreq: 1600 },
+    defender_110:    { label: '3.0L Ingenium MHEV Diesel 4x4',cylMul: 2.65, pitchScale: 0.76, harm2: 1.5, harm3: 2.0, filterMin: 125, filterMax: 1380, filterQ: 1.5, drive: 18, turbo: true, turboFreq: 1950 },
+    ranger_raptor:   { label: '3.0L EcoBoost Baja BiTurbo V6',cylMul: 2.95, pitchScale: 0.95, harm2: 1.5, harm3: 2.5, filterMin: 160, filterMax: 2350, filterQ: 2.1, drive: 21, turbo: true, bov: true, overrunPop: true, turboFreq: 2100 },
+    taipei_bus:      { label: '8.9L City Low-Floor Diesel Bus',cylMul: 2.25, pitchScale: 0.56, harm2: 0.5, harm3: 1.25, filterMin: 82, filterMax: 880, filterQ: 1.4, drive: 24, turbo: true, idleLope: 0.16, turboFreq: 1450 },
+    veryca:          { label: '1.5L Kei-Truck Diff Whine',    cylMul: 1.85, pitchScale: 1.18, harm2: 2.0, harm3: 3.0, filterMin: 195, filterMax: 1620, filterQ: 2.0, drive: 14, turbo: false },
+    altis:           { label: '1.8L Quiet Commuter DOHC I4',  cylMul: 1.96, pitchScale: 0.96, harm2: 2.0, harm3: 0.5, filterMin: 162, filterMax: 1420, filterQ: 1.3, drive: 7 },
+    corolla_cross:   { label: '1.8L Hybrid Urban Crossover',  cylMul: 1.98, pitchScale: 0.91, harm2: 2.0, harm3: 3.0, filterMin: 155, filterMax: 1380, filterQ: 1.4, drive: 6, evBlend: 0.30 },
+    rav4:            { label: '2.5L E-Four AWD Hybrid SUV',   cylMul: 2.06, pitchScale: 0.84, harm2: 1.5, harm3: 2.5, filterMin: 145, filterMax: 1460, filterQ: 1.5, drive: 8, evBlend: 0.28 },
+    camry:           { label: '2.5L Dynamic Force Flagship',  cylMul: 2.08, pitchScale: 0.87, harm2: 2.0, harm3: 0.5, filterMin: 148, filterMax: 1520, filterQ: 1.3, drive: 7, evBlend: 0.24 },
+    yaris:           { label: '1.5L Nimble Compact Hatchback',cylMul: 1.92, pitchScale: 1.16, harm2: 2.0, harm3: 1.5, filterMin: 210, filterMax: 1850, filterQ: 1.8, drive: 10 },
+    crv:             { label: '1.5L VTEC Turbo Family SUV',   cylMul: 2.02, pitchScale: 0.99, harm2: 2.0, harm3: 1.5, filterMin: 175, filterMax: 1720, filterQ: 1.6, drive: 10, turbo: true, turboFreq: 1650, turboGainMax: 0.042 },
+    mazda3:          { label: '2.0L Skyactiv-G High-Comp I4', cylMul: 2.04, pitchScale: 1.06, harm2: 2.0, harm3: 1.5, filterMin: 182, filterMax: 1920, filterQ: 1.7, drive: 9 },
+    jimny:           { label: '1.5L K15B Short-Gear 4x4',     cylMul: 1.88, pitchScale: 1.09, harm2: 1.5, harm3: 2.0, filterMin: 178, filterMax: 1760, filterQ: 2.3, drive: 13 },
+    alphard:         { label: '3.5L Executive VIP Lounge',    cylMul: 2.85, pitchScale: 0.78, harm2: 1.5, harm3: 0.5, filterMin: 130, filterMax: 1350, filterQ: 1.2, drive: 7 },
+    tw_taxi:         { label: '1.8L Yellow Cab Hybrid Hum',   cylMul: 1.94, pitchScale: 0.93, harm2: 2.0, harm3: 3.5, filterMin: 150, filterMax: 1320, filterQ: 1.3, drive: 6, evBlend: 0.42 }
+  };
+
+  // Register unique per-vehicle profile objects in PROFILES & VEHICLE_PROFILE_MAP (44 unique acoustic signatures)
+  const VEHICLE_PROFILE_MAP = {};
+  const RESOLVED_PROFILES = new Map();
+  for (const [vid, tuning] of Object.entries(UNIQUE_AUDIO_TUNINGS)) {
+    const baseKey = VEHICLE_BASE_PROFILE[vid] || 'inline4_street';
+    const base = PROFILES[baseKey] || PROFILES.inline4_street;
+    const sigId = 'sig_' + vid;
+    const resolved = Object.assign({}, base, tuning, {
+      id: sigId,
+      baseArchetype: baseKey
+    });
+    RESOLVED_PROFILES.set(sigId, resolved);
+    PROFILES[sigId] = resolved;
+    VEHICLE_PROFILE_MAP[vid] = sigId;
+  }
+
   function getProfileForSpec(spec) {
     if (!spec) return PROFILES.inline4_street;
     if (spec.soundProfile && PROFILES[spec.soundProfile]) return PROFILES[spec.soundProfile];
-    if (spec.id && VEHICLE_PROFILE_MAP[spec.id]) return PROFILES[VEHICLE_PROFILE_MAP[spec.id]];
+    if (spec.id && VEHICLE_PROFILE_MAP[spec.id] && PROFILES[VEHICLE_PROFILE_MAP[spec.id]]) {
+      return PROFILES[VEHICLE_PROFILE_MAP[spec.id]];
+    }
     if (spec.ev) return PROFILES.ev_futuristic;
     if (spec.style === 'bus' || spec.style === 'kei_truck' || spec.style === 'van_4x4' || spec.style === 'pickup_4x4') {
       return PROFILES.diesel_4x4_commercial;
@@ -448,7 +498,7 @@
     nodes.shaper.curve = makeSaturationCurve(profile.drive);
   }
 
-  function triggerShiftBurst(kind) {
+  function triggerShiftBurst(kind, profile) {
     if (!nodes || !audioCtx || muted || !active) return;
     const now = audioCtx.currentTime;
     if (now - lastPopTime < 0.14) return;
@@ -456,8 +506,9 @@
 
     if (kind === 'bov') {
       // Crisp turbo blow-off valve ("psshhh!")
+      const bovF = (profile && profile.bovPitch) || 3200;
       nodes.burstFilter.Q.setValueAtTime(4.2, now);
-      nodes.burstFilter.frequency.setValueAtTime(3200, now);
+      nodes.burstFilter.frequency.setValueAtTime(bovF, now);
       nodes.burstFilter.frequency.exponentialRampToValueAtTime(950, now + 0.19);
       nodes.burstGain.gain.cancelScheduledValues(now);
       nodes.burstGain.gain.setValueAtTime(0.0001, now);
@@ -527,8 +578,8 @@
     nodes.masterGain.gain.setTargetAtTime(targetMaster, now, 0.05);
 
     if (profile.isEv) {
-      // Futuristic dual-motor electric inverter whine (scales cleanly with speed & torque)
-      const invFreq = 110 + speedKmh * 4.4 + throttle * 42;
+      // Futuristic electric inverter whine (bespoke evBaseHz & evSlope per EV)
+      const invFreq = (profile.evBaseHz || 110) + speedKmh * (profile.evSlope || 4.4) + throttle * 42;
       nodes.osc1.frequency.setTargetAtTime(invFreq, now, 0.03);
       nodes.osc2.frequency.setTargetAtTime(invFreq * profile.harm2, now, 0.03);
       nodes.osc3.frequency.setTargetAtTime(invFreq * profile.harm3, now, 0.03);
@@ -536,38 +587,44 @@
       nodes.gain1.gain.setTargetAtTime(profile.baseGain * evLevel, now, 0.04);
       nodes.gain2.gain.setTargetAtTime(profile.h2Gain * evLevel, now, 0.04);
       nodes.gain3.gain.setTargetAtTime(profile.h3Gain * evLevel * (0.4 + throttle * 0.6), now, 0.04);
-      nodes.exhaustFilter.frequency.setTargetAtTime(450 + speedKmh * 14 + throttle * 600, now, 0.04);
+      nodes.exhaustFilter.frequency.setTargetAtTime((profile.filterMin || 350) + speedKmh * 14 + throttle * 600, now, 0.04);
       nodes.brapDepth.gain.setTargetAtTime(0, now, 0.05);
       nodes.turboGain.gain.setTargetAtTime(0.0001, now, 0.05);
     } else {
-      // Combustion engine firing fundamental + 2nd & 3rd harmonics
-      const f0 = Math.max(24, (rpm / 60) * profile.cylMul * 0.5);
+      // Combustion engine firing fundamental + 2nd & 3rd harmonics (scaled by per-car pitchScale & hybrid/lope character)
+      const f0 = Math.max(20, (rpm / 60) * profile.cylMul * 0.5 * (profile.pitchScale || 1));
+      const evBlend = profile.evBlend || 0;
+      const f3 = evBlend > 0 ? Math.max(f0 * profile.harm3, 180 + speedKmh * 4.2) : f0 * profile.harm3;
       nodes.osc1.frequency.setTargetAtTime(f0, now, 0.025);
       nodes.osc2.frequency.setTargetAtTime(f0 * profile.harm2, now, 0.025);
-      nodes.osc3.frequency.setTargetAtTime(f0 * profile.harm3, now, 0.025);
+      nodes.osc3.frequency.setTargetAtTime(f3, now, 0.025);
 
       nodes.gain1.gain.setTargetAtTime(profile.baseGain * load, now, 0.04);
       nodes.gain2.gain.setTargetAtTime(profile.h2Gain * (0.35 + rpmNorm * 0.65) * load, now, 0.04);
-      nodes.gain3.gain.setTargetAtTime(profile.h3Gain * (0.25 + rpmNorm * 0.75) * load, now, 0.04);
+      nodes.gain3.gain.setTargetAtTime(profile.h3Gain * (0.25 + rpmNorm * 0.75 + evBlend * 0.35) * load, now, 0.04);
 
       // Exhaust tone filter opens dynamically with throttle load & RPM
       const cutoff = profile.filterMin + (profile.filterMax - profile.filterMin) * (rpmNorm * 0.62 + throttle * 0.38);
       nodes.exhaustFilter.frequency.setTargetAtTime(cutoff, now, 0.035);
 
-      // Rotary 13B idle brap-brap pulse (fades smoothly into turbine buzz above 3500 RPM)
+      // Rotary 13B idle brap-brap pulse or cam-lope chop at low RPM
       if (profile.rotaryBrap) {
         const idleAmt = Math.max(0, 1 - (rpm - 900) / 2600);
         nodes.brapLfo.frequency.setTargetAtTime(13 + rpmNorm * 14, now, 0.04);
         nodes.brapDepth.gain.setTargetAtTime(idleAmt * 0.24, now, 0.05);
+      } else if (profile.idleLope) {
+        const lopeAmt = Math.max(0, 1 - (rpm - 800) / 1800) * profile.idleLope;
+        nodes.brapLfo.frequency.setTargetAtTime(8 + rpmNorm * 6, now, 0.04);
+        nodes.brapDepth.gain.setTargetAtTime(lopeAmt, now, 0.05);
       } else {
         nodes.brapDepth.gain.setTargetAtTime(0, now, 0.05);
       }
 
-      // Turbo spool whistle on turbo JDM / Diesel 4x4 profiles
+      // Turbo spool whistle with per-vehicle turboFreq & turboGainMax
       if (profile.turbo) {
         const spool = Math.max(0, Math.min(1, (rpmNorm * 0.75 + (boost ? 0.25 : 0)) * (0.25 + throttle * 0.75)));
-        nodes.turboOsc.frequency.setTargetAtTime(1850 + spool * 3400, now, 0.06);
-        nodes.turboGain.gain.setTargetAtTime(0.0001 + spool * spool * 0.065, now, 0.06);
+        nodes.turboOsc.frequency.setTargetAtTime((profile.turboFreq || 1850) + spool * 3400, now, 0.06);
+        nodes.turboGain.gain.setTargetAtTime(0.0001 + spool * spool * (profile.turboGainMax || 0.065), now, 0.06);
       } else {
         nodes.turboGain.gain.setTargetAtTime(0.0001, now, 0.06);
       }
@@ -575,14 +632,14 @@
       // Gear-shift exhaust pop / turbo blow-off valve ("psshhh!")
       if (lastGear !== null && gear !== lastGear && speedKmh > 28) {
         if (profile.bov && typeof gear === 'number' && typeof lastGear === 'number' && gear > lastGear) {
-          triggerShiftBurst('bov');
+          triggerShiftBurst('bov', profile);
         } else if (profile.overrunPop) {
-          triggerShiftBurst('pop');
+          triggerShiftBurst('pop', profile);
         }
       }
       // Lift-off overrun crackle when releasing throttle at high RPM on exotics / V8s / flat-6
       if (profile.overrunPop && prevThrottle > 0.6 && throttle < 0.15 && rpm > 4800) {
-        triggerShiftBurst('pop');
+        triggerShiftBurst('pop', profile);
       }
     }
 

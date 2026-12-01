@@ -57,10 +57,19 @@ function stepHelicopter(f, input, dt = simTick){
   const safeNum = (v, fb = 0) => Number.isFinite(v) ? v : fb;
   const terrainFn = f.regional ? regionalHeight : groundHeight;
   const safeGround = (x, z) => {
+    let h = 0;
     try {
-      const h = terrainFn(safeNum(x, 0), safeNum(z, 0));
-      return Number.isFinite(h) ? h : 0;
-    } catch { return 0; }
+      const raw = terrainFn(safeNum(x, 0), safeNum(z, 0));
+      if (Number.isFinite(raw)) h = raw;
+    } catch {}
+    try {
+      const visFn = typeof globalThis !== 'undefined' ? globalThis.__skyboundRenderedGround : null;
+      if (typeof visFn === 'function') {
+        const vis = visFn(safeNum(x, 0), safeNum(z, 0));
+        if (Number.isFinite(vis)) h = Math.max(h, vis + 0.04);
+      }
+    } catch {}
+    return h;
   };
   const aircraft = f.aircraft || helicopterProfile;
   const gearH = Math.max(0.4, safeNum(aircraft.gearHeight, 1.4));
@@ -134,8 +143,8 @@ function stepHelicopter(f, input, dt = simTick){
   f.pitch = limit(f.pitch + f.pitchRate * dt, -.60, .52);
   f.bank = limit(f.bank + f.bankRate * dt, -.55, .55);
 
-  const bankTurn = !f.ground ? Math.sin(f.bank) * (.72 + Math.min(.65, Math.hypot(vx, vz) * .012)) + roll * .24 : (f.rotorRPM > .35 ? roll * .45 : 0);
-  const targetYaw = rudder * .95 * cyclicGain + bankTurn;
+  const bankTurn = !f.ground ? Math.sin(f.bank) * (.78 + Math.min(.65, Math.hypot(vx, vz) * .012)) + roll * .28 : (f.rotorRPM > .35 ? roll * .72 : 0);
+  const targetYaw = rudder * .98 * cyclicGain + bankTurn;
   f.yawRate += (targetYaw - f.yawRate) * (1 - Math.exp(-dt * 4.5));
   if(!f.ground || f.rotorRPM > .35) f.heading = wrapAngle(f.heading + f.yawRate * dt);
 

@@ -2137,7 +2137,10 @@
         roughnessMap: asphaltPbr.roughnessMap,
         roughness: 0.62,
         metalness: 0.08,
-        envMapIntensity: 0.95
+        envMapIntensity: 0.95,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
       }),
       mountainPass: new THREE.MeshStandardMaterial({
         color: asphaltPbr.map ? 0xe4e7eb : 0x31363e,
@@ -2147,20 +2150,29 @@
         roughnessMap: asphaltPbr.roughnessMap,
         roughness: 0.70,
         metalness: 0.06,
-        envMapIntensity: 0.82
+        envMapIntensity: 0.82,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
       }),
       dirtTrack: new THREE.MeshStandardMaterial({
         color: 0x765a3f,
         map: dirtTex || null,
         roughness: 0.96,
         metalness: 0.01,
-        envMapIntensity: 0.38
+        envMapIntensity: 0.38,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
       }),
       dirtRut: new THREE.MeshStandardMaterial({
         color: 0x4b3623,
         roughness: 0.97,
         metalness: 0.01,
-        envMapIntensity: 0.35
+        envMapIntensity: 0.35,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
       }),
       rockEdge: new THREE.MeshStandardMaterial({
         color: 0x62666b,
@@ -2198,8 +2210,8 @@
         metalness: 0.68,
         envMapIntensity: 0.92
       }),
-      yellowLine: new THREE.MeshStandardMaterial({ color: 0xe6b52e, roughness: 0.52, metalness: 0.04, envMapIntensity: 0.72 }),
-      whiteLine: new THREE.MeshStandardMaterial({ color: 0xe2e6eb, roughness: 0.54, metalness: 0.04, envMapIntensity: 0.72 }),
+      yellowLine: new THREE.MeshStandardMaterial({ color: 0xe6b52e, roughness: 0.52, metalness: 0.04, envMapIntensity: 0.72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }),
+      whiteLine: new THREE.MeshStandardMaterial({ color: 0xe2e6eb, roughness: 0.54, metalness: 0.04, envMapIntensity: 0.72, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 }),
       hazardPost: new THREE.MeshStandardMaterial({
         color: 0xe69514,
         emissive: 0x78350f,
@@ -2579,6 +2591,33 @@
           tmp[i] = 0.25 * yBuf[i - 1] + 0.5 * yBuf[i] + 0.25 * yBuf[i + 1];
         }
         for (let i = 0; i < nPts; i++) yBuf[i] = Math.max(tmp[i], minClear[i]);
+      }
+    }
+
+    // Convex ridge chord clearance along NLSC segments (up to 120m): prevent hills from poking mid-chord
+    if (hasGround && nPts >= 2) {
+      for (let i = 0; i < nPts - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const sp = Math.max(a.halfW, b.halfW) + 0.8;
+        const rxM = (a.rx + b.rx) * 0.5, rzM = (a.rz + b.rz) * 0.5;
+        const rl = Math.hypot(rxM, rzM) || 1;
+        const ux = rxM / rl, uz = rzM / rl;
+        let maxDef = 0;
+        for (const t of [0.25, 0.5, 0.75]) {
+          const px = a.x + (b.x - a.x) * t, pz = a.z + (b.z - a.z) * t;
+          const gC = renderedGround(px, pz);
+          const gL = renderedGround(px - ux * sp, pz - uz * sp);
+          const gR = renderedGround(px + ux * sp, pz + uz * sp);
+          const maxG = Math.max(Number.isFinite(gC) ? gC : -1e9, Number.isFinite(gL) ? gL : -1e9, Number.isFinite(gR) ? gR : -1e9);
+          if (maxG > -1e8) {
+            const def = (maxG + 0.48) - (yBuf[i] + (yBuf[i + 1] - yBuf[i]) * t);
+            if (def > maxDef) maxDef = def;
+          }
+        }
+        if (maxDef > 0) {
+          yBuf[i] += maxDef + 0.08;
+          yBuf[i + 1] += maxDef + 0.08;
+        }
       }
     }
     for (let i = 0; i < nPts; i++) pts[i].smoothY = yBuf[i];
@@ -2992,8 +3031,10 @@
       indexNlscSegments(lastLonLatToWorld);
     }
 
-    const curGroundY = typeof lastRenderedGround === 'function' ? (lastRenderedGround(cx, cz) || 0) : 0;
-    const groundChanged = Math.abs(curGroundY - lastBuildGroundY) > 1.0;
+    const curGroundY = typeof lastRenderedGround === 'function'
+      ? (lastRenderedGround(cx, cz) || 0) + (lastRenderedGround(cx + 800, cz) || 0) * 0.25 + (lastRenderedGround(cx, cz + 800) || 0) * 0.25
+      : 0;
+    const groundChanged = Math.abs(curGroundY - lastBuildGroundY) > 0.35;
     const moved = Math.hypot(cx - lastBuildPos.x, cz - lastBuildPos.z);
     if (!nlscJustIndexed && !groundChanged && moved < REBUILD_MOVE_M && streamGroup) {
       return renderedScenicSegments + renderedNlscSegments;

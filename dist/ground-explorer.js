@@ -1346,12 +1346,19 @@ window.SkyboundGroundExplorer = (() => {
     const speedAbs = Math.abs(car.speed);
     const fx = -Math.sin(car.heading), fz = -Math.cos(car.heading);
 
-    // Query road/terrain surface before acceleration & grip calculation
+    // Query road/terrain surface before acceleration & grip calculation (5-point 4-wheel envelope)
     const surf = getSurfaceInfo(car.x, car.z);
     const gCenter = surf.deckY;
-    const gFront = getSurfaceY(car.x + fx * 2.2, car.z + fz * 2.2);
-    const gRight = getSurfaceY(car.x - fz * 1.0, car.z + fx * 1.0);
-    const slopeAngle = Math.atan2(gFront - gCenter, 2.2);
+    const halfWB = (spec.L || 4.5) * 0.38;
+    const halfTR = (spec.W || 1.9) * 0.44;
+    const gFrontL = getSurfaceY(car.x + fx * halfWB + fz * halfTR, car.z + fz * halfWB - fx * halfTR);
+    const gFrontR = getSurfaceY(car.x + fx * halfWB - fz * halfTR, car.z + fz * halfWB + fx * halfTR);
+    const gRearL = getSurfaceY(car.x - fx * halfWB + fz * halfTR, car.z - fz * halfWB - fx * halfTR);
+    const gRearR = getSurfaceY(car.x - fx * halfWB - fz * halfTR, car.z - fz * halfWB + fx * halfTR);
+    const gFront = (gFrontL + gFrontR) * 0.5;
+    const gRear = (gRearL + gRearR) * 0.5;
+    const gRight = (gFrontR + gRearR) * 0.5;
+    const slopeAngle = Math.atan2(gFront - gRear, Math.max(1.5, halfWB * 2));
     const sinSlope = Math.sin(slopeAngle);
 
     // Surface-dependent grip (asphalt 1.0, mountain_pass 0.92, gravel_offroad 0.78, open offroad 0.65 — boosted for 4x4s)
@@ -1485,12 +1492,17 @@ window.SkyboundGroundExplorer = (() => {
       }
     }
 
-    // Re-sample ground height at new XZ for smooth deck contact & suspension spring-damper bounce
+    // Re-sample 5-point ground height at new XZ for zero wheel/chassis clipping & suspension bounce
     const postSurf = getSurfaceInfo(car.x, car.z);
     const postCenter = postSurf.deckY;
-    const postFront = getSurfaceY(car.x + fx2 * 2.2, car.z + fz2 * 2.2);
-    const postRight = getSurfaceY(car.x - fz2 * 1.0, car.z + fx2 * 1.0);
-    car.y = postCenter + 0.05;
+    const postFrontL = getSurfaceY(car.x + fx2 * halfWB + fz2 * halfTR, car.z + fz2 * halfWB - fx2 * halfTR);
+    const postFrontR = getSurfaceY(car.x + fx2 * halfWB - fz2 * halfTR, car.z + fz2 * halfWB + fx2 * halfTR);
+    const postRearL = getSurfaceY(car.x - fx2 * halfWB + fz2 * halfTR, car.z - fz2 * halfWB - fx2 * halfTR);
+    const postRearR = getSurfaceY(car.x - fx2 * halfWB - fz2 * halfTR, car.z - fz2 * halfWB + fx2 * halfTR);
+    const postFront = (postFrontL + postFrontR) * 0.5;
+    const postRight = (postFrontR + postRearR) * 0.5;
+    const wheelMaxFloor = Math.max(postCenter, postFrontL - 0.12, postFrontR - 0.12, postRearL - 0.12, postRearR - 0.12);
+    car.y = wheelMaxFloor + 0.05;
 
     const roughAmp = postSurf.surfaceType === 'offroad' ? 0.105
       : postSurf.surfaceType === 'gravel_offroad' ? 0.062
