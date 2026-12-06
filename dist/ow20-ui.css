@@ -2,23 +2,23 @@
    Strict 4px spacing grid · Quiet dark translucent graphite chrome · Max 2 font weights (400/500) · Tabular figures */
 
 :root {
-  --ow-bg: #0c0e12;
-  --ow-surface: rgba(18, 21, 27, 0.88);
-  --ow-surface-solid: #12151b;
-  --ow-surface-raised: rgba(28, 33, 42, 0.94);
-  --ow-surface-hud: rgba(13, 16, 22, 0.78);
-  --ow-border: rgba(248, 250, 252, 0.09);
-  --ow-border-strong: rgba(248, 250, 252, 0.18);
-  --ow-text: #f8fafc;
-  --ow-text-secondary: #a1a9b8;
-  --ow-text-muted: #7a8496;
-  --ow-accent: #38bdf8;
-  --ow-accent-soft: rgba(56, 189, 248, 0.14);
-  --ow-cta: #f59e0b;
-  --ow-cta-ink: #0f172a;
-  --ow-positive: #4cc38a;
-  --ow-danger: #e5484d;
-  --ow-warn: #f59e0b;
+  --ow-bg: #080E18;
+  --ow-surface: rgba(16, 27, 43, 0.92);
+  --ow-surface-solid: #101B2B;
+  --ow-surface-raised: rgba(22, 36, 58, 0.96);
+  --ow-surface-hud: rgba(8, 14, 24, 0.82);
+  --ow-border: #263549;
+  --ow-border-strong: rgba(115, 204, 242, 0.34);
+  --ow-text: #EDF3FA;
+  --ow-text-secondary: #9BACBF;
+  --ow-text-muted: #75889E;
+  --ow-accent: #73CCF2;
+  --ow-accent-soft: rgba(115, 204, 242, 0.14);
+  --ow-cta: #F2B658;
+  --ow-cta-ink: #080E18;
+  --ow-positive: #53D08E;
+  --ow-danger: #EF5350;
+  --ow-warn: #F2B658;
   --ow-radius-panel: 16px;
   --ow-radius-card: 12px;
   --ow-radius-ctrl: 8px;
@@ -31,7 +31,7 @@
 }
 
 body.ow20-active {
-  font-family: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Inter", system-ui, -apple-system, sans-serif;
   font-weight: 400;
   color: var(--ow-text);
   background: var(--ow-bg);
@@ -1305,6 +1305,484 @@ body.ow20-active.flight-ui #glassReadouts {
   .ow20-step-tab,
   .ow20-item-card {
     animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* =========================================================================
+   Taiwan Air & Ground HQ (台灣陸空總部) — 4-Layer Architecture
+   ========================================================================= */
+body.ow20-legacy-mode main#plan.ow20-enhanced > .plan-intro,
+body.ow20-legacy-mode main#plan.ow20-enhanced > #quickFlights,
+body.ow20-legacy-mode main#plan.ow20-enhanced > .plan-modes,
+body.ow20-legacy-mode main#plan.ow20-enhanced > .planner,
+body.ow20-legacy-mode main#plan.ow20-enhanced > .plan-history,
+body.ow20-legacy-mode main#plan.ow20-enhanced > #plannerBackBar {
+  display: block !important;
+}
+
+body.ow20-legacy-mode #ow20MenuShell {
+  display: none !important;
+}
+
+/* Hide in-flight quickControls floating pill while on the HQ main menu so it never covers Layer 4 CTAs */
+body.ow20-active:not(.flight-ui):not(.ow20-legacy-mode) #quickControls {
+  display: none !important;
+}
+
+#ow20LegacySwitchBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: var(--ow-surface-solid);
+  border: 1px solid var(--ow-border-strong);
+  border-radius: var(--ow-radius-card);
+  color: var(--ow-text);
+  font-size: 13px;
+}
+
+#ow20MenuShell.hq-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: min(680px, calc(100vh - 96px));
+  background: linear-gradient(160deg, rgba(16, 27, 43, 0.96) 0%, rgba(8, 14, 24, 0.98) 100%);
+}
+
+/* Layer 1: Top Bar */
+.hq-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ow-border);
+  background: rgba(8, 14, 24, 0.85);
+  flex-wrap: wrap;
+}
+
+.hq-brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hq-brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ow-text);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.hq-brand-title b {
+  color: var(--ow-accent);
+  font-weight: 700;
+}
+
+.hq-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ow-text-secondary);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(38, 53, 73, 0.45);
+  border: 1px solid var(--ow-border);
+}
+
+.hq-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hq-render-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ow-accent);
+  background: rgba(115, 204, 242, 0.12);
+  border: 1px solid rgba(115, 204, 242, 0.3);
+  white-space: nowrap;
+}
+
+.hq-render-pill[data-path="2d"] {
+  color: var(--ow-cta);
+  background: rgba(242, 182, 88, 0.14);
+  border-color: rgba(242, 182, 88, 0.4);
+}
+
+/* Layer 2 + 3: Body Grid */
+.hq-body {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hq-directory {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 14px;
+  border-right: 1px solid var(--ow-border);
+  background: rgba(8, 14, 24, 0.56);
+}
+
+/* Desktop Interactive Taiwan Functional Directory Map */
+.hq-taiwan-map-card {
+  position: relative;
+  border-radius: var(--ow-radius-card);
+  border: 1px solid var(--ow-border);
+  background: radial-gradient(circle at 55% 45%, rgba(25, 55, 86, 0.65), rgba(8, 14, 24, 0.94));
+  padding: 10px 12px;
+  overflow: hidden;
+}
+
+.hq-taiwan-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ow-text-secondary);
+  margin-bottom: 6px;
+}
+
+.hq-taiwan-map-svg {
+  width: 100%;
+  height: 158px;
+  display: block;
+}
+
+.hq-map-pin {
+  cursor: pointer;
+  transition: transform 0.16s var(--ow-ease);
+}
+
+.hq-map-pin circle {
+  fill: #101B2B;
+  stroke: #73CCF2;
+  stroke-width: 1.8;
+}
+
+.hq-map-pin.is-active circle {
+  fill: #F2B658;
+  stroke: #EDF3FA;
+  stroke-width: 2.2;
+}
+
+.hq-map-pin text {
+  fill: #EDF3FA;
+  font-size: 9.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Mobile Static Hero Banner (shown < 900px, hides 3D menu load) */
+.hq-mobile-hero {
+  display: none;
+  border-radius: var(--ow-radius-card);
+  border: 1px solid var(--ow-border);
+  background: linear-gradient(135deg, #101B2B 0%, #17304C 60%, #0D1726 100%);
+  padding: 12px 14px;
+  gap: 6px;
+}
+
+.hq-mobile-hero-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ow-text);
+}
+
+.hq-mobile-hero-sub {
+  font-size: 12px;
+  color: var(--ow-text-secondary);
+  line-height: 1.45;
+}
+
+/* 8 Pavilion Cards */
+.hq-pavilion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hq-pavilion-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: var(--ow-radius-ctrl);
+  border: 1px solid var(--ow-border);
+  background: rgba(16, 27, 43, 0.78);
+  color: var(--ow-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ow-ease), background 0.16s var(--ow-ease), transform 0.16s var(--ow-ease);
+}
+
+.hq-pavilion-btn:hover {
+  border-color: var(--ow-border-strong);
+  background: rgba(24, 42, 66, 0.92);
+}
+
+.hq-pavilion-btn[aria-selected="true"] {
+  border-color: var(--ow-accent);
+  background: rgba(115, 204, 242, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(115, 204, 242, 0.28);
+}
+
+.hq-pavilion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ow-text);
+}
+
+.hq-pavilion-meta {
+  font-size: 11px;
+  color: var(--ow-text-secondary);
+  line-height: 1.3;
+}
+
+/* Layer 3: Active Pavilion Stage */
+.hq-stage {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hq-stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hq-stage-head h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ow-text);
+}
+
+.hq-stage-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ow-text-secondary);
+  line-height: 1.5;
+}
+
+.hq-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--ow-radius-card);
+  border: 1px solid var(--ow-border);
+  background: rgba(16, 27, 43, 0.84);
+}
+
+.hq-card h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ow-text);
+}
+
+.hq-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ow-text-secondary);
+  line-height: 1.5;
+}
+
+.hq-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hq-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--ow-radius-tag);
+  font-size: 11px;
+  color: var(--ow-text-secondary);
+  background: rgba(38, 53, 73, 0.65);
+  border: 1px solid var(--ow-border);
+}
+
+.hq-tag.is-accent {
+  color: var(--ow-accent);
+  border-color: rgba(115, 204, 242, 0.35);
+  background: rgba(115, 204, 242, 0.12);
+}
+
+.hq-tag.is-positive {
+  color: var(--ow-positive);
+  border-color: rgba(83, 208, 142, 0.35);
+  background: rgba(83, 208, 142, 0.12);
+}
+
+/* Layer 4: Contextual Bottom Action Bar */
+.hq-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ow-border);
+  background: rgba(8, 14, 24, 0.94);
+  flex-wrap: wrap;
+}
+
+.hq-bottom-hint {
+  font-size: 12px;
+  color: var(--ow-text-secondary);
+}
+
+.hq-bottom-ctas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hq-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--ow-radius-ctrl);
+  border: 1px solid #F2B658;
+  background: #F2B658;
+  color: #080E18;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hq-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: var(--ow-radius-ctrl);
+  border: 1px solid rgba(115, 204, 242, 0.45);
+  background: rgba(115, 204, 242, 0.14);
+  color: var(--ow-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hq-coverage-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--ow-radius-ctrl);
+  background: rgba(8, 14, 24, 0.6);
+  border: 1px solid var(--ow-border);
+  font-size: 12px;
+  color: var(--ow-text-secondary);
+}
+
+.hq-coverage-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+@media (max-width: 900px) {
+  .hq-body {
+    grid-template-columns: 1fr;
+  }
+  .hq-directory {
+    border-right: 0;
+    border-bottom: 1px solid var(--ow-border);
+    padding: 12px;
+    gap: 10px;
+  }
+  .hq-taiwan-map-card {
+    display: none;
+  }
+  .hq-mobile-hero {
+    display: flex;
+    flex-direction: column;
+  }
+  .hq-pavilion-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hq-pavilion-btn {
+    flex: 0 0 148px;
+    scroll-snap-align: start;
+    min-height: 54px;
+  }
+  .hq-card-grid {
+    grid-template-columns: 1fr;
+  }
+  .hq-stage {
+    padding: 14px 12px;
+  }
+  .hq-bottom-bar {
+    padding: 10px 12px;
+  }
+  .hq-bottom-ctas {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hq-cta-primary,
+  .hq-cta-secondary {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hq-pavilion-btn,
+  .hq-map-pin {
     transition: none !important;
   }
 }

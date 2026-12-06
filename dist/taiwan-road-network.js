@@ -1146,7 +1146,7 @@
       const coords = entry[2];
       if (!coords || coords.length < 4) continue;
 
-      const roadW = Math.max(8, Math.min(20, widthM));
+      const roadW = Math.max(8, Math.min(20, widthM)) + 1.8;
       const isBridge = (flags & 1) !== 0;
       let polySegIdx = 0;
 
@@ -1171,8 +1171,10 @@
             const pA = pts[k], pB = pts[k + 1];
             const segD = Math.hypot(pB.x - pA.x, pB.z - pA.z);
             if (segD > 16) {
-              next.push({ x: pA.x * 0.75 + pB.x * 0.25, z: pA.z * 0.75 + pB.z * 0.25 });
-              next.push({ x: pA.x * 0.25 + pB.x * 0.75, z: pA.z * 0.25 + pB.z * 0.75 });
+              // Limit corner cuts so long GIS chords do not shift bends across city blocks.
+              const trim = Math.min(0.25, roadW / segD);
+              next.push({ x: pA.x + (pB.x - pA.x) * trim, z: pA.z + (pB.z - pA.z) * trim });
+              next.push({ x: pB.x + (pA.x - pB.x) * trim, z: pB.z + (pA.z - pB.z) * trim });
             } else if (k > 0) {
               next.push(pA);
             }
@@ -2696,7 +2698,16 @@
     return { nA: outA, nB: outB, skip: false };
   }
 
+  const roadBarriers = new Map();
+
+  function emitRoadBarrier(seg, buf, a, b, offset, halfWidth, height, v0, v1) {
+    emitExtrudedRibbon(buf, a, b, offset - halfWidth, offset + halfWidth, 0.14, height, v0, v1, false);
+    if (!roadBarriers.has(seg)) roadBarriers.set(seg, []);
+    roadBarriers.get(seg).push({ a, b, offset, halfWidth });
+  }
+
   function renderSmoothRoadRibbons(THREE, grp, scenicList, nlscList, mats, geos, renderedGround) {
+    roadBarriers.clear();
     // 1. Smooth node elevations for all nearby scenic route runs
     const scenicByRoute = new Map();
     for (let i = 0; i < scenicList.length; i++) {
@@ -2836,7 +2847,7 @@
             }
             if (!skipConnRails && (s.actualElevOffset > 1.2 || s.idx % 2 === 0)) {
               const tc = side * (hw + 0.12);
-              emitExtrudedRibbon(timberRailBuf, nA, nB, tc - 0.09, tc + 0.09, 0.14, 0.68, v0, v1, false);
+              emitRoadBarrier(s, timberRailBuf, nA, nB, tc, 0.09, 0.68, v0, v1);
             }
           }
         } else if (s.surface === 'mountain_pass') {
@@ -2852,7 +2863,7 @@
             emitTopStrip(whiteBuf, nA, nB, ec - 0.09, ec + 0.09, deckTopY + 0.035, v0, v1);
             if (!skipConnRails) {
               const rc = side * (hw + 0.05);
-              emitExtrudedRibbon(steelRailBuf, nA, nB, rc - 0.10, rc + 0.10, 0.14, 0.78, v0, v1, false);
+              emitRoadBarrier(s, steelRailBuf, nA, nB, rc, 0.10, 0.78, v0, v1);
               if (s.idx % 3 === 0) {
                 const rnx = (nA.rx + nB.rx) * 0.5;
                 const rnz = (nA.rz + nB.rz) * 0.5;
@@ -2869,7 +2880,7 @@
             emitExtrudedRibbon(girderBuf, nA, nB, -(hw - 0.15), hw - 0.15, -2.6, -0.32, v0, v1, false);
           }
           if (s.divided) {
-            emitExtrudedRibbon(barrierBuf, nA, nB, -0.45, 0.45, 0.14, 0.96, v0, v1, false);
+            emitRoadBarrier(s, barrierBuf, nA, nB, 0, 0.45, 0.96, v0, v1);
             for (const side of [-1, 1]) {
               const yc = side * 1.05;
               emitTopStrip(yellowBuf, nA, nB, yc - 0.09, yc + 0.09, 0.17, v0, v1);
@@ -2877,7 +2888,7 @@
               emitTopStrip(whiteBuf, nA, nB, ec - 0.10, ec + 0.10, 0.17, v0, v1);
               emitDashStrip(whiteBuf, nA, nB, side * (hw * 0.52), 0.08, 0.17, 0.25, 0.75);
               const rc = side * (hw - 0.12);
-              emitExtrudedRibbon(steelRailBuf, nA, nB, rc - 0.12, rc + 0.12, 0.14, 0.84, v0, v1, false);
+              emitRoadBarrier(s, steelRailBuf, nA, nB, rc, 0.12, 0.84, v0, v1);
             }
           } else {
             if (!skipConnRails) {
@@ -2888,7 +2899,7 @@
               emitTopStrip(whiteBuf, nA, nB, ec - 0.09, ec + 0.09, deckTopY + 0.03, v0, v1);
               if (!skipConnRails) {
                 const rc = side * (hw + 0.05);
-                emitExtrudedRibbon(steelRailBuf, nA, nB, rc - 0.10, rc + 0.10, 0.14, 0.76, v0, v1, false);
+                emitRoadBarrier(s, steelRailBuf, nA, nB, rc, 0.10, 0.76, v0, v1);
               }
             }
           }
@@ -2945,7 +2956,7 @@
         if (s.width >= 12) {
           for (const side of [-1, 1]) {
             const rc = side * (hw + 0.06);
-            emitExtrudedRibbon(steelRailBuf, nA, nB, rc - 0.10, rc + 0.10, 0.14, 0.72, v0, v1, false);
+            emitRoadBarrier(s, steelRailBuf, nA, nB, rc, 0.10, 0.72, v0, v1);
           }
         }
       }
@@ -3107,6 +3118,7 @@
     refreshNear,
     sampleRoadSurface,
     findNearestScenicSegment,
+    getRoadBarriers: (seg) => roadBarriers.get(seg) || [],
     isNearRoad,
     isNearScenicRoute,
     getStats

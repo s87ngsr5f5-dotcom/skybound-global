@@ -61,7 +61,7 @@ function updateDownloadedCarrierParts(model){
   if(parts.hook&&parts.legacyHook)parts.hook.rotation.x=parts.legacyHook.rotation.x;
 }
 
-function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspection='orbit',showCloseExterior=true,dt=0,rotorsPaused=false){
+function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspection='orbit',showCloseExterior=true,dt=0,rotorsPaused=false,prepareShaders=null){
   const data=model.userData;
   const referenceAsset=data.referenceAssetFailed?null:downloadedAirframes[profile.id];
   const calibratedAsset=data.calibratedAssetFailed?null:calibratedTurbofanAirframes[profile.id];
@@ -71,7 +71,9 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
       data.checkedBlenderAsset=true;
       getSkyboundGlbManifest().then(manifest=>{
         if(manifest.aircraft?.includes(profile.id)){
-          data.blenderAsset={file:'aircraft/'+profile.id+'.glb?materials=123&widebody=124&neo=128&cfm56=129&cf6=130&a340=132&footprint=145&a330=149&bcf=150&pf=152&rb211=153&e2=156&trent800=168&n1=169&nacelle=173&a223=174&cargo=175',generated:true,integratedGear:true};
+          const profileRevision=profile.id==='c182'?'&planform=4':['c172s','c152'].includes(profile.id)?'&planform=2':
+            ['f35a','pc12','c208'].includes(profile.id)?'&planform=1':'';
+          data.blenderAsset={file:'aircraft/'+profile.id+'.glb?materials=123&widebody=124&neo=128&cfm56=129&cf6=130&a340=132&footprint=145&a330=149&bcf=150&pf=152&rb211=153&e2=156&trent800=168&n1=169&nacelle=173&a223=174&cargo=175'+profileRevision,generated:true,integratedGear:true};
         }
       });
     }
@@ -211,7 +213,13 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
         }
       }
       model.add(object);
+      if(typeof window!=='undefined'&&window.SkyboundAircraftRegistry?.enhanceCivilAircraftModel){
+        try{window.SkyboundAircraftRegistry.enhanceCivilAircraftModel(model,profile,flight,{downloaded:object});}catch{}
+      }
     },undefined,()=>{
+      if(typeof window!=='undefined'&&window.SkyboundAircraftRegistry?.markAssetFallback){
+        try{window.SkyboundAircraftRegistry.markAssetFallback(profile.id,asset.file);}catch{}
+      }
       if(calibratedAsset===asset&&referenceAsset){
         data.calibratedAssetFailed=true;
         data.downloadStarted=false;
@@ -231,9 +239,17 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
     // The traffic models have no moving flaps or boarding door geometry.
     const exteriorView=!['cockpit','panel','night','cabin','cargoDoor','mechanism'].includes(inspection);
     const movingSurfaces=flight&&(flight.flaps||flight.airBrake||flight.spoilers||flight.noseOpen||flight.sideOpen||flight.service);
-    const useExternal=asset.generated
+    let useExternal=asset.generated
       ? showCloseExterior && exteriorView && !livery && !movingSurfaces
       : asset.integratedGear||(!livery&&!flight?.flaps&&!(flight?.ground&&flight.service));
+    if(useExternal&&prepareShaders&&!data.downloadShadersReady){
+      if(!data.downloadShadersRequested){
+        data.downloadShadersRequested=true;
+        // Keep the procedural aircraft visible while the driver builds the GLB programs.
+        prepareShaders(data.downloaded).catch(()=>{}).then(()=>{data.downloadShadersReady=true;});
+      }
+      useExternal=false;
+    }
     data.downloaded.visible=useExternal;
     data.downloadLegacy.visible=!useExternal;
     for(const part of data.downloadGear)part.visible=!flight||profile.retract===false||flight.gear!==false;
@@ -250,5 +266,8 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
         }
       }
     }
+  }
+  if(typeof window!=='undefined'&&window.SkyboundAircraftRegistry?.updateCivilArticulation&&!rotorsPaused){
+    try{window.SkyboundAircraftRegistry.updateCivilArticulation(model,flight,dt,profile);}catch{}
   }
 }

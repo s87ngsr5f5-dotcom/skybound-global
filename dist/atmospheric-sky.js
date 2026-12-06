@@ -1,5 +1,6 @@
 'use strict';
 function createAtmosphericSky(scene){
+  const cloudBase=1250, cloudTop=2800;
   const size=128, pixels=new Uint8Array(size*size*4);
   let seed=6194;
   for(let i=0;i<pixels.length;i+=4){
@@ -14,7 +15,8 @@ function createAtmosphericSky(scene){
   const uniforms={
     noiseMap:{value:noise},eye:{value:new THREE.Vector3()},sun:{value:new THREE.Vector3(0,1,0)},moon:{value:new THREE.Vector3()},
     daylight:{value:1},twilight:{value:0},coverage:{value:.55},mist:{value:0},
-    seconds:{value:0},steps:{value:8},raytrace:{value:1}
+    seconds:{value:0},steps:{value:8},raytrace:{value:1},
+    horizonFog:{value:scene.fog?.color??new THREE.Color(0x91a9be)}
   };
   const sampleNoise=`
     float noise3(vec3 p){
@@ -23,6 +25,31 @@ function createAtmosphericSky(scene){
       vec2 cell=i.xy+vec2(17.,47.)*i.z+f.xy+.5;
       return mix(texture2D(noiseMap,cell/128.).r,
         texture2D(noiseMap,(cell+vec2(17.,47.))/128.).r,f.z);
+    }
+  `;
+  const cloudDensity=`
+    float cloud(vec3 world){
+      float h=(world.y-${cloudBase}.)/${cloudTop-cloudBase}.;
+      if(h<=0.||h>=1.) return 0.;
+      vec2 drift=seconds*vec2(11.,4.);
+      vec3 p=vec3((world.xz-drift)/1750.,world.y/1200.);
+      float broad=noise3(vec3((world.xz-drift)/4200.,1.7));
+      float top=mix(.38,1.0,smoothstep(.32,.71,broad));
+      if(h>=top) return 0.;
+      float edges=smoothstep(0.,.16,h)*(1.-smoothstep(top-.21,top,h));
+      float lobes=noise3(p)*.55+noise3(p*2.05+4.3)*.31+noise3(p*4.6)*.14;
+      return smoothstep(coverage-.028,coverage+.225,mix(lobes,broad,.25))*edges;
+    }
+  `;
+  const oceanCloudReflection=`
+    uniform sampler2D skyCloudMap;
+    uniform float skyCloudCoverage,skyCloudTime;
+    float cloudReflection(vec3 point,vec3 ray){
+      float distance=clamp((2050.-point.y)/max(.025,ray.y),0.,38000.);
+      vec2 p=(point.xz+ray.xz*distance-skyCloudTime*vec2(11.,4.));
+      float broad=texture2D(skyCloudMap,(p/4200.+vec2(29.9,80.9))/128.).r;
+      float lobes=texture2D(skyCloudMap,(p/1750.+vec2(43.,116.))/128.).r;
+      return smoothstep(skyCloudCoverage-.04,skyCloudCoverage+.24,mix(lobes,broad,.32));
     }
   `;
   const material=new THREE.ShaderMaterial({
@@ -39,30 +66,25 @@ function createAtmosphericSky(scene){
       varying vec3 ray;
       uniform sampler2D noiseMap;
       uniform vec3 eye,sun,moon;
+      uniform vec3 horizonFog;
       uniform float daylight,twilight,coverage,mist,seconds,raytrace;
       uniform int steps;
 
       ${sampleNoise}
+      ${cloudDensity}
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float cloud(vec3 world){
-        float h=(world.y-1450.)/1150.;
-        vec3 p=vec3((world.x-seconds*11.)/2150.,(world.z-seconds*4.)/2150.,world.y/940.);
-        float shape=noise3(p)*.69+noise3(p*2.15+4.3)*.23+noise3(p*4.4)*.08;
-        float edges=smoothstep(0.,.21,h)*(1.-smoothstep(.66,1.,h));
-        return smoothstep(coverage,coverage+.21,shape)*edges;
-      }
       void main(){
         vec3 d=normalize(ray);
         float up=max(0.,d.y);
         float aboveHor=smoothstep(-0.025,0.02,d.y);
-        float belowHor=smoothstep(0.0,-0.14,d.y);
+        float belowHor=1.-smoothstep(-.14,0.,d.y);
         float glare=max(0.,dot(sun,d));
         float antiGlare=max(0.,dot(-sun,d));
-        float mie=pow(glare,4.2)*.34+pow(glare,18.)*.54+pow(glare,96.)*1.32;
+        float mie=pow(glare,4.2)*.18+pow(glare,18.)*.38+pow(glare,96.)*1.32;
         vec3 horizon=mix(vec3(.024,.042,.086),vec3(.48,.78,.98),daylight);
-        vec3 midSky=mix(vec3(.012,.028,.066),vec3(.14,.48,.94),daylight);
+        vec3 midSky=mix(vec3(.012,.028,.066),vec3(.08,.172,.35),daylight);
         vec3 zenith=mix(vec3(.005,.014,.042),vec3(.045,.29,.80),daylight);
-        vec3 sky=mix(horizon,midSky,smoothstep(0.,.38,up));
+        vec3 sky=mix(horizon,midSky,smoothstep(0.,.21,up));
         sky=mix(sky,zenith,smoothstep(.28,.96,up));
         // Rayleigh horizon scatter & Belt of Venus anti-solar twilight band (attenuated below horizon)
         sky+=vec3(.08,.22,.38)*daylight*exp(-up*3.8)*.38*aboveHor;
@@ -100,28 +122,29 @@ function createAtmosphericSky(scene){
           sky+=vec3(.94,.97,1.)*night*(disc*(1.3+.85*detail)+pow(moonFacing,480.)*.16+pow(moonFacing,48.)*.035);
         }
         float dy=abs(d.y)<.001?(d.y<0.?-.001:.001):d.y;
-        float a=(1450.-eye.y)/dy,b=(2650.-eye.y)/dy;
+        float a=(${cloudBase}.-eye.y)/dy,b=(${cloudTop}.-eye.y)/dy;
         float start=max(0.,min(a,b)),end=min(48000.,max(a,b));
-        if(end>start&&!(eye.y>2750.&&d.y<0.)){
+        float distanceFade=exp(-start/44500.)*smoothstep(.035,.18,abs(d.y));
+        if(end>start&&distanceFade>.012&&!(eye.y>${cloudTop}.&&d.y<0.)){
           float stride=(end-start)/float(steps);
+          float jitter=.5+.36*sin(dot(d.xz,vec2(14.,-9.)));
           float light=0.,opacity=0.;
           for(int i=0;i<18;i++){
             if(i>=steps||opacity>.98) break;
-            vec3 p=eye+d*(start+(float(i)+.48)*stride);
+            vec3 p=eye+d*(start+(float(i)+jitter)*stride);
             float density=cloud(p);
             if(density>.012){
-              float lit=1.-cloud(p+sun*440.)*.76;
-              float weight=(1.-opacity)*(1.-exp(-density*min(1800.,stride)*.0042));
+              float lit=1.-smoothstep(.03,.73,cloud(p+sun*470.));
+              float weight=(1.-opacity)*(1.-exp(-density*min(1200.,stride)*.0026));
               light+=weight*lit;
               opacity+=weight;
             }
           }
-          vec3 cloudColor=mix(vec3(.052,.072,.115),vec3(.52,.61,.73),daylight)*opacity;
-          cloudColor+=vec3(.92,.91,.88)*light*daylight;
+          vec3 cloudColor=mix(vec3(.045,.060,.091),vec3(.20,.27,.39),daylight)*opacity;
+          cloudColor+=vec3(.76,.75,.72)*light*daylight;
           cloudColor+=vec3(.86,.34,.12)*light*twilight;
           float silver=pow(glare,4.6)*light*(1.-opacity*.42);
           cloudColor+=vec3(1.26,1.14,.94)*silver*(daylight+twilight*.6)*(.58+.42*raytrace);
-          float distanceFade=exp(-start/30000.)*smoothstep(.024,.15,abs(d.y));
           sky=mix(sky,cloudColor+sky*(1.-opacity),distanceFade);
         }
         if(raytrace>.01&&glare>.18&&(daylight+twilight)>.04&&d.y>-.06){
@@ -152,6 +175,8 @@ function createAtmosphericSky(scene){
         gl_FragColor=vec4(sky,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        float horizonBlend=1.-smoothstep(.0025,.065,abs(d.y));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(horizonFog,1.)).rgb,horizonBlend);
       }
     `
   });
@@ -175,22 +200,41 @@ function createAtmosphericSky(scene){
       varying vec3 world;
       uniform sampler2D noiseMap;
       uniform vec3 eye,sun;
-      uniform float daylight,twilight,coverage,seconds,mist;
+      uniform float daylight,twilight,coverage,seconds;
+      uniform int steps;
       ${sampleNoise}
-      float field(vec2 p){
-        return noise3(vec3(p,1.6))*.60+noise3(vec3(p*2.2,3.3))*.28+
-          noise3(vec3(p*5.5,1.2))*.12;
-      }
+      ${cloudDensity}
       void main(){
-        vec2 p=(world.xz-seconds*vec2(11.,4.))/1650.;
-        float shape=field(p);
-        float deckCoverage=coverage>.50?coverage+.13:coverage;
-        float alpha=smoothstep(deckCoverage-.04,deckCoverage+.12,shape);
-        alpha*=1.-smoothstep(30000.,67000.,length(world.xz-eye.xz));
+        float distanceFade=1.-smoothstep(27500.,61000.,length(world.xz-eye.xz));
+        if(distanceFade<.012) discard;
+        vec3 ray=normalize(world-eye);
+        float distantBlend=1.-smoothstep(.08,.24,-ray.y);
+        float samples=float(steps);
+        float stride=min(1250.,${cloudTop-cloudBase}./max(.05,-ray.y)/samples);
+        float jitter=.5+.36*sin(dot(world.xz,vec2(.00072,-.00048)));
+        float light=0.,opacity=0.;
+        for(int i=0;i<18;i++){
+          if(distantBlend>=1.||float(i)>=samples||opacity>.98) break;
+          vec3 p=world+ray*(float(i)+jitter)*stride;
+          float density=cloud(p);
+          if(density>.012){
+            float weight=(1.-opacity)*(1.-exp(-density*stride*.0032));
+            light+=weight*(1.-smoothstep(.025,.67,cloud(p+sun*510.)));
+            opacity+=weight;
+          }
+        }
+        if(distantBlend>.01){
+          vec3 p=world+ray*(650./max(.04,-ray.y));
+          float softOpacity=smoothstep(.04,.50,cloud(p));
+          float softLight=softOpacity*(1.-smoothstep(.03,.67,cloud(p+sun*510.)));
+          opacity=mix(opacity,softOpacity,distantBlend);
+          light=mix(light,softLight,distantBlend);
+        }
+        float alpha=opacity*distanceFade;
         if(alpha<.012) discard;
-        float shading=clamp(.68+(shape-field(p+sun.xz*.16))*2.9,0.,1.);
-        vec3 color=mix(vec3(.055,.085,.14),mix(vec3(.74,.83,.93),vec3(1.24,1.25,1.27),shading),daylight);
-        color+=vec3(.82,.30,.12)*twilight*shading*.65;
+        float shading=light/max(opacity,.001);
+        vec3 color=mix(vec3(.034,.054,.09),mix(vec3(.13,.19,.28),vec3(1.07,1.02,.93),shading),daylight);
+        color+=vec3(.82,.30,.12)*twilight*shading*.60;
         gl_FragColor=vec4(color,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -256,20 +300,22 @@ function createAtmosphericSky(scene){
   }
   return {
     uniforms,
+    oceanCloudReflection,
+    oceanCloudUniforms:{skyCloudMap:uniforms.noiseMap,skyCloudCoverage:uniforms.coverage,skyCloudTime:uniforms.seconds},
     setWeather(hours,day,weather,direction,raytrace=true){
       uniforms.sun.value.copy(direction).normalize();
       const moonAngle=(hours+3)*Math.PI/12;
       uniforms.moon.value.set(Math.sin(moonAngle),.41,-Math.cos(moonAngle)).normalize();
       uniforms.daylight.value=day;
       uniforms.twilight.value=Math.max(0,1-Math.min(Math.abs(hours-6),Math.abs(hours-18))/1.45);
-      uniforms.coverage.value=weather==='storm'?.78:weather==='wet'?.30:weather==='clouds'?.40:weather==='fog'?.39:.51;
+      uniforms.coverage.value=weather==='storm'?.78:weather==='wet'?.34:weather==='clouds'?.45:weather==='fog'?.39:.57;
       uniforms.mist.value=weather==='storm'?.65:weather==='fog'?.89:weather==='wet'?.23:0;
       uniforms.raytrace.value=raytrace?1:0;
     },
     update(camera,dt,quality){
       dome.position.copy(camera.position);
-      cloudDeck.visible=camera.position.y>2700;
-      cloudDeck.position.set(camera.position.x,2180,camera.position.z);
+      cloudDeck.visible=camera.position.y>cloudTop;
+      cloudDeck.position.set(camera.position.x,cloudTop,camera.position.z);
       uniforms.eye.value.copy(camera.position);
       uniforms.seconds.value+=dt;
       uniforms.steps.value=quality==='ultra'?18:quality==='low'?5:quality==='high'?11:8;

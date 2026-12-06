@@ -1,15 +1,14 @@
 'use strict';
 // Offline OSM footprints, locally generated facades and original landmark models.
 // City streaming is independent of the optional desktop forest/road layers.
-function createTaipeiCity(scene,ground,airports){
+function createTaipeiCity(scene,ground,airports,prepareTile=null){
   const root=new THREE.Group();root.name='Taipei 3D city';scene.add(root);
   const loaded=new Map(),pending=new Set(),failed=new Map();
   const masks=new Map();
   function mask(group,x0,z0,x1,z1){
     const rect=[x0,z0,x1,z1];
     for(let x=Math.floor(x0/100);x<=Math.floor(x1/100);x++)for(let z=Math.floor(z0/100);z<=Math.floor(z1/100);z++){
-      const key=x+':'+z;if(!masks.has(key))masks.set(key,new Set());
-      masks.get(key).add(rect);group.userData.masks.push([key,rect]);
+      group.userData.masks.push([x+':'+z,rect]);
     }
   }
   function blocked(x,z,radius){
@@ -564,7 +563,8 @@ function createTaipeiCity(scene,ground,airports){
   ];
   const roofFlatPalette=['#4d8562','#3d7a6e','#a85042','#466c8c','#9fa3a6','#525a63','#b58c58','#b8c0c8'].map(c=>new THREE.Color(c));
   const roofPitchedPalette=['#a85042','#3d7a6e','#466c8c','#b58c58','#525a63','#4d8562','#a85042','#3d7a6e'].map(c=>new THREE.Color(c));
-  const landmarks=new THREE.Group();landmarks.name='Taipei landmarks';root.add(landmarks);
+  const landmarks=new THREE.Group();landmarks.name='Taipei landmarks';landmarks.visible=false;root.add(landmarks);
+  let requestedLandmarks=false;
   const landmarkSites=[
     {name:'臺北101',lat:25.03396,lon:121.56450,radius:53,height:508,type:'101'},
     {name:'新光摩天大樓',lat:25.04625,lon:121.51520,radius:44,height:245,type:'tower'},
@@ -601,7 +601,6 @@ function createTaipeiCity(scene,ground,airports){
   }
   for(const site of landmarkSites){
     const p=geoPoint(site.lat,site.lon);Object.assign(site,p);
-    if(typeof BuildingCollision!=='undefined'){const gy=ground(p.x,p.z);BuildingCollision.addCircle('tp:landmarks',p.x,p.z,site.radius*.55,gy+site.height,gy-2);}
     const group=new THREE.Group();group.name=site.name;group.position.set(p.x,ground(p.x,p.z),p.z);
     group.userData={height:site.height,source:'Original simplified landmark geometry; see TAIPEI-3D.txt'};landmarks.add(group);
     if(site.type==='101'){
@@ -949,7 +948,7 @@ function createTaipeiCity(scene,ground,airports){
     const group=new THREE.Group();group.name='Taipei tile '+key;
     group.userData.masks=[];
     const BC=typeof BuildingCollision!=='undefined'?BuildingCollision:null;
-    if(BC)BC.clearGroup('tp:'+key);
+    const collisions=[];
     const wallBufs=[buffers(),buffers(),buffers(),buffers()];
     const roofFlatBuf=buffers(),roofPitchedBuf=buffers();
     const roads=buffers(),curbs=buffers(),lines=buffers(),waters=buffers();
@@ -1078,7 +1077,7 @@ function createTaipeiCity(scene,ground,airports){
           }
         }
       }
-      if(BC){const sx=bw*.06,sz=bd*.06;BC.add('tp:'+key,minX+sx,minZ+sz,maxX-sx,maxZ-sz,collisionTop,base);}
+      if(BC){const sx=bw*.06,sz=bd*.06;collisions.push([minX+sx,minZ+sz,maxX-sx,maxZ-sz,collisionTop,base]);}
       built++;if(built%72===0)yield;
     }
     for(const coords of data.w){
@@ -1155,6 +1154,21 @@ function createTaipeiCity(scene,ground,airports){
     for(let s=0;s<4;s++)mesh(group,wallBufs[s],wallMats[s],wallNames[s]);
     mesh(group,roofFlatBuf,roofFlat,'Taipei flat rooftops');mesh(group,roofPitchedBuf,roofPitched,'Taipei pitched & corrugated roofs');
     mesh(group,roads,asphalt,'Taipei streets and bridges');mesh(group,curbs,concreteCurb,'Taipei curbs and viaduct piers');mesh(group,lines,stripe,'Road markings');mesh(group,waters,water,'Taipei water');
+    const preparation=prepareTile?.(group);
+    if(preparation){
+      let ready=false;
+      const finish=()=>{ready=true;};
+      preparation.then(finish,finish);
+      while(!ready)yield false;
+    }
+    for(const [cell,rect] of group.userData.masks){
+      if(!masks.has(cell))masks.set(cell,new Set());
+      masks.get(cell).add(rect);
+    }
+    if(BC){
+      BC.clearGroup('tp:'+key);
+      for(const bounds of collisions)BC.add('tp:'+key,...bounds);
+    }
     Object.assign(group.userData,{buildings:built,roads:data.r.length,routes:data.r.filter(r=>r[0]>=11&&r[2].length>=6),groundRef:tile?ground(tile[1],tile[2]):null});root.add(group);loaded.set(key,group);
     stats.buildings+=built;stats.roads+=data.r.length;stats.tiles=loaded.size;
     stats.maskRevision++;
@@ -1231,6 +1245,15 @@ function createTaipeiCity(scene,ground,airports){
     }
     for(const mesh of [vehicles,cabins,tyres,headlamps,tailLamps])mesh.instanceMatrix.needsUpdate=true;
   }
+  function showLandmarks(){
+    landmarks.visible=true;
+    if(typeof BuildingCollision==='undefined')return;
+    BuildingCollision.clearGroup('tp:landmarks');
+    for(const [index,site] of landmarkSites.entries()){
+      const gy=landmarks.children[index].position.y;
+      BuildingCollision.addCircle('tp:landmarks',site.x,site.z,site.radius*.55,gy+site.height,gy-2);
+    }
+  }
   function update(dt,x,z,quality,activeDay,wet,paused){
     clock+=Math.min(dt,.1);day=activeDay;
     const at=latLon(x,z),near=at.lat>24.90&&at.lat<25.22&&at.lon>121.35&&at.lon<121.74;
@@ -1241,6 +1264,12 @@ function createTaipeiCity(scene,ground,airports){
         jobs.length=0;pending.clear();stats.loading=0;cachedRoutes=[];cachedRoutesRev=-1;
       }
       return;
+    }
+    if(!requestedLandmarks){
+      requestedLandmarks=true;
+      const preparation=prepareTile?.(landmarks);
+      if(preparation)preparation.then(showLandmarks,showLandmarks);
+      else showLandmarks();
     }
     const mobile=touchControls.mode.value==='mobile',range=mobile?4800:quality==='ultra'?11000:quality==='high'?9000:6500;
     const maxLoaded=mobile?14:26;
@@ -1288,7 +1317,9 @@ function createTaipeiCity(scene,ground,airports){
     while(jobs.length&&performance.now()<end){
       const job=jobs[0];
       try{
-        if(job.iterator.next().done){jobs.shift();pending.delete(job.key);stats.loading=pending.size;nextScan=0;}
+        const step=job.iterator.next();
+        if(step.value===false)break;
+        if(step.done){jobs.shift();pending.delete(job.key);stats.loading=pending.size;nextScan=0;}
       }catch(error){jobs.shift();pending.delete(job.key);failed.set(job.key,clock+15);console.warn('Optional Taipei tile:',error);}
     }
   }

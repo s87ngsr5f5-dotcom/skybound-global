@@ -75,7 +75,7 @@
     }
 
     function getOverallProgress() {
-      if (state.ready) return 1;
+      if (state.ready && !state.failed) return 1;
       let sum = 0;
       let weightTotal = 0;
       for (const def of STAGES) {
@@ -83,7 +83,14 @@
         weightTotal += def.weight;
         sum += def.weight * getStageProgress(def.id);
       }
-      return weightTotal > 0 ? Math.max(0, Math.min(1, sum / weightTotal)) : 0;
+      const raw = weightTotal > 0 ? sum / weightTotal : 0;
+      return Math.max(0, Math.min(0.95, raw));
+    }
+
+    function getPhaseMessage(stageId) {
+      if (stageId === 'core') return '初始化控制…';
+      if (stageId === 'ambient') return '背景載入環境素材…';
+      return '載入最低可玩場景…';
     }
 
     function getActiveStage() {
@@ -109,8 +116,9 @@
           const style = document.createElement('style');
           style.id = 'skyboundBootStyles';
           style.textContent = `
-            #startupNotice .boot-bar-fill.is-determinate{animation:none!important;left:0!important;transition:width .18s ease-out;background:linear-gradient(90deg,#38bdf8,#65dcff 65%,#f8c751)}
-            #bootProgressMeta{display:flex;justify-content:space-between;align-items:center;width:min(320px,78vw);font-size:12px;color:#9ed4ee;font-family:monospace,system-ui}
+            #startupNotice .boot-bar-fill.is-determinate{animation:none!important;left:0!important;transition:width .18s ease-out;background:linear-gradient(90deg,#38bdf8,#73CCF2 65%,#F2B658)}
+            #startupNotice .boot-bar-fill.is-failed{animation:none!important;left:0!important;background:#EF5350!important}
+            #bootProgressMeta{display:flex;justify-content:space-between;align-items:center;width:min(320px,78vw);font-size:12px;color:#9BACBF;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
             #bootStageList{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(360px,84vw);margin-top:2px}
             .boot-stage-pill{font-size:11px;padding:4px 6px;border-radius:8px;background:rgba(20,44,66,0.7);border:1px solid rgba(120,190,230,0.22);color:#8bb4ca;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
             .boot-stage-pill.active{border-color:#65dcff;color:#eef9ff;background:rgba(25,72,108,0.85)}
@@ -134,7 +142,7 @@
         if (bar && !document.getElementById('bootProgressMeta')) {
           const meta = document.createElement('div');
           meta.id = 'bootProgressMeta';
-          meta.innerHTML = '<span id="bootStageLabel">核心系統</span><span id="bootProgressPct">0%</span>';
+          meta.innerHTML = '<span id="bootStageLabel">初始化控制…</span><span id="bootProgressPct">0%</span>';
           bar.insertAdjacentElement('beforebegin', meta);
         }
 
@@ -240,24 +248,32 @@
       const notice = ensureDom();
       if (!notice) return;
 
-      const pct = Math.round(getOverallProgress() * 100);
+      const isReadyOk = Boolean(state.ready && !state.failed);
+      const rawPct = Math.round(getOverallProgress() * 100);
+      const cappedPct = isReadyOk ? 100 : Math.min(95, rawPct);
       const fill = notice.querySelector('.boot-bar-fill');
       if (fill) {
         fill.classList.add('is-determinate');
-        fill.style.width = pct + '%';
+        fill.classList.toggle('is-failed', Boolean(state.failed));
+        fill.style.width = cappedPct + '%';
       }
 
       const pctEl = document.getElementById('bootProgressPct');
-      if (pctEl) pctEl.textContent = pct + '%';
+      if (pctEl) {
+        pctEl.textContent = state.failed ? '未完成' : (cappedPct + '%');
+      }
 
-      const active = getActiveStage();
+      const active = state.stages.ambient.status === 'loading' && !state.failed && !isReadyOk
+        ? state.stages.ambient
+        : getActiveStage();
+      const phaseMsg = getPhaseMessage(active.id);
       const labelEl = document.getElementById('bootStageLabel');
       if (labelEl) {
         labelEl.textContent = state.failed
-          ? `失敗於：${active.label}`
-          : state.ready
-            ? '啟動完成'
-            : `載入中：${active.label}`;
+          ? `啟動中斷 · ${active.label}`
+          : isReadyOk
+            ? '可開始'
+            : phaseMsg;
       }
 
       for (const def of STAGES) {
@@ -272,9 +288,15 @@
       }
 
       const msgEl = document.getElementById('startupMessage');
-      if (msgEl && !state.failed && !state.ready) {
-        const countStr = active.total > 0 ? ` (${active.loaded}/${active.total})` : '';
-        msgEl.textContent = `載入${active.label}${countStr}…`;
+      if (msgEl && !state.failed) {
+        if (isReadyOk) {
+          msgEl.textContent = state.stages.ambient.status === 'loading'
+            ? '背景載入環境素材…'
+            : '可開始';
+        } else {
+          const countStr = active.total > 0 ? ` (${active.loaded}/${active.total})` : '';
+          msgEl.textContent = `${phaseMsg}${countStr}`;
+        }
       }
     }
 
@@ -380,11 +402,11 @@
         st.status = st.loaded >= st.total ? 'done' : 'loading';
       }
       state.lastProgressAt = Date.now();
+      render();
       if (statusText && typeof document !== 'undefined') {
         const msg = document.getElementById('startupMessage');
-        if (msg && !state.failed) msg.textContent = statusText;
+        if (msg && !state.failed && !state.ready) msg.textContent = statusText;
       }
-      render();
       notify('progress', getSnapshot());
     }
 
@@ -406,6 +428,7 @@
     }
 
     function markFailed(reason, detail = {}) {
+      state.ready = false;
       state.failed = true;
       state.failureReason = String(reason || '未知初始化錯誤');
       state.failureDetail = detail;

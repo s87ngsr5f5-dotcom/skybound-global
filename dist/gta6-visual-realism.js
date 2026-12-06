@@ -1,6 +1,9 @@
 'use strict';
-// SkyboundGTA6Visuals: Photorealistic GTA 6 / MSFS 2024 Atmosphere, PMREM IBL, ACES Lighting & Volumetric Cumulus Banks
+// SkyboundGTA6Visuals: Cross-Scene Consistent Atmosphere, PMREM IBL, View-Dependent Wet Road Fresnel,
+// Visual Comfort Options & Texel-Snapped Near-Player Shadows
 (function (root) {
+  const VISUAL_OPTIONS_KEY = 'skybound.visualComfort.v1';
+
   const PRESETS = {
     golden_hour: {
       id: 'golden_hour',
@@ -8,121 +11,189 @@
       sunElevationDeg: 18,
       sunAzimuthDeg: -54,
       sunColor: 0xffdfb2,
-      sunIntensity: 3.35,
+      sunIntensity: 3.20,
       hemiSkyColor: 0x5c89c4,
       hemiGroundColor: 0x3b3328,
-      hemiIntensity: 0.66,
+      hemiIntensity: 0.68,
       fogColor: 0xc4b098,
       skyBgColor: 0x678eb8,
       horizonSkirtColor: 0x1a3852,
       fogDensityClear: 0.000023,
-      exposure: 1.03,
+      exposure: 1.02,
+      whiteBalanceTempK: 5600,
       twilightBoost: 0.62,
       dayRatioFloor: 0.78,
-      envZenith: [16, 42, 102],
-      envMidSky: [48, 98, 164],
-      envHorizon: [246, 194, 140],
-      envHorizonGlow: [255, 222, 168],
-      envGroundTop: [88, 78, 60],
-      envGroundBot: [44, 40, 32],
-      cloudTop: [1.0, 0.93, 0.83],
-      cloudBase: [0.42, 0.48, 0.60],
-      cloudRim: [1.0, 0.76, 0.44],
-      envIntensityCar: 1.45
+      envZenith: [18, 46, 106],
+      envMidSky: [52, 102, 166],
+      envHorizon: [240, 192, 142],
+      envHorizonGlow: [252, 220, 170],
+      envGroundTop: [88, 78, 62],
+      envGroundBot: [44, 40, 34],
+      cloudTop: [1.0, 0.93, 0.84],
+      cloudBase: [0.44, 0.50, 0.61],
+      cloudRim: [0.98, 0.76, 0.46],
+      envIntensityCar: 1.38
     },
     crisp_day: {
       id: 'crisp_day',
       label: 'Crisp Daylight',
       sunElevationDeg: 46,
       sunAzimuthDeg: -38,
-      sunColor: 0xfff2dc,
-      sunIntensity: 3.15,
+      sunColor: 0xfff3e0,
+      sunIntensity: 3.08,
       hemiSkyColor: 0x729fd4,
       hemiGroundColor: 0x453f33,
-      hemiIntensity: 0.74,
+      hemiIntensity: 0.75,
       fogColor: 0x9ab8d4,
       skyBgColor: 0x5c96cc,
       horizonSkirtColor: 0x1a4468,
       fogDensityClear: 0.000019,
-      exposure: 1.06,
+      exposure: 1.04,
+      whiteBalanceTempK: 6200,
       twilightBoost: 0.08,
       dayRatioFloor: 0.96,
-      envZenith: [22, 68, 146],
-      envMidSky: [76, 138, 204],
+      envZenith: [24, 70, 146],
+      envMidSky: [78, 138, 202],
       envHorizon: [204, 224, 240],
-      envHorizonGlow: [246, 242, 230],
-      envGroundTop: [88, 86, 68],
-      envGroundBot: [48, 49, 40],
+      envHorizonGlow: [244, 240, 230],
+      envGroundTop: [88, 86, 70],
+      envGroundBot: [48, 49, 42],
       cloudTop: [0.99, 0.99, 1.0],
       cloudBase: [0.52, 0.60, 0.72],
       cloudRim: [1.0, 0.96, 0.88],
-      envIntensityCar: 1.25
+      envIntensityCar: 1.22
     },
     dusk: {
       id: 'dusk',
       label: 'Sunset Dusk',
       sunElevationDeg: 7,
       sunAzimuthDeg: -74,
-      sunColor: 0xffa86a,
-      sunIntensity: 2.15,
-      hemiSkyColor: 0x556ea6,
-      hemiGroundColor: 0x3b312a,
-      hemiIntensity: 0.66,
-      fogColor: 0xa67e72,
+      sunColor: 0xffad72,
+      sunIntensity: 2.12,
+      hemiSkyColor: 0x5872a8,
+      hemiGroundColor: 0x3b322b,
+      hemiIntensity: 0.68,
+      fogColor: 0xa68074,
       skyBgColor: 0x4b5c82,
       horizonSkirtColor: 0x16253b,
       fogDensityClear: 0.000028,
-      exposure: 1.04,
-      twilightBoost: 0.92,
+      exposure: 1.02,
+      whiteBalanceTempK: 5000,
+      twilightBoost: 0.90,
       dayRatioFloor: 0.44,
-      envZenith: [16, 26, 64],
-      envMidSky: [64, 72, 118],
-      envHorizon: [238, 142, 92],
-      envHorizonGlow: [255, 178, 114],
-      envGroundTop: [68, 56, 46],
-      envGroundBot: [32, 29, 26],
-      cloudTop: [0.98, 0.72, 0.54],
-      cloudBase: [0.28, 0.30, 0.44],
-      cloudRim: [1.0, 0.56, 0.28],
-      envIntensityCar: 1.30
+      envZenith: [18, 28, 66],
+      envMidSky: [66, 74, 118],
+      envHorizon: [232, 144, 96],
+      envHorizonGlow: [250, 178, 118],
+      envGroundTop: [68, 56, 48],
+      envGroundBot: [34, 30, 28],
+      cloudTop: [0.96, 0.73, 0.56],
+      cloudBase: [0.30, 0.32, 0.45],
+      cloudRim: [0.98, 0.58, 0.30],
+      envIntensityCar: 1.26
     },
     night: {
       id: 'night',
       label: 'Starlight Night',
       sunElevationDeg: -16,
       sunAzimuthDeg: 110,
-      sunColor: 0x8bb0e0,
-      sunIntensity: 0.32,
-      hemiSkyColor: 0x1e3054,
-      hemiGroundColor: 0x14161e,
-      hemiIntensity: 0.26,
-      fogColor: 0x0b1220,
-      skyBgColor: 0x060b16,
+      sunColor: 0x8fb4e2,
+      sunIntensity: 0.34,
+      hemiSkyColor: 0x203256,
+      hemiGroundColor: 0x161820,
+      hemiIntensity: 0.28,
+      fogColor: 0x0c1422,
+      skyBgColor: 0x070c18,
       horizonSkirtColor: 0x08101c,
       fogDensityClear: 0.000032,
-      exposure: 0.98,
+      exposure: 0.99,
+      whiteBalanceTempK: 6500,
       twilightBoost: 0.0,
       dayRatioFloor: 0.0,
-      envZenith: [5, 10, 24],
-      envMidSky: [12, 20, 42],
-      envHorizon: [34, 42, 62],
-      envHorizonGlow: [64, 52, 44],
-      envGroundTop: [20, 22, 28],
-      envGroundBot: [10, 12, 16],
+      envZenith: [6, 11, 26],
+      envMidSky: [14, 22, 44],
+      envHorizon: [36, 44, 64],
+      envHorizonGlow: [66, 54, 46],
+      envGroundTop: [22, 24, 30],
+      envGroundBot: [11, 13, 18],
       cloudTop: [0.16, 0.21, 0.32],
       cloudBase: [0.06, 0.09, 0.15],
       cloudRim: [0.34, 0.46, 0.68],
       envIntensityCar: 0.85
+    },
+    studio: {
+      id: 'studio',
+      label: 'Hangar Studio Softbox',
+      sunElevationDeg: 38,
+      sunAzimuthDeg: -32,
+      sunColor: 0xf6f8fc,
+      sunIntensity: 2.55,
+      hemiSkyColor: 0xb6c8dc,
+      hemiGroundColor: 0x464c54,
+      hemiIntensity: 0.92,
+      fogColor: 0x222c36,
+      skyBgColor: 0x1b242e,
+      horizonSkirtColor: 0x151e27,
+      fogDensityClear: 0.000008,
+      exposure: 1.03,
+      whiteBalanceTempK: 5800,
+      twilightBoost: 0.0,
+      dayRatioFloor: 0.92,
+      envZenith: [58, 68, 82],
+      envMidSky: [168, 182, 198],
+      envHorizon: [226, 232, 240],
+      envHorizonGlow: [242, 246, 250],
+      envGroundTop: [74, 80, 88],
+      envGroundBot: [42, 46, 52],
+      cloudTop: [0.95, 0.97, 1.0],
+      cloudBase: [0.55, 0.60, 0.66],
+      cloudRim: [0.98, 0.98, 1.0],
+      envIntensityCar: 1.32
     }
   };
 
   const PRESET_ORDER = ['golden_hour', 'crisp_day', 'dusk', 'night'];
+
+  function loadSavedVisualOptions() {
+    try {
+      const raw = root?.localStorage?.getItem(VISUAL_OPTIONS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return null;
+  }
+
+  function isBeginnerOrTutorialActive() {
+    try {
+      if (root?.SkyboundInput?.getMode?.() === 'simple') return true;
+      if (root?.SkyboundTutorial?.getState?.()?.active) return true;
+    } catch {}
+    return false;
+  }
+
+  function getDefaultVisualOptions() {
+    const conservative = isBeginnerOrTutorialActive();
+    return {
+      clouds: true,
+      particles: true,
+      sunBloom: !conservative,
+      motionBlur: false,
+      cameraShake: false
+    };
+  }
+
+  const savedOpts = loadSavedVisualOptions();
+  const initialOpts = Object.assign(getDefaultVisualOptions(), savedOpts || {});
 
   const state = {
     initialized: false,
     preset: 'golden_hour',
     userLockedPreset: false,
     ctx: null,
+    lastFrame: null,
+    materialsRef: null,
     pmremGen: null,
     pmremRT: null,
     envCanvas: null,
@@ -131,11 +202,20 @@
     clouds: null,
     sunFlare: null,
     lastShadowMode: '',
+    lastShadowMapSize: 0,
     lastTimeHour: 13,
     frameCount: 0,
     lastShadowX: NaN,
     lastShadowY: NaN,
     lastShadowZ: NaN,
+    lastSnappedTarget: { x: 0, y: 0, z: 0, texelSize: 0 },
+    targetExposure: 1.02,
+    currentExposure: 1.02,
+    exposureOffsetEv: 0.0,
+    exposureInitialized: false,
+    highReflectionEnabled: true,
+    visualOptions: initialOpts,
+    userExplicitVisualOptions: Boolean(savedOpts),
     fpsAccum: 0,
     fpsFrames: 0,
     rollingFps: 60,
@@ -168,7 +248,108 @@
     return PRESETS[name] || PRESETS.golden_hour;
   }
 
-  // 1. Procedural 512x256 HDR-like Equirectangular Sky + Sun + Horizon + Earthy Ground Bounce + PMREM Bake
+  /**
+   * Spec §6 View-Dependent Wet Road / Runway Surface Parameters (NEVER a chrome/black mirror!).
+   * Roughness stays strictly >= 0.24 (0.24..0.38 when wet) with micro-roughness preserved so
+   * road lane markings and runway centerlines remain 100% legible in rain and night.
+   */
+  function getWetSurfaceParams(weather, viewCos = 0.45, rtOn = true) {
+    const w = String(weather || '0').toLowerCase();
+    const isStorm = w === 'storm';
+    const isWet = w === 'wet' || isStorm;
+    const cosTheta = clamp(Number.isFinite(viewCos) ? Math.abs(viewCos) : 0.45, 0.0, 1.0);
+    // Schlick grazing Fresnel (stronger near horizon, gentle looking straight down)
+    const fresnel = Math.pow(1.0 - cosTheta, 4.0);
+
+    if (!isWet) {
+      return {
+        isWet: false,
+        roughness: 0.88,
+        concreteRoughness: 0.91,
+        microRoughness: 0.44,
+        metalness: 0.0,
+        fresnel: Number((fresnel * 0.15).toFixed(4)),
+        envMapIntensity: rtOn ? 0.46 : 0.28,
+        concreteEnvIntensity: rtOn ? 0.40 : 0.24,
+        markingContrastMin: 0.96,
+        mirrorForbidden: true
+      };
+    }
+
+    const baseRough = isStorm ? 0.33 : 0.38;
+    const grazingRough = isStorm ? 0.24 : 0.27;
+    const roughness = clamp(lerp(baseRough, grazingRough, fresnel * 0.85), 0.24, 0.38);
+    const concreteRoughness = clamp(roughness + 0.03, 0.26, 0.38);
+    const envGain = rtOn && state.highReflectionEnabled
+      ? lerp(0.62, isStorm ? 1.24 : 1.12, fresnel)
+      : 0.44;
+
+    return {
+      isWet: true,
+      roughness: Number(roughness.toFixed(4)),
+      concreteRoughness: Number(concreteRoughness.toFixed(4)),
+      microRoughness: 0.26,
+      metalness: 0.0,
+      fresnel: Number(fresnel.toFixed(4)),
+      envMapIntensity: Number(envGain.toFixed(4)),
+      concreteEnvIntensity: Number((envGain * 0.88).toFixed(4)),
+      markingContrastMin: 0.92,
+      mirrorForbidden: true
+    };
+  }
+
+  /**
+   * Spec §6 Texel-Aligned Directional Shadow Frustum Snapping in Light Space.
+   * Eliminates shadow swimming/shimmering on aircraft wheels, car tires, and highway guardrails.
+   */
+  function snapShadowFrustumTexel(anchor, sunDir, halfExtent, shadowMapSize) {
+    const half = Math.max(20, Number(halfExtent) || 135);
+    const mapSize = Math.max(256, Number(shadowMapSize) || 1024);
+    const texelSize = (half * 2) / mapSize;
+
+    const px = Number(anchor?.x) || 0;
+    const py = Number(anchor?.y) || 0;
+    const pz = Number(anchor?.z) || 0;
+
+    let lx = Number(sunDir?.x) || -0.5;
+    let ly = Number(sunDir?.y) || 0.6;
+    let lz = Number(sunDir?.z) || -0.3;
+    const lLen = Math.hypot(lx, ly, lz) || 1;
+    lx /= lLen; ly /= lLen; lz /= lLen;
+
+    // Build stable orthonormal basis (right, up, forward=L)
+    const upRefX = 0;
+    const upRefY = Math.abs(ly) > 0.94 ? 0 : 1;
+    const upRefZ = Math.abs(ly) > 0.94 ? 1 : 0;
+
+    let rx = upRefY * lz - upRefZ * ly;
+    let ry = upRefZ * lx - upRefX * lz;
+    let rz = upRefX * ly - upRefY * lx;
+    const rLen = Math.hypot(rx, ry, rz) || 1;
+    rx /= rLen; ry /= rLen; rz /= rLen;
+
+    const ux = ly * rz - lz * ry;
+    const uy = lz * rx - lx * rz;
+    const uz = lx * ry - ly * rx;
+
+    const u = px * rx + py * ry + pz * rz;
+    const v = px * ux + py * uy + pz * uz;
+    const w = px * lx + py * ly + pz * lz;
+
+    const uSnap = Math.round(u / texelSize) * texelSize;
+    const vSnap = Math.round(v / texelSize) * texelSize;
+    const depthStep = texelSize * 2.0;
+    const wSnap = Math.round(w / depthStep) * depthStep;
+
+    return {
+      x: rx * uSnap + ux * vSnap + lx * wSnap,
+      y: ry * uSnap + uy * vSnap + ly * wSnap,
+      z: rz * uSnap + uz * vSnap + lz * wSnap,
+      texelSize
+    };
+  }
+
+  // 1. Procedural 512x256 HDR-like Equirectangular Sky + Sun + Horizon + Balanced Taiwan Ground Bounce
   function ensureEnvCanvas() {
     if (state.envCanvas) return state.envCanvas;
     if (typeof document === 'undefined' || !document.createElement) return null;
@@ -208,9 +389,20 @@
     ink.fillStyle = grad;
     ink.fillRect(0, 0, w, h);
 
+    if (presetCfg.id === 'studio') {
+      // Studio overhead softbox strips for crisp fuselage/wheel/glass inspection comparisons
+      ink.fillStyle = 'rgba(248,252,255,0.68)';
+      for (let i = 0; i < 4; i++) {
+        ink.fillRect(36 + i * 124, Math.round(h * 0.14), 76, Math.round(h * 0.10));
+      }
+      ink.fillStyle = 'rgba(210,226,245,0.34)';
+      ink.fillRect(0, Math.round(h * 0.36), w, Math.round(h * 0.07));
+      return true;
+    }
+
     // Subtle sunlit cumulus wisps in upper-horizon sky band for realistic car/aircraft reflections
     if (!fog && presetCfg.id !== 'night') {
-      const wispAlpha = storm ? 0.14 : 0.24;
+      const wispAlpha = storm ? 0.14 : 0.22;
       const wispCol = presetCfg.id === 'dusk' ? `rgba(255,194,142,${wispAlpha})` : `rgba(255,244,226,${wispAlpha})`;
       ink.fillStyle = wispCol;
       for (let i = 0; i < 14; i++) {
@@ -243,7 +435,6 @@
         const sx = u * w + offset;
         const sy = v * h;
 
-        // Wide warm atmospheric scattering halo
         const haloR = h * (isNight ? 0.24 : 0.48);
         const halo = ink.createRadialGradient(sx, sy, 1, sx, sy, haloR);
         if (isNight) {
@@ -260,7 +451,6 @@
         ink.fillStyle = halo;
         ink.fillRect(sx - haloR, sy - haloR, haloR * 2, haloR * 2);
 
-        // Tight specular sun disc hotspot for crisp metallic car/aircraft highlights
         if (!isNight && !storm && !fog) {
           const coreR = h * 0.065;
           const core = ink.createRadialGradient(sx, sy, 0.5, sx, sy, coreR);
@@ -281,6 +471,7 @@
     const canvas = ensureEnvCanvas();
     if (!canvas) return null;
 
+    const effectiveRt = Boolean(rtOn && state.highReflectionEnabled);
     const dir = sunDir || { x: -0.5, y: 0.4, z: -0.3 };
     const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
     const key = [
@@ -289,16 +480,16 @@
       Math.round((dir.y / len) * 20),
       Math.round((dir.z / len) * 20),
       weather || '0',
-      rtOn ? 1 : 0
+      effectiveRt ? 1 : 0
     ].join('|');
 
     if (key === state.lastEnvKey && (state.pmremRT || state.envTex)) {
       const activeEnv = state.pmremRT ? state.pmremRT.texture : state.envTex;
-      if (scene.environment !== activeEnv) scene.environment = activeEnv;
-      return activeEnv;
+      scene.environment = state.highReflectionEnabled ? activeEnv : null;
+      return scene.environment;
     }
 
-    if (!paintProceduralEquirectSky(canvas, presetCfg, sunDir, weather, rtOn)) return null;
+    if (!paintProceduralEquirectSky(canvas, presetCfg, sunDir, weather, effectiveRt)) return null;
     state.lastEnvKey = key;
 
     if (!state.envTex) {
@@ -324,19 +515,19 @@
         if (nextRT && nextRT.texture) {
           if (state.pmremRT) state.pmremRT.dispose();
           state.pmremRT = nextRT;
-          scene.environment = nextRT.texture;
-          return nextRT.texture;
+          scene.environment = state.highReflectionEnabled ? nextRT.texture : null;
+          return scene.environment;
         }
       } catch (_err) {
         // Clean fallback to equirectangular CanvasTexture in headless/low-mem WebGL
       }
     }
 
-    scene.environment = state.envTex;
-    return state.envTex;
+    scene.environment = state.highReflectionEnabled ? state.envTex : null;
+    return scene.environment;
   }
 
-  // 2. Photorealistic Volumetric Sunlit Cumulus Cloud Banks (1,600m - 3,400m) via single-draw InstancedMesh
+  // 2. Volumetric Sunlit Cumulus Cloud Banks (1,600m - 3,400m) via single-draw InstancedMesh
   function createVolumetricCloudBanks(THREE, scene) {
     if (
       !THREE || !scene ||
@@ -349,7 +540,6 @@
       return null;
     }
 
-    // Soft multi-lobe cumulus puff alpha/heightmap canvas texture (256x256)
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const ctx = c.getContext && c.getContext('2d');
@@ -395,14 +585,13 @@
     const geo = new THREE.PlaneGeometry(1, 1);
     const aCenter = new Float32Array(TOTAL * 3);
     const aScale = new Float32Array(TOTAL * 2);
-    const aLobe = new Float32Array(TOTAL * 2); // x = vertical lit bias [0..1], y = random opacity factor
+    const aLobe = new Float32Array(TOTAL * 2);
 
     const banks = [];
     let idx = 0;
     for (let b = 0; b < BANK_COUNT; b++) {
       const bx = (rand() - 0.5) * SPAN;
       const bz = (rand() - 0.5) * SPAN;
-      // Realistic MSFS 2024 cumulus deck between 1,600m and 3,400m
       const by = 1650 + rand() * 1700;
       const bankW = 1400 + rand() * 2200;
       const bankH = 420 + rand() * 680;
@@ -494,7 +683,6 @@
           float alpha = tex.a * uOpacity * vLobeAlpha * edgeFade;
           if (alpha < 0.015) discard;
 
-          // Volumetric top-to-bottom sunlit shading + golden-hour silver lining
           float verticalLit = clamp(vUv.y * 0.72 + vLobeLit * 0.42 - 0.08, 0.0, 1.0);
           vec3 viewDir = normalize(vWorldPos - uCamPos);
           float sunAlign = max(0.0, dot(viewDir, normalize(uSunDir)));
@@ -503,7 +691,6 @@
           vec3 col = mix(uBaseColor, uTopColor, smoothstep(0.12, 0.88, verticalLit));
           col += uRimColor * silverLining * (0.45 + 0.55 * verticalLit);
 
-          // Aerial perspective blend into horizon haze
           float haze = smoothstep(10500.0, 27500.0, vCamDist) * 0.62;
           col = mix(col, uFogColor, haze);
 
@@ -559,7 +746,7 @@
         uniforms.uTopColor.value.setRGB(top[0] * dim, top[1] * dim, top[2] * dim);
         uniforms.uBaseColor.value.setRGB(base[0] * dim, base[1] * dim, base[2] * dim);
         uniforms.uRimColor.value.setRGB(rim[0] * (storm ? 0.25 : 1.0), rim[1] * (storm ? 0.25 : 1.0), rim[2] * (storm ? 0.25 : 1.0));
-        uniforms.uOpacity.value = storm ? 0.86 : cloudsWeather ? 0.80 : fog ? 0.45 : presetCfg.id === 'night' ? 0.36 : 0.68;
+        uniforms.uOpacity.value = storm ? 0.84 : cloudsWeather ? 0.78 : fog ? 0.42 : presetCfg.id === 'night' ? 0.34 : 0.66;
 
         const stepDt = Math.min(0.1, Math.max(0, dt || 0.016));
         const cx = camPos.x;
@@ -570,7 +757,6 @@
           bank.bx += bank.driftSpeed * stepDt;
           bank.bz += bank.driftSpeed * 0.32 * stepDt;
 
-          // Wrap seamlessly around player position
           let dx = bank.bx - cx;
           let dz = bank.bz - cz;
           if (dx > HALF) bank.bx -= SPAN;
@@ -592,7 +778,17 @@
     };
   }
 
-  // 3. Apply Photorealistic GTA 6 / MSFS 2024 Lighting, Tone Mapping, Aerial Fog & PMREM IBL
+  function computeTargetExposure(cfg, weather, rtOn) {
+    const storm = weather === 'storm';
+    const fog = weather === 'fog';
+    const wet = weather === 'wet';
+    const weatherExpOffset = storm ? -0.04 : fog ? -0.025 : wet ? -0.015 : 0.0;
+    const evMultiplier = Math.pow(2, clamp(state.exposureOffsetEv, -1.5, 1.5));
+    const raw = (cfg.exposure + weatherExpOffset + (rtOn ? 0.0 : -0.03)) * evMultiplier;
+    return clamp(raw, 0.72, 1.65);
+  }
+
+  // 3. Apply Balanced Cross-Scene Lighting, Smooth Tone Mapping, Wet Road Fresnel & PMREM IBL
   function applyEnvironment(params) {
     if (!params) return null;
     const {
@@ -601,8 +797,16 @@
       hour, weather, rtOn, materials
     } = params;
 
-    // Infer preset from time-of-day only if the user hasn't manually locked a preset
-    // and the time differs from the default 13:00 initial value
+    if (materials) state.materialsRef = materials;
+    if (state.ctx) {
+      if (THREE && !state.ctx.THREE) state.ctx.THREE = THREE;
+      if (renderer && !state.ctx.renderer) state.ctx.renderer = renderer;
+      if (scene && !state.ctx.scene) state.ctx.scene = scene;
+      if (sunlight && !state.ctx.sunlight) state.ctx.sunlight = sunlight;
+      if (ambient && !state.ctx.ambient) state.ctx.ambient = ambient;
+      if (sunDirection && !state.ctx.sunDirection) state.ctx.sunDirection = sunDirection;
+    }
+
     if (!state.userLockedPreset && typeof hour === 'number' && isFinite(hour)) {
       if (hour < 5.5 || hour >= 19.25) {
         state.preset = 'night';
@@ -611,7 +815,6 @@
       } else if (Math.abs(hour - 13) > 0.05) {
         state.preset = (hour >= 15.2 || hour <= 8.8) ? 'golden_hour' : 'crisp_day';
       }
-      // When hour === 13 (default initial load), keep rich late-afternoon 'golden_hour' default!
       state.lastTimeHour = hour;
     }
 
@@ -620,9 +823,8 @@
     const fog = weather === 'fog';
     const wet = weather === 'wet' || storm;
     const clouds = weather === 'clouds';
-    const weatherStrength = storm ? 0.28 : fog ? 0.45 : wet ? 0.66 : clouds ? 0.88 : 1.0;
+    const weatherStrength = storm ? 0.30 : fog ? 0.46 : wet ? 0.68 : clouds ? 0.88 : 1.0;
 
-    // Compute sun direction from preset elevation & azimuth for rich golden-hour raking shadows
     const elevRad = (cfg.sunElevationDeg * Math.PI) / 180;
     const azRad = (cfg.sunAzimuthDeg * Math.PI) / 180;
     const dist = 920;
@@ -632,7 +834,6 @@
 
     if (sunDirection) {
       if (cfg.id === 'night') {
-        // Moon shadow direction overhead
         sunDirection.set(-380, 620, 260);
       } else {
         sunDirection.set(sx, Math.max(95, sy), sz);
@@ -641,17 +842,24 @@
 
     const dayRatio = cfg.id === 'night' ? 0.02 : cfg.id === 'dusk' ? 0.48 : cfg.id === 'golden_hour' ? 0.86 : 1.0;
 
-    // ACES Filmic Tone Mapping & Adaptive Exposure
+    // Smooth cross-scene exposure target (prevents sudden flashes across day/dusk/wet night)
+    state.targetExposure = computeTargetExposure(cfg, weather, rtOn);
+    if (!state.exposureInitialized) {
+      state.currentExposure = state.targetExposure;
+      state.exposureInitialized = true;
+    } else {
+      // Gentle initial step; remaining delta is smoothly interpolated per-frame in update()
+      state.currentExposure = lerp(state.currentExposure, state.targetExposure, 0.35);
+    }
+
     if (renderer && THREE) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      const weatherExpOffset = storm ? -0.06 : fog ? -0.04 : 0.0;
-      renderer.toneMappingExposure = clamp(cfg.exposure + weatherExpOffset + (rtOn ? 0.0 : -0.04), 0.90, 1.18);
+      renderer.toneMappingExposure = state.currentExposure;
       if (renderer.shadowMap) {
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       }
     }
 
-    // Warm Golden Key Sunlight + Balanced Cool Sky / Warm Earthy Ground HemisphereLight
     if (sunlight && THREE) {
       sunlight.color.setHex(cfg.sunColor);
       if (storm) sunlight.color.lerp(new THREE.Color(0xc2d4ea), 0.55);
@@ -665,10 +873,9 @@
         ambient.color.lerp(new THREE.Color(0x6c7f94), 0.5);
         ambient.groundColor.lerp(new THREE.Color(0x363d44), 0.5);
       }
-      ambient.intensity = cfg.hemiIntensity * (storm ? 0.72 : fog ? 0.90 : 1.0) * (rtOn ? 1.0 : 0.92);
+      ambient.intensity = cfg.hemiIntensity * (storm ? 0.76 : fog ? 0.92 : 1.0) * (rtOn ? 1.0 : 0.92);
     }
 
-    // Aerial-Perspective Fog & Sky Backdrop matching sun angle & weather
     if (scene && THREE) {
       if (scene.background && scene.background.setHex) {
         scene.background.setHex(cfg.skyBgColor);
@@ -691,7 +898,6 @@
       }
     }
 
-    // Sync Ocean Raytracing & Atmospheric Sky Uniforms so sky dome matches golden-hour sun & scattering!
     if (seaRayUniforms) {
       seaRayUniforms.dayRatio.value = dayRatio;
       if (sunDirection) seaRayUniforms.sunDir.value.copy(sunDirection).normalize();
@@ -702,28 +908,32 @@
       atmosphericSky.uniforms.twilight.value = Math.max(atmosphericSky.uniforms.twilight.value || 0, cfg.twilightBoost);
     }
 
-    // Tune PBR material envMapIntensity for metallic reflections without plastic glare
+    // View-dependent wet surface parameters: keeps roughness >= 0.24 so lane/runway markings stay crisp
+    const wetParams = getWetSurfaceParams(weather, 0.35, rtOn);
     if (materials) {
-      if (materials.fuselage) materials.fuselage.envMapIntensity = rtOn ? 1.45 : 0.85;
-      if (materials.trim) materials.trim.envMapIntensity = rtOn ? 1.38 : 0.82;
-      if (materials.windowMat) materials.windowMat.envMapIntensity = rtOn ? 1.75 : 0.95;
+      const reflScale = state.highReflectionEnabled ? 1.0 : 0.25;
+      if (materials.fuselage) materials.fuselage.envMapIntensity = (rtOn ? 1.38 : 0.82) * reflScale;
+      if (materials.trim) materials.trim.envMapIntensity = (rtOn ? 1.32 : 0.80) * reflScale;
+      if (materials.windowMat) materials.windowMat.envMapIntensity = (rtOn ? 1.65 : 0.92) * reflScale;
       if (materials.asphalt) {
-        materials.asphalt.envMapIntensity = wet && rtOn ? 1.35 : 0.55;
+        materials.asphalt.roughness = wetParams.roughness;
+        materials.asphalt.metalness = 0.0;
+        materials.asphalt.envMapIntensity = wetParams.envMapIntensity * reflScale;
       }
       if (materials.concrete) {
-        materials.concrete.envMapIntensity = wet && rtOn ? 1.20 : 0.48;
+        materials.concrete.roughness = wetParams.concreteRoughness;
+        materials.concrete.metalness = 0.0;
+        materials.concrete.envMapIntensity = wetParams.concreteEnvIntensity * reflScale;
       }
     }
 
-    // Bake & apply PMREM HDR-like Environment Map
     const envMap = bakeEnvironmentMap(THREE, renderer, scene, cfg, sunDirection, weather, rtOn);
     if (renderer && renderer.shadowMap && renderer.shadowMap.enabled) {
       renderer.shadowMap.needsUpdate = true;
     }
-    return { dayRatio, envMap, preset: cfg.id };
+    return { dayRatio, envMap, preset: cfg.id, wetSurface: wetParams };
   }
 
-  // 2b. Lightweight Cinematic Golden-Hour Sun Disc & Anamorphic Lens Glow (1 Sprite, zero post-pass overhead)
   function createSunFlareSprite(THREE, scene) {
     if (!THREE || !scene || typeof THREE.Sprite !== 'function' || typeof THREE.SpriteMaterial !== 'function' || typeof document === 'undefined') {
       return null;
@@ -741,7 +951,6 @@
       g.addColorStop(1.0, 'rgba(255,168,94,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 256, 256);
-      // Subtle horizontal anamorphic cinematic streak
       const ag = ctx.createLinearGradient(0, 128, 256, 128);
       ag.addColorStop(0.0, 'rgba(255,220,160,0)');
       ag.addColorStop(0.35, 'rgba(255,232,188,0.14)');
@@ -760,7 +969,7 @@
       depthWrite: false,
       depthTest: true,
       fog: false,
-      opacity: 0.78
+      opacity: 0.72
     });
     const sprite = new THREE.Sprite(mat);
     sprite.name = 'GTA6 Sun Lens Glow';
@@ -773,9 +982,16 @@
   function init(ctx) {
     state.ctx = ctx || null;
     state.initialized = true;
+    if (!state.userExplicitVisualOptions) {
+      state.visualOptions = getDefaultVisualOptions();
+    }
     if (ctx && ctx.THREE && ctx.renderer && !ctx.renderer.instrumentOnly) {
       ctx.renderer.toneMapping = ctx.THREE.ACESFilmicToneMapping;
-      ctx.renderer.toneMappingExposure = PRESETS[state.preset].exposure;
+      const baseExp = getPresetConfig(state.preset).exposure;
+      state.targetExposure = baseExp;
+      state.currentExposure = baseExp;
+      state.exposureInitialized = true;
+      ctx.renderer.toneMappingExposure = baseExp;
       if (ctx.renderer.shadowMap) {
         ctx.renderer.shadowMap.type = ctx.THREE.PCFSoftShadowMap;
         ctx.renderer.shadowMap.autoUpdate = false;
@@ -791,9 +1007,16 @@
     return api;
   }
 
-  // Per-frame update: adaptive FPS guard + smart shadow refresh + volumetric cumulus drift + altitude fog
+  function estimateCameraRoadViewCos(camera) {
+    if (!camera || !camera.rotation) return 0.35;
+    // Approximate cos between camera forward ray and ground normal (0, 1, 0)
+    const pitch = Number(camera.rotation.x) || 0;
+    return clamp(Math.max(0.08, Math.abs(Math.sin(pitch))), 0.08, 0.98);
+  }
+
   function update(frame) {
     if (!state.initialized || !frame) return;
+    state.lastFrame = frame;
     const {
       renderer, camera, sunlight, sunDirection, scene, flight, dt, weather,
       quality, hangarMode, overviewActive, geActive, viewerX, viewerY, viewerZ
@@ -803,8 +1026,34 @@
     const cfg = getPresetConfig(state.preset);
     state.frameCount++;
 
-    // 0. Lightweight Adaptive FPS Guard (if rolling FPS < 28 for >= 2s, drop shadows to every 4th frame & halve clouds)
     const clampedDt = (typeof dt === 'number' && isFinite(dt) && dt > 0.001 && dt < 0.5) ? dt : 0.016;
+
+    // 0a. Smooth Cross-Scene Exposure Lerp (prevents sudden flashes across day/dusk/night/storm)
+    if (activeRenderer && !activeRenderer.instrumentOnly) {
+      state.targetExposure = computeTargetExposure(cfg, weather, true);
+      const expAlpha = 1 - Math.exp(-clampedDt * 2.8);
+      state.currentExposure = lerp(state.currentExposure, state.targetExposure, expAlpha);
+      activeRenderer.toneMappingExposure = state.currentExposure;
+    }
+
+    // 0b. Update view-dependent wet road Fresnel roughness dynamically so grazing views shimmer naturally without mirror artifacts
+    if (state.materialsRef && (weather === 'wet' || weather === 'storm')) {
+      const viewCos = estimateCameraRoadViewCos(camera);
+      const wp = getWetSurfaceParams(weather, viewCos, true);
+      const reflScale = state.highReflectionEnabled ? 1.0 : 0.25;
+      if (state.materialsRef.asphalt) {
+        state.materialsRef.asphalt.roughness = wp.roughness;
+        state.materialsRef.asphalt.metalness = 0.0;
+        state.materialsRef.asphalt.envMapIntensity = wp.envMapIntensity * reflScale;
+      }
+      if (state.materialsRef.concrete) {
+        state.materialsRef.concrete.roughness = wp.concreteRoughness;
+        state.materialsRef.concrete.metalness = 0.0;
+        state.materialsRef.concrete.envMapIntensity = wp.concreteEnvIntensity * reflScale;
+      }
+    }
+
+    // 0c. Lightweight Adaptive FPS Guard with hysteresis
     state.fpsAccum += clampedDt;
     state.fpsFrames++;
     if (state.fpsAccum >= 0.5) {
@@ -812,8 +1061,8 @@
       if (state.rollingFps < 28) {
         state.lowFpsSeconds += state.fpsAccum;
         state.highFpsSeconds = 0;
-        if (state.lowFpsSeconds >= 2.0) state.lowPerfMode = true;
-      } else if (state.rollingFps >= 38) {
+        if (state.lowFpsSeconds >= 2.5) state.lowPerfMode = true;
+      } else if (state.rollingFps >= 40) {
         state.highFpsSeconds += state.fpsAccum;
         state.lowFpsSeconds = 0;
         if (state.highFpsSeconds >= 3.0) state.lowPerfMode = false;
@@ -825,35 +1074,51 @@
       state.fpsFrames = 0;
     }
 
-    // 1. Crisp shadow frustum following player car (tight 135m) or aircraft (420m) + zero-lag throttled shadow bake
-    if (sunlight && sunDirection && camera && !hangarMode) {
-      const modeKey = geActive ? 'ground' : 'flight';
+    // 1. Texel-Aligned Near-Player Shadow Cascading / Snapping (eliminates wheel/tire/guardrail shadow swimming)
+    if (sunlight && sunDirection && camera) {
+      const modeKey = hangarMode ? 'hangar' : geActive ? 'ground' : 'flight';
+      const half = hangarMode ? 75 : geActive ? 135 : 420;
+      const shadowMapSize = sunlight.shadow?.mapSize?.width || sunlight.shadow?.mapSize?.x ||
+        (quality === 'high' || quality === 'ultra' ? 2048 : 1024);
+
       let forceShadowUpdate = false;
-      if (state.lastShadowMode !== modeKey && sunlight.shadow && sunlight.shadow.camera) {
-        const half = geActive ? 135 : 420;
+      if ((state.lastShadowMode !== modeKey || state.lastShadowMapSize !== shadowMapSize) && sunlight.shadow && sunlight.shadow.camera) {
         const sc = sunlight.shadow.camera;
         sc.left = -half;
         sc.right = half;
         sc.top = half;
         sc.bottom = -half;
-        sc.near = 10;
-        sc.far = geActive ? 1600 : 2100;
+        sc.near = 8;
+        sc.far = hangarMode ? 650 : geActive ? 1600 : 2100;
         sc.updateProjectionMatrix();
-        sunlight.shadow.bias = geActive ? -0.00025 : -0.00018;
-        sunlight.shadow.normalBias = geActive ? 0.045 : 0.08;
+        // Tuned bias & normalBias to eliminate both Peter-Panning (floating tire/gear shadow) and acne stripes
+        if (hangarMode) {
+          sunlight.shadow.bias = -0.00008;
+          sunlight.shadow.normalBias = 0.014;
+        } else if (geActive) {
+          sunlight.shadow.bias = -0.00012;
+          sunlight.shadow.normalBias = 0.018;
+        } else {
+          sunlight.shadow.bias = -0.00016;
+          sunlight.shadow.normalBias = 0.032;
+        }
         state.lastShadowMode = modeKey;
+        state.lastShadowMapSize = shadowMapSize;
         forceShadowUpdate = true;
       }
 
-      if (geActive) {
-        // Snap target to 1m grid near player vehicle/camera for rock-steady shadows
-        const tx = Math.round(camera.position.x);
-        const ty = Math.round(Math.max(0, camera.position.y - 4));
-        const tz = Math.round(camera.position.z);
-        sunlight.target.position.set(tx, ty, tz);
-        sunlight.position.copy(sunlight.target.position).add(sunDirection);
-      } else if (typeof viewerX === 'number' && typeof viewerZ === 'number') {
-        sunlight.target.position.set(viewerX, viewerY || 0, viewerZ);
+      if (!hangarMode) {
+        const anchor = geActive
+          ? { x: camera.position.x, y: Math.max(0, camera.position.y - 2.5), z: camera.position.z }
+          : {
+              x: typeof viewerX === 'number' ? viewerX : camera.position.x,
+              y: typeof viewerY === 'number' ? viewerY : 0,
+              z: typeof viewerZ === 'number' ? viewerZ : camera.position.z
+            };
+        const snapped = snapShadowFrustumTexel(anchor, sunDirection, half, shadowMapSize);
+        state.lastSnappedTarget = snapped;
+        sunlight.target.position.set(snapped.x, snapped.y, snapped.z);
+        sunlight.target.updateMatrixWorld?.();
         sunlight.position.copy(sunlight.target.position).add(sunDirection);
       }
 
@@ -866,27 +1131,29 @@
           ? (cx - state.lastShadowX) ** 2 + (cy - state.lastShadowY) ** 2 + (cz - state.lastShadowZ) ** 2
           : Infinity;
         const shadowCadence = state.lowPerfMode ? 4 : 2;
-        if (forceShadowUpdate || movedSq > 12.25 || (state.frameCount % shadowCadence === 0)) {
+        if (forceShadowUpdate || movedSq > 9.0 || (state.frameCount % shadowCadence === 0)) {
           activeRenderer.shadowMap.needsUpdate = true;
           state.lastShadowX = cx;
           state.lastShadowY = cy;
           state.lastShadowZ = cz;
         }
       }
-    } else if (activeRenderer && activeRenderer.shadowMap && activeRenderer.shadowMap.enabled && hangarMode) {
-      if (state.frameCount % 2 === 0) activeRenderer.shadowMap.needsUpdate = true;
     }
 
-    // 2. Altitude-adaptive aerial perspective fog density (clears gracefully at high cruise)
+    // 2. Altitude-adaptive aerial perspective fog density
     if (scene && scene.fog && weather !== 'storm' && weather !== 'fog' && weather !== 'wet') {
       const alt = Math.max(0, (flight && !geActive ? flight.y : camera ? camera.position.y : 0) || 0);
       const tAlt = clamp((alt - 1800) / 6800, 0, 1);
       scene.fog.density = lerp(cfg.fogDensityClear, 0.0000052, tAlt);
     }
 
-    // 3. Update volumetric cumulus cloud banks (1,600m - 3,400m) & golden-hour sun lens glow
+    // 3. Respect independent visual comfort options & never obscure takeoff tutorial / low-visibility prompts
+    const tutorialActive = Boolean(root?.SkyboundTutorial?.getState?.()?.active);
+    const allowSunBloom = Boolean(state.visualOptions.sunBloom) && !tutorialActive;
+    const allowClouds = Boolean(state.visualOptions.clouds);
+
     if (state.sunFlare && camera && sunDirection) {
-      const showSun = !hangarMode && cfg.id !== 'night' && weather !== 'storm' && weather !== 'fog';
+      const showSun = allowSunBloom && !hangarMode && cfg.id !== 'night' && cfg.id !== 'studio' && weather !== 'storm' && weather !== 'fog';
       state.sunFlare.sprite.visible = showSun;
       if (showSun) {
         const sl = Math.hypot(sunDirection.x, sunDirection.y, sunDirection.z) || 1;
@@ -895,11 +1162,12 @@
           camera.position.y + (sunDirection.y / sl) * 26000,
           camera.position.z + (sunDirection.z / sl) * 26000
         );
-        state.sunFlare.mat.opacity = weather === 'wet' ? 0.36 : cfg.id === 'dusk' ? 0.88 : 0.72;
+        state.sunFlare.mat.opacity = weather === 'wet' ? 0.34 : cfg.id === 'dusk' ? 0.80 : 0.66;
       }
     }
+
     if (state.clouds && camera) {
-      const showClouds = !hangarMode && !overviewActive && quality !== 'low';
+      const showClouds = allowClouds && !hangarMode && !overviewActive && quality !== 'low' && cfg.id !== 'studio';
       state.clouds.update(
         camera.position,
         dt,
@@ -911,6 +1179,105 @@
         state.lowPerfMode
       );
     }
+
+    // Optional particle suppression if user disabled particles in visual comfort options
+    if (scene && state.visualOptions.particles === false && (state.frameCount % 15 === 1)) {
+      for (const child of scene.children || []) {
+        if (child && child.name && /Rain|Snow|Spray|Particle|Contrail/i.test(child.name)) {
+          child.visible = false;
+        }
+      }
+    }
+  }
+
+  function setVisualOptions(partial = {}) {
+    if (!partial || typeof partial !== 'object') return getVisualOptions();
+    const keys = ['clouds', 'particles', 'sunBloom', 'motionBlur', 'cameraShake'];
+    for (const k of keys) {
+      if (typeof partial[k] === 'boolean') {
+        state.visualOptions[k] = partial[k];
+        state.userExplicitVisualOptions = true;
+      }
+    }
+    try {
+      root?.localStorage?.setItem(VISUAL_OPTIONS_KEY, JSON.stringify(state.visualOptions));
+    } catch {}
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.motionBlur = state.visualOptions.motionBlur ? '1' : '0';
+      document.body.dataset.cameraShake = state.visualOptions.cameraShake ? '1' : '0';
+    }
+    if (state.clouds) state.clouds.mesh.visible = Boolean(state.visualOptions.clouds);
+    if (state.sunFlare && !state.visualOptions.sunBloom) state.sunFlare.sprite.visible = false;
+    return getVisualOptions();
+  }
+
+  function getVisualOptions() {
+    return { ...state.visualOptions };
+  }
+
+  function setExposureOffset(ev = 0) {
+    state.exposureOffsetEv = clamp(Number(ev) || 0, -1.5, 1.5);
+    const cfg = getPresetConfig(state.preset);
+    const weather = state.lastFrame?.weather || '0';
+    state.targetExposure = computeTargetExposure(cfg, weather, true);
+    state.currentExposure = state.targetExposure;
+    const activeRenderer = state.lastFrame?.renderer || state.ctx?.renderer;
+    if (activeRenderer && !activeRenderer.instrumentOnly) {
+      activeRenderer.toneMappingExposure = state.currentExposure;
+    }
+    return state.currentExposure;
+  }
+
+  function getExposureState() {
+    return {
+      preset: state.preset,
+      targetExposure: Number(state.targetExposure.toFixed(4)),
+      currentExposure: Number(state.currentExposure.toFixed(4)),
+      exposureOffsetEv: Number(state.exposureOffsetEv.toFixed(3)),
+      whiteBalanceTempK: getPresetConfig(state.preset).whiteBalanceTempK || 5800
+    };
+  }
+
+  function setHighReflection(enabled) {
+    state.highReflectionEnabled = Boolean(enabled);
+    state.lastEnvKey = '';
+    const scene = state.lastFrame?.scene || state.ctx?.scene;
+    const renderer = state.lastFrame?.renderer || state.ctx?.renderer;
+    const THREE = state.ctx?.THREE || root?.THREE;
+    if (scene && renderer && THREE) {
+      bakeEnvironmentMap(
+        THREE,
+        renderer,
+        scene,
+        getPresetConfig(state.preset),
+        state.lastFrame?.sunDirection || state.ctx?.sunDirection,
+        state.lastFrame?.weather || '0',
+        state.highReflectionEnabled
+      );
+    }
+    if (state.ctx && typeof state.ctx.onPresetChange === 'function') {
+      try { state.ctx.onPresetChange(state.preset); } catch {}
+    }
+    return state.highReflectionEnabled;
+  }
+
+  function getSceneContext() {
+    return {
+      THREE: state.ctx?.THREE || root?.THREE || null,
+      renderer: state.lastFrame?.renderer || state.ctx?.renderer || null,
+      scene: state.lastFrame?.scene || state.ctx?.scene || null,
+      camera: state.lastFrame?.camera || null,
+      sunlight: state.lastFrame?.sunlight || state.ctx?.sunlight || null,
+      sunDirection: state.lastFrame?.sunDirection || state.ctx?.sunDirection || null,
+      ambient: state.ctx?.ambient || null,
+      flight: state.lastFrame?.flight || null,
+      weather: state.lastFrame?.weather || '0',
+      quality: state.lastFrame?.quality || 'auto',
+      hangarMode: Boolean(state.lastFrame?.hangarMode),
+      overviewActive: Boolean(state.lastFrame?.overviewActive),
+      geActive: Boolean(state.lastFrame?.geActive),
+      materials: state.materialsRef || null
+    };
   }
 
   function setPreset(name) {
@@ -924,6 +1291,10 @@
     return state.preset;
   }
 
+  function unlockPresetAutoTime() {
+    state.userLockedPreset = false;
+  }
+
   function getPreset() {
     return state.preset;
   }
@@ -935,6 +1306,7 @@
   }
 
   function getActiveEnvMap() {
+    if (!state.highReflectionEnabled) return null;
     return state.pmremRT ? state.pmremRT.texture : state.envTex;
   }
 
@@ -943,7 +1315,10 @@
       rollingFps: Math.round(state.rollingFps),
       lowPerfMode: state.lowPerfMode,
       shadowCadence: state.lowPerfMode ? 4 : 2,
-      cloudPuffs: state.clouds ? state.clouds.mesh.count : 0
+      cloudPuffs: state.clouds ? state.clouds.mesh.count : 0,
+      snappedShadowTexelM: Number((state.lastSnappedTarget.texelSize || 0).toFixed(4)),
+      currentExposure: Number(state.currentExposure.toFixed(4)),
+      highReflectionEnabled: state.highReflectionEnabled
     };
   }
 
@@ -954,11 +1329,20 @@
     applyEnvironment,
     update,
     setPreset,
+    unlockPresetAutoTime,
     getPreset,
     cyclePreset,
     getActiveEnvMap,
     getPerformanceState,
-    paintProceduralEquirectSky
+    paintProceduralEquirectSky,
+    getWetSurfaceParams,
+    snapShadowFrustumTexel,
+    setVisualOptions,
+    getVisualOptions,
+    setExposureOffset,
+    getExposureState,
+    setHighReflection,
+    getSceneContext
   };
 
   if (typeof root !== 'undefined' && root) {

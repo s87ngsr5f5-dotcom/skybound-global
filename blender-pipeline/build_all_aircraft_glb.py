@@ -224,7 +224,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "f35a": _spec(
         "f35a", "F-35A Lightning II", "fighter", "fighter",
-        15.67, 10.70, 4.38, 1, "jet", "mid", "twin_canted", "tricycle",
+        15.67, 10.668, 4.38, 1, "jet", "mid", "twin_canted", "tricycle",
         LIV_STEALTH_F35,
         features=("diamond_chine", "dsi_intakes", "serrated_nozzle", "bubble_canopy"),
         fuselage_radius=0.92,
@@ -657,7 +657,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "c208": _spec(
         "c208", "Cessna 208B Grand Caravan", "regional", "regional_biz",
-        12.67, 15.88, 4.53, 1, "turboprop", "high", "conventional", "fixed_tricycle",
+        12.67, 15.875, 4.521, 1, "turboprop", "high", "conventional", "fixed_tricycle",
         LIV_GA_CLASSIC,
         features=("strut_braced", "cargo_pod"),
         fuselage_radius=0.88,
@@ -739,7 +739,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     # =========================================================================
     "c172s": _spec(
         "c172s", "Cessna 172S", "ga", "ga_trainer",
-        8.28, 11.00, 2.72, 1, "piston", "high", "conventional", "fixed_tricycle",
+        326 * .0254, 433 * .0254, 107 * .0254, 1, "piston", "high", "conventional", "fixed_tricycle",
         LIV_GA_CLASSIC,
         features=("strut_braced",),
         fuselage_radius=0.62,
@@ -747,7 +747,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "c152": _spec(
         "c152", "Cessna 152", "ga", "ga_trainer",
-        7.34, 10.16, 2.59, 1, "piston", "high", "conventional", "fixed_tricycle",
+        289 * .0254, 400 * .0254, 102 * .0254, 1, "piston", "high", "conventional", "fixed_tricycle",
         LIV_GA_CLASSIC,
         features=("strut_braced",),
         fuselage_radius=0.56,
@@ -755,7 +755,7 @@ AIRCRAFT_CATALOG: Dict[str, Dict[str, Any]] = {
     ),
     "c182": _spec(
         "c182", "Cessna 182T", "ga", "ga_trainer",
-        8.84, 10.97, 2.84, 1, "piston", "high", "conventional", "fixed_tricycle",
+        348 * .0254, 432 * .0254, 112 * .0254, 1, "piston", "high", "conventional", "fixed_tricycle",
         LIV_GA_CLASSIC,
         features=("strut_braced",),
         fuselage_radius=0.66,
@@ -1039,14 +1039,16 @@ class MaterialLibrary:
         self.accent = create_pbr_material("Mat_Accent", liv["accent"], 0.15, p_rough, p_coat * 0.6)
         self.belly = create_pbr_material("Mat_Belly", liv["belly"], 0.16, p_rough + 0.08, p_coat * 0.4)
         self.radome = create_pbr_material("Mat_Radome", liv["radome"], 0.04, 0.48, 0.1)
+        # These two cabins have solid exterior lofts beneath their glazing.
+        cabin_glass = spec["id"] in ("c152", "c172s", "c182")
         self.glass = create_pbr_material(
             "Mat_Glass",
             liv["glass"],
             metallic=0.18,
             roughness=0.06,
             coat=0.9,
-            alpha=0.58,
-            transmission=0.35,
+            alpha=0.82 if cabin_glass else 0.58,
+            transmission=0.0 if cabin_glass else 0.35,
         )
         self.chrome = create_pbr_material("Mat_Chrome", _rgb("#cfd6dc"), metallic=0.92, roughness=0.18)
         self.titanium = create_pbr_material("Mat_Titanium_Hot", _rgb("#535861"), metallic=0.88, roughness=0.34)
@@ -2159,6 +2161,8 @@ def create_turkey_feather_nozzle(
 
 # Manufacturer planning dimensions: main track, wheelbase, main/nose tire diameters (m).
 GEAR_FOOTPRINTS = {
+    # 208B: published track; wheelbase and diameters traced from Textron three-view.
+    "c208": (3.556, 3.86, .50, .42),
     "c17": (8.35, 20.06, 1.2700, 1.0160),
     "an124": (8.84, 24.50, 1.2700, 1.1200),
     "md11f": (10.67, 24.61, 1.3716, 1.0160),
@@ -2206,6 +2210,7 @@ B737_WHEEL_LAYOUT = (0.4191, 0.19685, 0.86, None, 0.41)
 A320_WHEEL_LAYOUT = (0.4318, 0.22352, 0.927, None, 0.500)
 B767_WHEEL_LAYOUT = (0.4572, 0.3556, 1.14, 1.42, 0.64)
 WHEEL_LAYOUTS = {
+    "c208": (.19, .18, 0.0, 0.0, 0.0),
     "c17": (0.5334, 0.4064, 1.38, 1.50, 0.72),
     "an124": (0.5100, 0.4500, 1.25, 1.55, 0.78),
     "md11f": (0.5334, 0.3937, 1.3716, 1.6256, 0.6858),
@@ -2527,6 +2532,23 @@ def build_landing_gear_system(
         for sx in (-1, 1):
             add_strut_unit(sx * main_track, main_y, z_belly + 0.18, tire_r, pairs_along_y=1, dual_x=False)
 
+    elif spec["id"] == "c208":
+        add_strut_unit(0.0, nose_y, z_belly + .38, nose_r, dual_x=False)
+        # Tapered spring legs sweep down and out to the single-wheel main axles.
+        for side in (-1, 1):
+            spring = [
+                (fus_r * .48, .28, main_y + .12, z_belly + .34, .18, 0.0),
+                (fus_r * 1.16, .24, main_y + .11, z_belly + .29, .18, 0.0),
+                (main_track - .082, .13, main_y + .065, tire_r + .035, .27, 0.0),
+            ]
+            build_airfoil_wing(bm_gear, spring, side=side, naca_camber=0.0, mat_idx=1)
+            bm_add_cylinder(
+                bm_gear, (side * (main_track - .13), main_y, tire_r),
+                (side * main_track, main_y, tire_r), .047, .041, segments=10, mat_idx=0,
+            )
+            width = wheel_layout[0] / spec["turbofan_radial_fit"][0] if wheel_layout else tire_r * .76
+            bm_add_tire(bm_tires, (side * main_track, main_y, tire_r), tire_r, width, mat_idx=0)
+
     elif gtype in ("fixed_tricycle", "wheel_pants"):
         # GA & utility fixed gear (optional aerodynamic wheel pants)
         pants = (gtype == "wheel_pants")
@@ -2570,6 +2592,9 @@ def build_landing_gear_system(
 # =============================================================================
 # 6. CLASS 1 BUILDER — FIGHTERS & JET TRAINERS (20 AIRCRAFT)
 # =============================================================================
+
+F35A_TAIL_SPAN = 6.86  # Lockheed Martin F-35 Fast Facts, March 2021
+
 
 def build_fighter_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     ac_id = spec["id"]
@@ -2694,12 +2719,23 @@ def build_fighter_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     if t_type != "tailless":
         h_span = half_s * (0.48 if ac_id != "f104g" else 0.52)
         h_z = (z_fus + rzt_mid * 0.55 + fin_h * 0.94) if t_type == "t_tail" else (z_fus - 0.04)
+        if ac_id == "f35a":
+            bm_tail = bmesh.new()
         for sx in (-1, 1):
-            ht_st = [
-                (rx_mid * 0.55 if t_type != "t_tail" else 0.05, L * 0.14, -L * 0.30, h_z, 0.05, 0.0),
-                (h_span, L * 0.055, -L * 0.41, h_z - (0.14 if t_type != "t_tail" else 0.0), 0.04, 0.0),
-            ]
-            build_airfoil_wing(bm_fus, ht_st, side=sx, naca_camber=0.0, mat_idx=1)
+            if ac_id == "f35a":
+                ht_st = [
+                    (rx_mid * .63, L * .213, -L * .276, h_z, .045, 0.0),
+                    (F35A_TAIL_SPAN * .5, L * .088, -L * .377, h_z - .10, .038, 0.0),
+                ]
+                build_airfoil_wing(bm_tail, ht_st, side=sx, naca_camber=0.0, mat_idx=0)
+            else:
+                ht_st = [
+                    (rx_mid * 0.55 if t_type != "t_tail" else 0.05, L * 0.14, -L * 0.30, h_z, 0.05, 0.0),
+                    (h_span, L * 0.055, -L * 0.41, h_z - (0.14 if t_type != "t_tail" else 0.0), 0.04, 0.0),
+                ]
+                build_airfoil_wing(bm_fus, ht_st, side=sx, naca_camber=0.0, mat_idx=1)
+        if ac_id == "f35a":
+            finalize_mesh_object("Horizontal_Stabilizer", bm_tail, [mats.secondary], smooth=True)
 
     # Ventral fins (F-16, F-14, Su-27, F-104G)
     if "ventral_fins" in feats:
@@ -2731,6 +2767,10 @@ def build_fighter_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     can_len = L * (0.28 if "tandem_canopy" in feats else 0.21)
     can_y = L * (0.16 if "tandem_canopy" in feats else 0.20)
     can_z = z_fus + rzt_mid * 0.78
+    if ac_id == "f35a":
+        can_y = L * .282
+        can_len = L * .201
+        can_z = z_fus + rzt_mid * .69
     bm_add_ellipsoid(bm_can, (0.0, can_y, can_z), (rx_mid * 0.48, can_len * 0.55, rzt_mid * 0.62), u_segs=20, v_rings=12, mat_idx=0)
     # Dark cockpit tub & ejection seat headrest inside canopy
     bm_add_box(bm_can, (0.0, can_y - can_len * 0.05, can_z - rzt_mid * 0.15), (rx_mid * 0.42, can_len * 0.62, rzt_mid * 0.32), mat_idx=1)
@@ -2795,6 +2835,13 @@ def build_fighter_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
                 w_st = [
                     (rx_mid * 0.82, L * 0.19, L * 0.02, w_z, 0.036, 0.0),
                     (half_s, L * 0.095, -L * 0.04, w_z - 0.36, 0.032, 0.0),
+                ]
+            elif ac_id == "f35a":
+                # Planform stations traced proportionally from the manufacturer's top view.
+                w_st = [
+                    (rx_mid * .85, L * .337, L * .041, w_z, .052, 0.0),
+                    (half_s * .46, L * .265, -.033 * L, w_z - .02, .049, 0.0),
+                    (half_s, L * .094, -L * .140, w_z - .08, .038, 0.0),
                 ]
             elif "diamond_chine" in feats:
                 # Stealth trapezoidal diamond wing
@@ -3339,6 +3386,10 @@ def build_cargo_freighter(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 # 9. CLASS 4 BUILDER — REGIONAL TURBOPROPS & BUSINESS JETS (15 AIRCRAFT)
 # =============================================================================
 
+C208B_TAIL_SPAN = 6.2484  # 20 ft 6 in, Textron 208B three-view drawing.
+C208B_PROPELLER_DIAMETER = 2.6924  # 106 in, same drawing.
+
+
 def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     ac_id = spec["id"]
     L = spec["length"]
@@ -3367,11 +3418,32 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         (-L * 0.38, fus_r * 0.62, fus_r * 0.68, fus_r * 0.52, z_fus + fus_r * 0.24, "ellipse", 0),
         (-L * 0.50, fus_r * 0.14, fus_r * 0.18, fus_r * 0.12, z_fus + fus_r * 0.44, "ellipse", 1),
     ]
+    if ac_id == "c208":
+        # The cowling remains low ahead of the steep rise to the cabin roof.
+        fus_stations = [
+            (L * .472, .19, .15, .16, z_fus - fus_r * .22, "ellipse", 4),
+            (L * .44, fus_r * .67, fus_r * .48, fus_r * .70, z_fus - fus_r * .12, "ellipse", 0),
+            (L * .335, fus_r * .87, fus_r * .47, fus_r * 1.10, z_fus, "superellipse", 0),
+            (L * .25, fus_r, fus_r * .97, fus_r * 1.06, z_fus, "superellipse", 0),
+            (L * .14, fus_r, fus_r * .98, fus_r * .96, z_fus, "superellipse", 0),
+            (-L * .105, fus_r * .90, fus_r * .91, fus_r * .91, z_fus, "superellipse", 0),
+            (-L * .22, fus_r * .70, fus_r * .80, fus_r * .74, z_fus, "superellipse", 0),
+            (-L * .36, fus_r * .39, fus_r * .52, fus_r * .62, z_fus + fus_r * .22, "ellipse", 0),
+            (-L * .46, fus_r * .28, fus_r * .38, fus_r * .43, z_fus + fus_r * .35, "ellipse", 0),
+            (-L * .506, fus_r * .10, fus_r * .16, fus_r * .13, z_fus + fus_r * .50, "ellipse", 1),
+        ]
     build_lofted_fuselage(bm_fus, fus_stations, n_ring=28)
 
     # Cessna 208B Grand Caravan ventral belly cargo pod
     if "cargo_pod" in feats:
-        bm_add_ellipsoid(bm_fus, (0.0, L * 0.02, z_belly - fus_r * 0.18), (fus_r * 0.68, L * 0.26, fus_r * 0.36), mat_idx=3)
+        pod_center = z_belly + .05
+        build_lofted_fuselage(bm_fus, [
+            (L * .34, .15, .09, .08, pod_center + .13, "ellipse", 3),
+            (L * .27, .58, .28, .40, pod_center, "superellipse", 3),
+            (L * .01, .63, .25, .47, pod_center, "superellipse", 3),
+            (-L * .13, .46, .24, .21, pod_center + .05, "superellipse", 3),
+            (-L * .21, .08, .06, .08, pod_center + .22, "ellipse", 3),
+        ], n_ring=20)
 
     # Signature large oval Gulfstream cabin windows (G650 / G700) vs standard bizjet window strip
     if "oval_windows" in feats:
@@ -3403,6 +3475,29 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
                 for j, vertex in enumerate(rim):
                     face = bm_fus.faces.new((center, vertex, rim[(j + 1) % len(rim)]))
                     face.material_index = 5
+    elif ac_id == "c208":
+        # Passenger configuration, with seven cabin panes and a separate crew window.
+        for side in (-1, 1):
+            for station in (-.162, -.113, -.061, -.010, .059, .124, .171, .224):
+                rim = []
+                for segment in range(16):
+                    angle = math.tau * segment / 16
+                    c, s = math.cos(angle), math.sin(angle)
+                    y = L * station + math.copysign(abs(c) ** .48, c) * .237
+                    z = math.copysign(abs(s) ** .48, s) * .162 + .24
+                    fore, aft = next((f, a) for f, a in zip(fus_stations, fus_stations[1:]) if f[0] >= y >= a[0])
+                    t = (fore[0] - y) / (fore[0] - aft[0])
+                    rx = (1 - t) * fore[1] + t * aft[1]
+                    rz = (1 - t) * fore[2] + t * aft[2]
+                    x = rx * (1 - (z / rz) ** (2 / .84)) ** .42 + .012
+                    rim.append(bm_fus.verts.new((side * x, y, z_fus + z)))
+                # A flat pane across the curved hull can intersect it near the center.
+                center = bm_fus.verts.new(sum((v.co for v in rim), Vector()) / len(rim))
+                center.co.x += side * .027
+                if side < 0:
+                    rim.reverse()
+                for index, vertex in enumerate(rim):
+                    bm_fus.faces.new((center, vertex, rim[(index + 1) % len(rim)])).material_index = 5
     else:
         for sx in (-1, 1):
             bm_add_box(bm_fus, (sx * fus_r * 0.985, L * 0.04, z_fus + fus_r * 0.16), (0.04, L * 0.46, max(0.18, fus_r * 0.18)), mat_idx=5)
@@ -3414,6 +3509,13 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         (fin_base_z, L * 0.20, -L * 0.28, 0.0, 0.09, 0.0),
         (fin_base_z + fin_h, L * 0.075, -L * 0.44, 0.0, 0.07, 0.0),
     ]
+    if ac_id == "c208":
+        # Textron side view: low dorsal extension, then the steeper fin leading edge.
+        v_st = [
+            (z_fus + .61, L * .281, -L * .221, 0.0, .07, 0.0),
+            (z_fus + 1.10, L * .114, -L * .389, 0.0, .10, 0.0),
+            (H, L * .045, -L * .465, 0.0, .09, 0.0),
+        ]
     build_airfoil_wing(bm_fus, v_st, side=1, vertical=True, mat_idx=1)
 
     t_type = spec["tail_type"]
@@ -3427,12 +3529,22 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     else:
         h_z = z_fus + fus_r * 0.32
         h_le = -L * 0.36
+    tail_mesh = bmesh.new() if ac_id == "c208" else bm_fus
     for sx in (-1, 1):
-        ht_st = [
-            (0.08 if t_type != "conventional" else fus_r * 0.35, L * 0.12, h_le, h_z, 0.075, 0.0),
-            (h_span, L * 0.048, h_le - h_span * 0.36, h_z, 0.06, 0.0),
-        ]
-        build_airfoil_wing(bm_fus, ht_st, side=sx, naca_camber=0.0, mat_idx=1)
+        if ac_id == "c208":
+            ht_st = [
+                (0.035, 1.32, -L * .381, h_z + .24, .12, -.75),
+                (C208B_TAIL_SPAN * .5, .762, -L * .425, h_z + .24, .10, -.75),
+            ]
+        else:
+            ht_st = [
+                (0.08 if t_type != "conventional" else fus_r * 0.35, L * 0.12, h_le, h_z, 0.075, 0.0),
+                (h_span, L * 0.048, h_le - h_span * 0.36, h_z, 0.06, 0.0),
+            ]
+        build_airfoil_wing(tail_mesh, ht_st, side=sx, naca_camber=0.0,
+                           mat_idx=1 if tail_mesh is bm_fus else 0)
+    if tail_mesh is not bm_fus:
+        finalize_mesh_object("Horizontal_Stabilizer", tail_mesh, [mats.secondary], smooth=True)
 
     # Learjet 75 ventral delta fins
     if "ventral_fins" in feats:
@@ -3491,7 +3603,7 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     # Single nose turboprop for Cessna 208B Grand Caravan
     if is_prop and engines == 1:
-        prop_r = min(1.38, span * 0.088)
+        prop_r = C208B_PROPELLER_DIAMETER * .5 if ac_id == "c208" else min(1.38, span * 0.088)
         create_propeller_hub_object(eng_idx, 0.0, L * 0.505, z_fus - fus_r * 0.22, prop_r, spec["prop_blades"], mats)
         eng_idx += 1
 
@@ -3504,7 +3616,31 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     # --- 2. WINDSHIELD (`Windshield_Glass`) ---
     bm_win = bmesh.new()
-    bm_add_ellipsoid(bm_win, (0.0, L * 0.39, z_fus + fus_r * 0.30), (fus_r * 0.68, L * 0.048, fus_r * 0.28), u_segs=18, v_rings=8, mat_idx=0)
+    if ac_id == "c208":
+        # Two panes follow the cowling-to-roof loft, leaving a narrow center post.
+        for side in (-1, 1):
+            rows = []
+            for row in range(7):
+                t = row / 6
+                vertices = []
+                for column in range(9):
+                    u = column / 8
+                    theta = math.pi / 2 + side * (.023 + u * (.77 + .30 * t))
+                    y = L * (.334 - .084 * t - .017 * u * u * (1 - t))
+                    fore, aft = next((f, a) for f, a in zip(fus_stations, fus_stations[1:]) if f[0] >= y >= a[0])
+                    blend = (fore[0] - y) / (fore[0] - aft[0])
+                    x0, z0 = _fuselage_ring_point(theta, *fore[1:6])
+                    x1, z1 = _fuselage_ring_point(theta, *aft[1:6])
+                    x = x0 + blend * (x1 - x0) + .018 * math.cos(theta)
+                    z = z0 + blend * (z1 - z0) + .018 * math.sin(theta)
+                    vertices.append(bm_win.verts.new((x, y, z)))
+                rows.append(vertices)
+            for fore_row, aft_row in zip(rows, rows[1:]):
+                for col in range(8):
+                    corners = (fore_row[col], fore_row[col + 1], aft_row[col + 1], aft_row[col])
+                    bm_win.faces.new(corners if side > 0 else corners[::-1])
+    else:
+        bm_add_ellipsoid(bm_win, (0.0, L * 0.39, z_fus + fus_r * 0.30), (fus_r * 0.68, L * 0.048, fus_r * 0.28), u_segs=18, v_rings=8, mat_idx=0)
     finalize_mesh_object("Windshield_Glass", bm_win, [mats.glass], smooth=True)
 
     # --- 3. WINGS + OTWEM / WING TURBOPROPS (`Wings`) ---
@@ -3515,18 +3651,39 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     root_c = L * (0.14 if is_prop else 0.19)
     tip_c = root_c * (0.62 if is_prop else 0.28)
     le_root = L * 0.11
+    if ac_id == "c208":
+        wing_z -= .175
+        # Allow for export fit and airfoil twist to reach 3 degrees at quarter chord.
+        dihedral = half_s * math.tan(math.radians(3.12))
+        root_c, tip_c, le_root = 1.9812, 1.2192, L * .186
 
     for sx in (-1, 1):
-        w_st = [
-            (fus_r * 0.68, root_c, le_root, wing_z, 0.13, 1.5),
-            (half_s * 0.48, root_c * 0.72, le_root - (half_s * 0.48) * sweep_tan, wing_z + dihedral * 0.48, 0.11, 0.5),
-            (half_s * 0.96, tip_c, le_root - (half_s * 0.96) * sweep_tan, wing_z + dihedral, 0.09, -1.0),
-        ]
+        if ac_id == "c208":
+            # The inner trailing edge is nearly straight before the outer taper starts.
+            shoulder, taper, tip = fus_r * .96, half_s * .24, half_s - .10
+            w_st = [
+                (0.015, root_c + .065, le_root, wing_z - .105, .17424, 2.62),
+                (shoulder, root_c + .065, le_root, wing_z + dihedral * shoulder / half_s, .17424, 2.62),
+                (taper, root_c - .025, le_root - .085, wing_z + dihedral * .24, .16, 1.9),
+                (tip, tip_c + .055, le_root - .405, wing_z + dihedral * tip / half_s, .12, -.608),
+            ]
+        else:
+            w_st = [
+                (fus_r * 0.68, root_c, le_root, wing_z, 0.13, 1.5),
+                (half_s * 0.48, root_c * 0.72, le_root - (half_s * 0.48) * sweep_tan, wing_z + dihedral * 0.48, 0.11, 0.5),
+                (half_s * 0.96, tip_c, le_root - half_s * .96 * sweep_tan, wing_z + dihedral, 0.09, -1.0),
+            ]
         build_airfoil_wing(bm_wing, w_st, side=sx, naca_camber=0.022, mat_idx=0)
         add_wingtip_device(bm_wing, w_st[-1], sx, feats, span, mat_idx=1)
 
         # High-wing lift struts (Twin Otter, Cessna 208B)
-        if "strut_braced" in feats:
+        if ac_id == "c208":
+            strut = [
+                (fus_r * .86, .235, le_root - root_c * .44, z_belly + fus_r * .25, .22, 0.0),
+                (half_s * .43, .205, le_root - root_c * .44, wing_z + dihedral * .43 - .06, .20, 0.0),
+            ]
+            build_airfoil_wing(bm_wing, strut, side=sx, mat_idx=1, naca_camber=0.0)
+        elif "strut_braced" in feats:
             bm_add_cylinder(
                 bm_wing,
                 (sx * fus_r * 0.85, le_root - root_c * 0.42, z_belly + fus_r * 0.25),
@@ -3589,7 +3746,7 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         z_belly=z_belly,
         fus_r=fus_r,
         mats=mats,
-        nose_y=L * 0.36,
+        nose_y=L * (.410 if ac_id == "c208" else .36),
         main_y=-L * 0.04,
         main_track=min(half_s * 0.28, max(1.35, fus_r * 1.85)),
     )
@@ -3600,11 +3757,315 @@ def build_regional_bizjet(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 # =============================================================================
 
 # Manufacturer dimensions for the horizontal stabilizer, including tip caps.
-GA_TAIL_SPANS = {"pc21": 4.00, "tbm930": 4.988, "g58": 4.85, "bonanza": 3.70, "p2006t": 3.30}
+GA_TAIL_SPANS = {"c152": 120 * .0254, "c172s": 136 * .0254, "c182": 140 * .0254, "pc21": 4.00, "tbm930": 4.988, "g58": 4.85, "bonanza": 3.70, "p2006t": 3.30, "pc12": 5.20}
+
+
+C172S_PROP_DIAMETER = 76 * .0254
+C172S_PROP_CLEARANCE = 11.25 * .0254
+C172S_WHEELBASE = 65 * .0254
+
+
+def build_cessna_cabin_glass(mats, stations, prop_height, windscreen, panes):
+    glass = bmesh.new()
+
+    def cabin_skin(y, z):
+        fore, aft = next((f, a) for f, a in zip(stations, stations[1:]) if f[0] >= y >= a[0])
+        fraction = (fore[0] - y) / (fore[0] - aft[0])
+        rx, crown = (fore[i] + (aft[i] - fore[i]) * fraction for i in (1, 2))
+        # The loft helper uses the same superellipse exponent for both axes.
+        sin_theta = min(1, ((z - prop_height) / crown) ** (1 / .84))
+        return rx * (1 - sin_theta**2) ** (.84 / 2)
+
+    for side in (-1, 1):
+        rim = [glass.verts.new((side*x, y, z)) for x, y, z in windscreen]
+        glass.faces.new(rim if side < 0 else rim[::-1])
+        for outline in panes:
+            # Follow the curved skin across the full pane so it cannot cross the fuselage.
+            perimeter = []
+            for (ay, az), (by, bz) in zip(outline, outline[1:] + outline[:1]):
+                for step in range(4):
+                    t = step / 4
+                    perimeter.append((ay + (by-ay)*t, az + (bz-az)*t))
+            y = sum(py for py, _ in perimeter) / len(perimeter)
+            z = sum(pz for _, pz in perimeter) / len(perimeter)
+            center = glass.verts.new((side * (cabin_skin(y, z) + .028), y, z))
+            rim = [glass.verts.new((side * (cabin_skin(py, pz) + .028), py, pz)) for py, pz in perimeter]
+            if side < 0:
+                rim.reverse()
+            for vertex, following in zip(rim, rim[1:] + rim[:1]):
+                glass.faces.new((center, vertex, following))
+    finalize_mesh_object("Windshield_Glass", glass, [mats.glass], smooth=False)
+
+
+def build_c172s(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
+    # Cessna 172S POH Fig. 1-1, normal ground attitude. Intermediate sections
+    # are traced estimates; the dimensions called out in the POH are explicit.
+    half_length, half_span, tail_height = spec["length"] * .5, spec["span"] * .5, spec["height"]
+    prop_radius = C172S_PROP_DIAMETER * .5
+    prop_height = prop_radius + C172S_PROP_CLEARANCE
+    body = bmesh.new()
+    stations = [
+        (3.97, .17, .23, .23, prop_height, "ellipse", 0),
+        (3.80, .29, .42, .47, prop_height, "superellipse", 0),
+        (3.52, .41, .48, .54, prop_height, "superellipse", 0),
+        (2.58, .54, .55, .62, prop_height, "superellipse", 0),
+        (1.95, .59, .76, .68, prop_height, "superellipse", 0),
+        (1.32, .60, .69, .68, prop_height, "superellipse", 0),
+        (.54, .55, .61, .68, prop_height, "superellipse", 0),
+        (-.21, .44, .31, .65, prop_height, "superellipse", 0),
+        (-1.42, .33, .33, .60, prop_height, "ellipse", 0),
+        (-2.43, .23, .35, .55, prop_height, "ellipse", 0),
+        (-3.12, .16, .28, .47, prop_height, "ellipse", 0),
+        (-3.44, .07, .15, .35, prop_height, "ellipse", 1),
+        (-3.54, .027, .067, .17, prop_height, "ellipse", 1),
+    ]
+    build_lofted_fuselage(body, stations, n_ring=32)
+    build_airfoil_wing(body, [
+        (1.37, 1.14, -2.39, 0, .085, 0),
+        (1.55, 1.15, -2.43, 0, .079, 0),
+        (2.54, .84, -3.30, 0, .065, 0),
+        (tail_height-.10, .75, -3.33, 0, .06, 0),
+        (tail_height, half_length-3.55, -3.55, 0, .062, 0),
+    ], vertical=True, mat_idx=1)
+    finalize_mesh_object("Fuselage", body,
+                         [mats.primary, mats.secondary, mats.accent, mats.belly], smooth=True)
+
+    build_cessna_cabin_glass(
+        mats, stations, prop_height,
+        [(0, 2.74, 1.76), (.392, 2.64, 1.63), (.357, 2.08, 1.91), (0, 2.13, 1.96)],
+        [
+            [(2.13, 1.835), (1.37, 1.835), (1.34, 1.51), (2.05, 1.57)],
+            [(1.25, 1.815), (.68, 1.77), (.39, 1.62), (.49, 1.51), (1.22, 1.51)],
+        ],
+    )
+
+    wing, tail = bmesh.new(), bmesh.new()
+    for side in (-1, 1):
+        build_airfoil_wing(wing, [
+            (.08, 1.63, 2.16, 1.645, .101, 0),
+            (2.55, 1.61, 2.16, 1.718, .105, 0),
+            (half_span-.17, 1.17, 2.04, 1.81, .104, -.7),
+            (half_span-.037, 1.06, 2.00, 1.81, .086, -.7),
+        ], side=side, naca_camber=.021)
+        bm_add_cylinder(wing, (side*.49, 1.99, .665), (side*2.52, 1.20, 1.662),
+                        .047, .035, segments=10, mat_idx=1)
+        add_nav_light(wing, (side*(half_span-.029), 1.78, 1.81), .029, 3 if side < 0 else 4)
+        build_airfoil_wing(tail, [
+            (.015, 1.25, -2.30, 1.29, .09, 0),
+            (.26, 1.13, -2.44, 1.29, .085, 0),
+            (1.62, .85, -2.71, 1.29, .077, 0),
+            (GA_TAIL_SPANS["c172s"]*.5, .66, -2.82, 1.29, .051, 0),
+        ], side=side, naca_camber=0)
+    finalize_mesh_object("Wings", wing, [mats.primary, mats.secondary, mats.accent, mats.nav_red, mats.nav_green], smooth=True)
+    finalize_mesh_object("Horizontal_Stabilizer", tail, [mats.secondary], smooth=True)
+
+    spinner_tip_offset = max(.11, prop_radius*.14) * 2.25 * .75
+    create_propeller_hub_object(1, 0, half_length-spinner_tip_offset, prop_height, prop_radius, 2, mats)
+    gear, tires = bmesh.new(), bmesh.new()
+    nose_station = 2.94
+    main_station = nose_station - C172S_WHEELBASE
+    main_offset = 1.275
+    for side in (-1, 1):
+        build_airfoil_wing(gear, [
+            (.29, .20, main_station+.06, .66, .28, 0),
+            (.55, .18, main_station+.055, .56, .25, 0),
+            (main_offset, .11, main_station+.045, .21, .26, 0),
+        ], side=side, naca_camber=0, mat_idx=1)
+        bm_add_tire(tires, (side*main_offset, main_station, .19), .19, .15)
+        bm_add_ellipsoid(gear, (side*main_offset, main_station, .27),
+                         (.113, .45, .18), u_segs=18, v_rings=8, mat_idx=1)
+    bm_add_cylinder(gear, (0,nose_station,.155), (0,nose_station-.045,.77),
+                    .041,.062, segments=12)
+    bm_add_tire(tires, (0,nose_station,.155), .155, .118)
+    bm_add_ellipsoid(gear, (0,nose_station,.222), (.096,.39,.15),
+                     u_segs=18, v_rings=8, mat_idx=1)
+    finalize_mesh_object("Landing_Gear", gear, [mats.chrome, mats.primary], smooth=True)
+    finalize_mesh_object("Tires", tires, [mats.tire], smooth=True)
+
+
+C152_PROP_DIAMETER = 69 * .0254
+C152_PROP_CLEARANCE = 12 * .0254
+C152_WHEELBASE = 58 * .0254
+C152_MAIN_TRACK = 91.25 * .0254
+
+
+def build_c152(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
+    # Use the 1980 Model 152 POH outline with the strobe/conical tips.
+    half_length, half_span, peak = spec["length"] * .5, spec["span"] * .5, spec["height"]
+    radius = C152_PROP_DIAMETER * .5
+    hub = radius + C152_PROP_CLEARANCE
+    body = bmesh.new()
+    stations = [
+        (3.51, .15, .18, .21, hub, "ellipse", 0),
+        (3.28, .32, .35, .41, hub, "superellipse", 0),
+        (2.61, .45, .39, .51, hub, "superellipse", 0),
+        (2.27, .49, .40, .53, hub, "superellipse", 0),
+        (1.83, .53, .63, .59, hub, "superellipse", 0),
+        (1.24, .56, .64, .60, hub, "superellipse", 0),
+        (.60, .51, .56, .58, hub, "superellipse", 0),
+        (.18, .43, .26, .56, hub, "superellipse", 0),
+        (-.95, .33, .22, .53, hub, "ellipse", 0),
+        (-2.02, .22, .26, .45, hub, "ellipse", 0),
+        (-2.95, .13, .24, .34, hub, "ellipse", 0),
+        (-3.31, .036, .14, .16, hub, "ellipse", 1),
+    ]
+    build_lofted_fuselage(body, stations, n_ring=32)
+    build_airfoil_wing(body, [
+        (hub+.12, 1.20, -2.10, 0, .081, 0),
+        (1.57, 1.11, -2.21, 0, .081, 0),
+        (peak-.09, .47, -3.20, 0, .075, 0),
+        (peak, half_length-3.24, -3.24, 0, .057, 0),
+    ], vertical=True, mat_idx=1)
+    finalize_mesh_object("Fuselage", body, [mats.primary, mats.secondary, mats.accent, mats.belly], smooth=True)
+    build_cessna_cabin_glass(
+        mats, stations, hub,
+        [(0, 2.34, 1.59), (.37, 2.28, 1.52), (.37, 1.83, 1.72), (0, 1.88, 1.77)],
+        [
+            [(2.02, 1.64), (1.20, 1.64), (1.20, 1.28), (1.94, 1.33)],
+            [(1.02, 1.64), (.76, 1.62), (.42, 1.43), (.56, 1.34), (.93, 1.37)],
+        ],
+    )
+    wing, tail = bmesh.new(), bmesh.new()
+    tail_tip = GA_TAIL_SPANS["c152"] * .5
+    for side in (-1, 1):
+        build_airfoil_wing(wing, [
+            (.08, 1.61, 2.03, 1.66, .114, 0),
+            (2.10, 1.62, 2.03, 1.68, .109, 0),
+            (half_span-.14, 1.15, 1.93, 1.73, .097, -.7),
+            (half_span-.035, 1.03, 1.88, 1.74, .084, -.7),
+        ], side=side, naca_camber=.021)
+        bm_add_cylinder(wing, (side*.40, 1.86, .72), (side*2.10, 1.24, 1.62),
+                        .043, .032, segments=10, mat_idx=1)
+        add_nav_light(wing, (side*(half_span-.026), 1.67, 1.74), .026, 3 if side < 0 else 4)
+        build_airfoil_wing(tail, [
+            (.015, 1.17, -2.00, 1.23, .09, 0),
+            (.24, 1.10, -2.10, 1.23, .085, 0),
+            (tail_tip-.10, .82, -2.21, 1.23, .072, 0),
+            (tail_tip, .67, -2.27, 1.23, .061, 0),
+        ], side=side, naca_camber=0)
+    finalize_mesh_object("Wings", wing, [mats.primary, mats.secondary, mats.accent, mats.nav_red, mats.nav_green], smooth=True)
+    finalize_mesh_object("Horizontal_Stabilizer", tail, [mats.secondary], smooth=True)
+    offset = max(.11, radius * .14) * 2.25 * .75
+    create_propeller_hub_object(1, 0, half_length - offset, hub, radius, 2, mats)
+
+    gear, tires = bmesh.new(), bmesh.new()
+    nose_y = 2.64
+    main_y = nose_y - C152_WHEELBASE
+    main_x = C152_MAIN_TRACK * .5
+    for side in (-1, 1):
+        build_airfoil_wing(gear, [
+            (.26, .17, main_y + .045, .69, .24, 0),
+            (.48, .16, main_y + .04, .51, .24, 0),
+            (main_x, .105, main_y + .033, .205, .25, 0),
+        ], side=side, naca_camber=0, mat_idx=1)
+        bm_add_tire(tires, (side * main_x, main_y, .192), .192, .145)
+        bm_add_ellipsoid(gear, (side * main_x, main_y, .258), (.109, .435, .171),
+                         u_segs=18, v_rings=8, mat_idx=1)
+    bm_add_cylinder(gear, (0, nose_y, .155), (0, nose_y - .04, .75), .038, .061, segments=12)
+    bm_add_tire(tires, (0, nose_y, .155), .155, .116)
+    bm_add_ellipsoid(gear, (0, nose_y, .224), (.093, .374, .145),u_segs=18, v_rings=8, mat_idx=1)
+    finalize_mesh_object("Landing_Gear", gear, [mats.chrome, mats.primary], smooth=True)
+    finalize_mesh_object("Tires", tires, [mats.tire], smooth=True)
+
+
+C182_PROP_DIAMETER = 79 * .0254
+C182_PROP_CLEARANCE = 10.875 * .0254
+C182_WHEELBASE = 66.5 * .0254
+C182_OUTER_TIRE_SPAN = 108 * .0254  # POH Figure 1-1 dimension lines meet the outside tire edges.
+
+
+def build_c182(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
+    # 182T NAV III POH Figure 1-1. Station contours between dimensions are traced.
+    half_length, half_span, peak = spec["length"] * .5, spec["span"] * .5, spec["height"]
+    radius = C182_PROP_DIAMETER * .5
+    hub = radius + C182_PROP_CLEARANCE
+    body = bmesh.new()
+    stations = [
+        (4.10, .16, .18, .22, hub, "ellipse", 0),
+        (3.89, .39, .24, .43, hub, "superellipse", 0),
+        (3.61, .48, .26, .60, hub, "superellipse", 0),
+        (2.74, .56, .32, .87, hub, "superellipse", 0),
+        (2.32, .59, .40, .86, hub, "superellipse", 0),
+        (1.87, .59, .56, .85, hub, "superellipse", 0),
+        (1.25, .585, .57, .82, hub, "superellipse", 0),
+        (.48, .56, .42, .74, hub, "superellipse", 0),
+        (-.24, .51, .15, .66, hub, "superellipse", 0),
+        (-1.60, .34, .15, .47, hub, "ellipse", 0),
+        (-2.58, .22, .16, .35, hub, "ellipse", 0),
+        (-3.42, .09, .14, .19, hub, "ellipse", 1),
+        (-3.69, .025, .07, .065, hub, "ellipse", 1),
+    ]
+    build_lofted_fuselage(body, stations, n_ring=32)
+    build_airfoil_wing(body, [
+        (1.37, 2.87, -.78, 0, .055, 0),
+        (1.71, 1.16, -2.55, 0, .072, 0),
+        (1.90, 1.05, -2.75, 0, .07, 0),
+        (peak-.12, .68, -3.70, 0, .068, 0),
+        (peak, half_length-3.73, -3.73, 0, .055, 0),
+    ], vertical=True, mat_idx=1)
+    for side in (-1, 1):
+        bm_add_ellipsoid(body, (side * .249, 3.985, 1.321), (.129, .052, .077),
+                         u_segs=16, v_rings=8, mat_idx=4)
+    finalize_mesh_object("Fuselage", body,
+                         [mats.primary, mats.secondary, mats.accent, mats.belly, mats.dark_intake], smooth=True)
+    build_cessna_cabin_glass(
+        mats, stations, hub,
+        [(0, 2.70, 1.63), (.403, 2.62, 1.54), (.428, 2.02, 1.80), (0, 2.075, 1.88)],
+        [
+            [(1.97, 1.741), (1.10, 1.741), (1.105, 1.415), (1.88, 1.42)],
+            [(1.025, 1.725), (.66, 1.705), (.29, 1.648), (.235, 1.57), (.38, 1.475), (1.02, 1.42)],
+        ],
+    )
+    wing, tail = bmesh.new(), bmesh.new()
+    tail_tip = GA_TAIL_SPANS["c182"] * .5
+    for side in (-1, 1):
+        build_airfoil_wing(wing, [
+            (.07, 1.65, 2.195, 1.65, .112, 0),
+            (2.55, 1.635, 2.19, 1.713, .103, 0),
+            (half_span-.17, 1.142, 2.044, 1.82, .10, -.5),
+            (half_span-.036, 1.022, 2.018, 1.82, .085, -.5),
+        ], side=side, naca_camber=.022)
+        bm_add_cylinder(wing, (side * .55, 1.93, .60), (side * 2.48, 1.34, 1.70),
+                        .047, .039, segments=10, mat_idx=1)
+        add_nav_light(wing, (side * (half_span-.033), 1.66, 1.82), .033, 3 if side < 0 else 4)
+        build_airfoil_wing(tail, [
+            (.016, 1.27, -2.34, 1.355, .09, 0),
+            (.30, 1.22, -2.39, 1.355, .086, 0),
+            (tail_tip-.09, .88, -2.57, 1.355, .069, 0),
+            (tail_tip, .77, -2.606, 1.355, .048, 0),
+        ], side=side, naca_camber=0)
+    finalize_mesh_object("Wings", wing, [mats.primary, mats.secondary, mats.accent, mats.nav_red, mats.nav_green], smooth=True)
+    finalize_mesh_object("Horizontal_Stabilizer", tail, [mats.secondary], smooth=True)
+    offset = max(.11, radius * .14) * 2.25 * .75
+    create_propeller_hub_object(1, 0, half_length - offset, hub, radius, 3, mats)
+
+    gear, tires = bmesh.new(), bmesh.new()
+    nose_y = 2.93
+    main_y = nose_y - C182_WHEELBASE
+    main_tire_width = .17
+    main_x = (C182_OUTER_TIRE_SPAN - main_tire_width) * .5
+    for side in (-1, 1):
+        build_airfoil_wing(gear, [
+            (.34, .22, main_y+.11, .58, .29, 0),
+            (.64, .205, main_y+.08, .51, .25, 0),
+            (main_x, .132, main_y+.07, .237, .25, 0),
+        ], side=side, naca_camber=0, mat_idx=1)
+        bm_add_tire(tires, (side * main_x, main_y, .222), .222, main_tire_width)
+        bm_add_ellipsoid(gear, (side * main_x, main_y-.055, .276), (.178, .49, .192),
+                         u_segs=18, v_rings=8, mat_idx=1)
+    bm_add_cylinder(gear, (0, nose_y, .169), (0, nose_y-.09, .61), .047, .068, segments=12)
+    bm_add_tire(tires, (0, nose_y, .169), .169, .128)
+    bm_add_ellipsoid(gear, (0, nose_y-.04, .249), (.125, .42, .166), u_segs=18, v_rings=8, mat_idx=1)
+    finalize_mesh_object("Landing_Gear", gear, [mats.chrome, mats.primary], smooth=True)
+    finalize_mesh_object("Tires", tires, [mats.tire], smooth=True)
 
 
 def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     ac_id = spec["id"]
+    cessna = {"c172s": build_c172s, "c152": build_c152, "c182": build_c182}.get(ac_id)
+    if cessna:
+        cessna(spec, mats)
+        return
     L = spec["length"]
     span = spec["span"]
     H = spec["height"]
@@ -3621,7 +4082,7 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
 
     # --- 1. FUSELAGE ---
     bm_fus = bmesh.new()
-    shape = "superellipse" if ac_id in ("c172s", "c152", "c182", "c206", "p2006t") else "ellipse"
+    shape = "superellipse" if ac_id in ("c206", "p2006t") else "ellipse"
     fus_stations = [
         (L * 0.49, fus_r * 0.24, fus_r * 0.24, fus_r * 0.22, z_fus - fus_r * 0.08, "ellipse", 4),
         (L * 0.38, fus_r * 0.72, fus_r * 0.68, fus_r * 0.68, z_fus - fus_r * 0.04, shape, 0),
@@ -3631,6 +4092,16 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         (-L * 0.44, fus_r * 0.22, fus_r * 0.28, fus_r * 0.20, z_fus + fus_r * 0.26, "ellipse", 1),
         (-L * 0.50, fus_r * 0.08, fus_r * 0.12, fus_r * 0.08, z_fus + fus_r * 0.30, "ellipse", 1),
     ]
+    if ac_id == "pc12":
+        # The NGX cabin retains its cross-section past the cargo door before tapering.
+        fus_stations[:2] = [
+            (L * .49, fus_r * .34, fus_r * .37, fus_r * .36, z_fus - fus_r * .08, shape, 4),
+            (L * .37, fus_r * .66, fus_r * .64, fus_r * .67, z_fus - fus_r * .07, shape, 0),
+        ]
+        fus_stations[4:5] = [
+            (-L * .10, fus_r * .94, fus_r * 1.00, fus_r * .88, z_fus, shape, 0),
+            (-L * .25, fus_r * .64, fus_r * .66, fus_r * .54, z_fus + fus_r * .14, shape, 0),
+        ]
     build_lofted_fuselage(bm_fus, fus_stations, n_ring=24)
 
     # Vertical tail + conventional or T-tail horizontal stabilizer
@@ -3668,7 +4139,22 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     # Cabin side windows for non-bubble GA aircraft
     if "bubble_canopy" not in feats and "tandem_canopy" not in feats:
         for sx in (-1, 1):
-            bm_add_box(bm_fus, (sx * fus_r * 0.96, L * 0.09, z_fus + fus_r * 0.36), (0.04, L * 0.26, fus_r * 0.42), mat_idx=5)
+            if ac_id == "pc12":
+                for station, radius in ((.143, .99), (.098, .982), (.050, .972), (-.020, .958)):
+                    rim = []
+                    for segment in range(16):
+                        angle = math.tau * segment / 16
+                        c, s = math.cos(angle), math.sin(angle)
+                        width = math.copysign(abs(c) ** .64, c) * .175
+                        height = math.copysign(abs(s) ** .64, s) * .215
+                        z = fus_r * .23 + height
+                        x = fus_r * radius * math.sqrt(1 - (z / (fus_r * 1.05)) ** 2) + .016
+                        rim.append(bm_fus.verts.new((sx * x, L * station + width, z_fus + z)))
+                    if sx < 0:
+                        rim.reverse()
+                    bm_fus.faces.new(rim).material_index = 5
+            else:
+                bm_add_box(bm_fus, (sx * fus_r * 0.96, L * 0.09, z_fus + fus_r * 0.36), (0.04, L * 0.26, fus_r * 0.42), mat_idx=5)
 
     finalize_mesh_object(
         "Fuselage",
@@ -3695,6 +4181,9 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     root_c = L * (0.19 if ac_id == "extra330" else 0.16)
     tip_c = root_c * (0.48 if ac_id in ("pc21", "extra330", "tbm930", "pc12") else 0.74)
     le_root = L * 0.14
+    if ac_id == "pc12":
+        # Plan-view proportions from the Pilatus PC-12 NGX factsheet.
+        sweep_tan, root_c, tip_c, le_root = .037, 2.18, 1.17, L * .165
 
     for sx in (-1, 1):
         w_st = [
@@ -3703,7 +4192,17 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             (half_s * 0.98, tip_c, le_root - (half_s * 0.98) * sweep_tan, wing_z + dihedral, 0.10, -1.0),
         ]
         build_airfoil_wing(bm_wing, w_st, side=sx, naca_camber=(0.0 if ac_id == "extra330" else 0.024), mat_idx=0)
-        add_wingtip_device(bm_wing, w_st[-1], sx, feats, span, mat_idx=1)
+        if ac_id == "pc12":
+            tip_s, chord, le_y, tip_z, thickness, twist = w_st[-1]
+            winglet = [
+                (tip_s, chord, le_y, tip_z, thickness, twist),
+                (tip_s + .16, chord * .79, le_y - chord * .18, tip_z + .12, .09, 0.0),
+                (tip_s + .32, chord * .53, le_y - chord * .38, tip_z + .28, .08, 0.0),
+                (tip_s + .43, chord * .25, le_y - chord * .61, tip_z + .47, .06, 0.0),
+            ]
+            build_airfoil_wing(bm_wing, winglet, side=sx, mat_idx=1, cap_root=False)
+        else:
+            add_wingtip_device(bm_wing, w_st[-1], sx, feats, span, mat_idx=1)
 
         # Classic Cessna strut-braced high wing lift struts
         if "strut_braced" in feats:
@@ -4096,15 +4595,22 @@ def build_and_export_aircraft(spec: Dict[str, Any], out_dir: Path) -> Path:
             }, MaterialLibrary(spec))
             ground_align_scene()
         fit = Matrix.Diagonal(Vector((fit_x, fit_y, fit_z, 1.0)))
+        prop_diameter = {"c208": C208B_PROPELLER_DIAMETER, "c172s": C172S_PROP_DIAMETER, "c152": C152_PROP_DIAMETER, "c182": C182_PROP_DIAMETER}.get(spec["id"])
         for obj in bpy.context.scene.objects:
             if obj.parent is None:
                 obj.matrix_world = fit @ obj.matrix_world
                 if calibrated_turbofan and obj.name.startswith("Fan_Blades_"):
                     obj.scale = (1.0, fit_y, 1.0)
+                if prop_diameter is not None and obj.name == "Propeller_Hub_1":
+                    # Retain the published circular sweep after fitting the airframe.
+                    radius = max(math.hypot(v.co.x, v.co.z) for v in obj.data.vertices)
+                    radial_fit = prop_diameter / (2 * radius)
+                    obj.scale = (radial_fit, fit_y, radial_fit)
         dim_l, dim_w, dim_h = ground_align_scene()
-        if spec["id"] in GA_TAIL_SPANS:
+        tail_span = {"f35a": F35A_TAIL_SPAN, "c208": C208B_TAIL_SPAN}.get(spec["id"], GA_TAIL_SPANS.get(spec["id"]))
+        if tail_span is not None:
             tail = bpy.data.objects["Horizontal_Stabilizer"]
-            tail.scale.x *= GA_TAIL_SPANS[spec["id"]] / tail.dimensions.x
+            tail.scale.x *= tail_span / tail.dimensions.x
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{spec['id']}.glb"
 

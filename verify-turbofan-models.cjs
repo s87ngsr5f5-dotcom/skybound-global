@@ -109,13 +109,34 @@ async function verify() {
       };
       const model = new THREE.Group();
       const profile = {id, gearHeight:3};
+      let finishPrograms;
+      let prepareCount=0;
+      const prepareShaders=id==='a223' ? object=>{
+        assert.equal(object,model.userData.downloaded);
+        prepareCount++;
+        return new Promise(resolve=>{finishPrograms=resolve;});
+      } : null;
       const render = (distanceDetail, paused, flight = {power:.35, gear:true}) =>
-        sandbox.updateDownloadedAircraft(model, profile, flight, false, 1, 'orbit', distanceDetail, .016, paused);
+        sandbox.updateDownloadedAircraft(model, profile, flight, false, 1, 'orbit', distanceDetail, .016, paused, prepareShaders);
       render(false, true);
       assert.equal(model.userData.downloadStarted, undefined);
       render(true, true);
       await Promise.resolve();
       render(true, true);
+      if(prepareShaders){
+        render(true, true);
+        assert.equal(prepareCount,1);
+        assert.equal(model.userData.downloaded.visible,false);
+        assert.equal(model.userData.downloadLegacy.visible,true);
+        finishPrograms();
+        await Promise.resolve();
+        await Promise.resolve();
+        render(false, true);
+        assert.equal(model.userData.downloaded.visible,false);
+        assert.equal(model.userData.downloadLegacy.visible,true);
+        render(true, true);
+        assert.equal(prepareCount,1);
+      }
       assert.ok(model.userData.downloaded?.visible, id);
       model.updateMatrixWorld(true);
       assert.equal(model.userData.downloadRotors.length, engineCount);

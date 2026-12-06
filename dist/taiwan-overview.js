@@ -1,38 +1,6 @@
 'use strict';
 
-function createTaiwanOverview(){
-  const center=geoPoint(24.1,120.10);
-  const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x163e57);
-  const camera=new THREE.OrthographicCamera(-1,1,1,-1,100,2600000);
-  const viewState={
-    mode:'3d', // '3d' oblique relief view | 'top' north-up flat ortho
-    zoom:1,
-    panX:0,
-    panZ:0,
-    tiltDeg:36,
-    viewW:1280,
-    viewH:720,
-    baseHalfHeight:265000
-  };
-  function updateCameraTransform(){
-    const fx=center.x+viewState.panX;
-    const fz=center.z+viewState.panZ;
-    if(viewState.mode==='top'){
-      camera.position.set(fx,560000,fz);
-      camera.up.set(0,0,-1);
-      camera.lookAt(fx,0,fz);
-    }else{
-      const dist=660000;
-      const tilt=viewState.tiltDeg*Math.PI/180;
-      camera.position.set(fx,dist*Math.cos(tilt),fz+dist*Math.sin(tilt));
-      camera.up.set(0,1,0);
-      camera.lookAt(fx,1800,fz);
-    }
-    camera.updateMatrixWorld();
-  }
-  updateCameraTransform();
-
+function createTaiwanOverviewTerrain(){
   // Both horizontal axes are in the simulation's projected metres.
   const [left,top,width,height]=taiwanSatelliteData.overview,step=1920;
   const geometry=new THREE.PlaneGeometry(width,height,Math.ceil(width/step),Math.ceil(height/step));
@@ -75,10 +43,45 @@ function createTaiwanOverview(){
     imageReady.value=1;
     document.getElementById('satelliteCredit').hidden=false;
   }).catch(()=>{});
-  const overviewTerrain=new THREE.Mesh(geometry,material);
+  return new THREE.Mesh(geometry,material);
+}
+
+function createTaiwanOverview(overviewTerrain=createTaiwanOverviewTerrain()){
+  const center=geoPoint(24.1,120.10);
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x163e57);
+  const camera=new THREE.OrthographicCamera(-1,1,1,-1,100,2600000);
+  const viewState={
+    mode:'3d', // '3d' oblique relief view | 'top' north-up flat ortho
+    zoom:1,
+    panX:0,
+    panZ:0,
+    tiltDeg:36,
+    viewW:1280,
+    viewH:720,
+    baseHalfHeight:265000
+  };
+  function updateCameraTransform(){
+    const fx=center.x+viewState.panX;
+    const fz=center.z+viewState.panZ;
+    if(viewState.mode==='top'){
+      camera.position.set(fx,560000,fz);
+      camera.up.set(0,0,-1);
+      camera.lookAt(fx,0,fz);
+    }else{
+      const dist=660000;
+      const tilt=viewState.tiltDeg*Math.PI/180;
+      camera.position.set(fx,dist*Math.cos(tilt),fz+dist*Math.sin(tilt));
+      camera.up.set(0,1,0);
+      camera.lookAt(fx,1800,fz);
+    }
+    camera.updateMatrixWorld();
+  }
+  updateCameraTransform();
+
   scene.add(overviewTerrain);
-  const distantTerrain=overviewTerrain.clone();
-  distantTerrain.position.y=-40;
+  const color=new THREE.Color(),sea=new THREE.Color(0x205774),coast=new THREE.Color(0x4d7658);
+  const forest=new THREE.Color(0x325b47),ridge=new THREE.Color(0xbbb7a1);
 
   // 3D Relief Terrain Patches for All 8 International Regions (Tokyo, Osaka, Okinawa, Hong Kong, Seoul, Singapore, Manila, Bangkok)
   const intlTerrainGroup=new THREE.Group();
@@ -627,7 +630,7 @@ function createTaiwanOverview(){
     renderer.render(scene,camera);
   }
   return {
-    distantTerrain,intlTerrainGroup,resize,draw,airportLabels,peerLabels,vorLabels,
+    intlTerrainGroup,resize,draw,airportLabels,peerLabels,vorLabels,
     viewState,setViewMode,zoomBy,panBy,centerOnCoords,resetView,declutterLabels
   };
 }

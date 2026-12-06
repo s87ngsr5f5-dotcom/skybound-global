@@ -6,16 +6,18 @@
     "visualChanges": {
       "struts": true,
       "propBlades": 2,
-      "wingTipRatio": 0.72
+      "wingTipRatio": 0.72,
+      "exterior": "Rebuilt GA exterior with a C172S-specific cabin loft, raked windshield and side glazing, high wing with lift struts, swept vertical fin, and correctly spaced wheel fairings.",
+      "reference": "https://befa.org/wp-content/uploads/2019/12/POH-Cessna-172S.pdf#page=10"
     },
-    "model": "既有近似模型 · 共用幾何",
+    "model": "Blender Cessna 172S 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "Cessna POH Figure 1-1 projected outline IoU: 84.76% side, 95.28% top, 68.81% front. Export measured 8.2804 m length, 10.9982 m wingspan, 2.7178 m height, 3.4544 m horizontal tail, 1.651 m wheelbase, and 1.9304 m propeller sweep. Edge tested GLB near, procedural distance fallback, fixed gear, and engine-driven propeller rotation.",
     "pending": [
-      "reference silhouette review",
-      "dedicated cockpit review",
-      "animation and close-detail review",
-      "triangle budget / LOD review"
+      "remaining front-view wing/strut and body contour differences",
+      "close inspection of glazing, cowling, paint and propeller blade profile",
+      "dedicated cockpit and control surface review",
+      "repeat full-flight frame pacing measurement on target devices"
     ]
   },
   {
@@ -355,16 +357,18 @@
     "visualChanges": {
       "struts": true,
       "propBlades": 2,
-      "wingTipRatio": 0.8
+      "wingTipRatio": 0.8,
+      "exterior": "Model-specific cabin loft, wing and stabilizer planforms, lift struts and fixed gear with wheel fairings.",
+      "reference": "https://www.oaklandflyers.com/documents/pohs-afms/pdfs/Cessna152-POH_80.pdf#page=7"
     },
-    "model": "程序模型 · 待逐型精修",
+    "model": "Blender Cessna 152 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "Cessna Model 152 POH Figure 1-1 outline IoU: 85.98% side, 93.03% top, 78.46% front. Verified 7.3406 m length, 10.16 m strobe wingspan, 2.5908 m height, 3.048 m tailplane, 1.4732 m wheelbase, 2.31833 m measured main track, and 1.7526 m propeller sweep. Edge verified near GLB and far fallback, propeller rotation, and all three tires visible in a desktop flight.",
     "pending": [
-      "reference silhouette review",
-      "dedicated cockpit review",
-      "animation and close-detail review",
-      "triangle budget / LOD review"
+      "remaining cabin, wingtips and landing gear silhouette differences",
+      "close inspection of glazing, cowling, paint and blade shape",
+      "dedicated cockpit and control surface review",
+      "broader frame timing and distance transitions on target devices"
     ]
   },
   {
@@ -473,16 +477,18 @@
     "visualChanges": {
       "struts": true,
       "propBlades": 3,
-      "wingTipRatio": 0.72
+      "wingTipRatio": 0.72,
+      "exterior": "Dedicated Blender exterior with a Skylane cabin and cowling, high wing and lift struts, swept fin, and fixed landing gear.",
+      "reference": "https://www.aeroelectric.com/Reference_Docs/Cessna/cessna-poh/Cessna_182_C182T_2007_NavIII-G1000%2BGFC700_POH-PIM_fromCessna.pdf#page=11"
     },
-    "model": "程序模型 · 待逐型精修",
+    "model": "Blender Cessna 182T 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "Cessna 182T NAV III POH Figure 1-1 silhouette IoU: 82.45% side, 92.33% top and 85.54% front. Edge flight on deployment 9e9da775 loaded planform=4, retained all fixed gear after G, and switched near/far/near when the far-detail flag was forced. Natural distance crossing remains unverified. Local Edge test: near GLB and distant fallback visibility, engine start/stop and 12 propeller poses passed. Propeller sweep 2.0066 m, horizontal tail span 3.556 m, three tyres. Isolated 320x240 render: 17 draw calls, 4731 triangles, median 0.80 ms over five frames. Corrected main wheel spacing to match the outside tire span in Figure 1-1; measured 2.74401 m.",
     "pending": [
-      "reference silhouette review",
+      "front-view contour and close-detail review",
       "dedicated cockpit review",
-      "animation and close-detail review",
-      "triangle budget / LOD review"
+      "animation, glazing and livery review",
+      "distant exterior silhouette inspection and sustained flight performance on target devices"
     ]
   },
   {
@@ -611,16 +617,20 @@
       "propBlades": 5,
       "tTail": true,
       "winglets": true,
-      "wingTipRatio": 0.45
+      "wingTipRatio": 0.45,
+      "wingPlanform": "Reduced leading-edge sweep and blended the upturned winglets using the Pilatus outline.",
+      "cabin": "Modeled the fuller engine cowling and extended cabin shoulder, with four separate cabin windows per side.",
+      "horizontalTailSpanM": 5.2,
+      "reference": "https://oldwww.pilatus-aircraft.com/data/document/Pilatus-Aircraft-Ltd-PC-12NGX-Factsheet.pdf#page=2"
     },
-    "model": "程序模型 · 待逐型精修",
+    "model": "Blender PC-12 NGX 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "WebGL shows the updated GLB close and the procedural fallback far. Measured 14.40 m length, 16.28 m span, 4.26 m height and 5.20 m horizontal tail span.",
     "pending": [
-      "reference silhouette review",
+      "remaining side and front-view silhouette differences",
       "dedicated cockpit review",
       "animation and close-detail review",
-      "triangle budget / LOD review"
+      "flight frame pacing"
     ]
   },
   {
@@ -768,18 +778,55 @@
     "visualChanges": {
       "struts": true,
       "propBlades": 3,
-      "wingTipRatio": 0.73,
-      "bellyPod": true
+      "bellyPod": true,
+      "wingPlanform": "Traced the high-wing taper, leading and trailing edges and 3 degree dihedral. Refit the airfoil-section struts, moved the horizontal stabilizer aft and narrowed the rear fuselage in plan view.",
+      "cabin": "Reprofiled the forward cowling and added a two-pane windshield and eight side panes per side, including the crew pane. Curved the glass surfaces to prevent the hull from clipping through the aft panes.",
+      "horizontalTailSpanM": 6.2484,
+      "reference": "https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=pdf&FileName=WPR23FA034+Structures+Factual-Rel.pdf&ID=17545448#page=4",
+      "passengerConfigurationPhoto": "https://aeroxplorer.com/viewphoto.php?id=51244",
+      "sideProfile": "Reshaped the cowling, aft cabin, tailcone, cargo pod, dorsal fin and stabilizer mounting height using the Textron side view.",
+      "landingGear": "Rebuilt the fixed spring legs and moved the main and nose axles to the Textron three-view stations."
     },
-    "model": "程序模型 · 待逐型精修",
+    "model": "Blender 208B exterior refinement (three-blade passenger configuration)",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "Measured the GLB against the Textron three-view: 12.6700 m length, 15.8750 m wingspan, 4.5210 m height, 6.2484 m horizontal tail span, 2.6924 m swept propeller diameter and three tires. Largest error across those five dimensions is 0.0363%. Edge WebGL verified updated near GLB and procedural distant fallback and propeller response to engine state, with 35 draw calls and 7,758 triangles in the isolated near-model render. The desktop flight wizard displayed the near GLB and verified that fixed landing gear stays down.",
     "pending": [
-      "reference silhouette review",
+      "remaining front-view discrepancies and side-view fin trailing edge, cowling exhaust and door outlines",
+      "reference propeller blade profile and detail animation",
       "dedicated cockpit review",
-      "animation and close-detail review",
-      "triangle budget / LOD review"
-    ]
+      "flight frame pacing on target devices"
+    ],
+    "sideSilhouetteIoU": {
+      "reference": "Textron Aviation 208B three-view, page 4, side elevation. Comparison mask covers the fuselage, cargo pod, fin and horizontal stabilizer.",
+      "before": 0.8166,
+      "after": 0.935,
+      "dorsalFinRegionBefore": 0.5611,
+      "dorsalFinRegionAfter": 0.8294,
+      "method": "docs/aircraft-refinement-pass-1.md#cessna-208b-side-silhouette"
+    },
+    "topSilhouetteIoU": {
+      "reference": "Textron Aviation 208B three-view, page 4, top elevation. Comparison mask covers the fuselage, main wing and horizontal stabilizer.",
+      "before": 0.8261,
+      "after": 0.9704,
+      "outboardWingBefore": 0.8609,
+      "outboardWingAfter": 0.9802,
+      "outboardTailBefore": 0.5185,
+      "outboardTailAfter": 0.9518,
+      "method": "docs/aircraft-refinement-pass-1.md#cessna-208b-top-silhouette"
+    },
+    "frontSilhouetteIoU": {
+      "reference": "Textron Aviation 208B three-view, page 4, front elevation. Includes wings, struts and fixed landing gear and excludes the propeller.",
+      "before": 0.4234,
+      "after": 0.767,
+      "outboardGearBefore": 0.0442,
+      "outboardGearAfter": 0.5807,
+      "publishedMainGearTrackM": 3.556,
+      "measuredMainGearTrackM": 3.556,
+      "publishedQuarterChordDihedralDegrees": 3.0,
+      "measuredLeftDegrees": 3.0037,
+      "measuredRightDegrees": 3.0003,
+      "method": "docs/aircraft-refinement-pass-1.md#cessna-208b-front-silhouette"
+    }
   },
   {
     "id": "cj4",
@@ -1474,15 +1521,21 @@
     "id": "f35a",
     "name": "F-35A Lightning II",
     "category": "fighter",
-    "visualChanges": {},
-    "model": "程序模型 · 待逐型精修",
+    "visualChanges": {
+      "wing": "Repositioned root, shoulder and clipped wingtip stations using the manufacturer top view.",
+      "canopy": "Shifted forward and lowered with a shorter glazing outline.",
+      "horizontalTail": "Separated stabilator mesh and calibrated span to 6.86 m.",
+      "planformSource": "https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/f35/documents/fg15-1280_001_f-35a_pc_final.pdf#page=2",
+      "tailSpanSource": "https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/f35/documents/F-35%20Fast%20Facts%20-%20March%202021.pdf#page=2"
+    },
+    "model": "Blender F-35A 外形校正",
     "cockpit": "共用戰機座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "WebGL GLB loader: 15.67 x 10.668 x 4.38 m envelope, 6.86 m stabilator, three tires, close GLB and distant procedural fallback.",
     "pending": [
-      "reference silhouette review",
+      "full-angle silhouette review",
       "dedicated cockpit review",
       "animation and close-detail review",
-      "triangle budget / LOD review"
+      "in-flight frame pacing and distant silhouette review"
     ]
   },
   {

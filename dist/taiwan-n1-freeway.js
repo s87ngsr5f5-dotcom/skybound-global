@@ -62,19 +62,23 @@
     { km: 372.7, lat: 22.5835, lon: 120.3248, name: '高雄端 (372.7K 終點)', elevatedH: 0.45 }
   ];
 
-  const ROAD_HALF_W = 13.0; // 26m wide divided 6-lane freeway deck
+  const ROAD_HALF_W = 17.25; // 34.5m wide divided 6-lane freeway deck
   const STREAM_RADIUS = 3400;
   const REBUILD_MOVE_M = 450;
-  const TRAFFIC_COUNT = 18;
-  const LANE_CENTERS = [2.78, 6.15, 9.65]; // Inner fast, middle, outer slow/truck/bus lanes
+  const TRAFFIC_COUNT = 24;
+  const LANE_CENTERS = [3.025, 6.775, 10.525]; // Inner fast, middle, outer slow/truck/bus lanes
+  const MEDIAN_HALF_WIDTH = 0.475;
+  const RAIL_OFFSET = ROAD_HALF_W - 0.15;
+  const RAIL_HALF_WIDTH = 0.12;
   const TRAFFIC_ACTIVE_RADIUS_M = 1150;
-  const TRAFFIC_SPAWN_MIN_M = 280;
-  const TRAFFIC_SPAWN_MAX_M = 1080;
+  const TRAFFIC_SPAWN_MIN_M = 170;
+  const TRAFFIC_SPAWN_MAX_M = 940;
 
   let nodes = [];
   let segments = [];
   let spatialBuckets = new Map();
   let streamGroup = null;
+  let pendingStream = null;
   let trafficGroup = null;
   let lastBuildPos = { x: 1e9, z: 1e9 };
   let lastBuildGroundY = -1e9;
@@ -234,6 +238,15 @@
       };
     });
 
+    // Intermediate shaping points preserve interchange positions while varying curve radius.
+    const bends = [[36.9, 0.23, 55], [38.7, 0.54, -48], [40.0, 0.79, -105]];
+    const start = worldPts.findIndex(p => p.km === 35.8);
+    const a = worldPts[start], b = worldPts[start + 1];
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz) || 1;
+    worldPts.splice(start + 1, 0, ...bends.map(([km, t, offset]) => ({
+      km, x: a.x + dx * t + dz / length * offset, z: a.z + dz * t - dx / length * offset,
+      elevatedH: a.elevatedH + (b.elevatedH - a.elevatedH) * t, name: a.name, shaping: true
+    })));
     const dense = [];
     for (let i = 0; i < worldPts.length - 1; i++) {
       const p0 = worldPts[Math.max(0, i - 1)];
@@ -251,7 +264,7 @@
           km: p1.km + (p2.km - p1.km) * t,
           elevatedH: Math.max(0.4, catmullRom(p0.elevatedH, p1.elevatedH, p2.elevatedH, p3.elevatedH, t)),
           interchange: t < 0.25 ? p1.name : (t > 0.75 ? p2.name : `${p1.name} – ${p2.name}`),
-          isInterchangeNode: s === 0
+          isInterchangeNode: s === 0 && !p1.shaping
         });
       }
     }
@@ -439,7 +452,7 @@
 
   function sampleRoadSurface(x, z) {
     const hit = findNearestSegment(x, z, ROAD_HALF_W + 3.0);
-    if (!hit) return { onRoad: false, deckY: -1e6, km: 0, directionHint: '', interchange: '', elevatedH: 0, halfW: ROAD_HALF_W };
+    if (!hit || Math.abs(hit.lateral) > ROAD_HALF_W) return { onRoad: false, deckY: -1e6, km: 0, directionHint: '', interchange: '', elevatedH: 0, halfW: ROAD_HALF_W };
     const { seg, lateral, t } = hit;
     if (lastRenderedGround && (!seg.elevSampled || !nodes[seg.nodeA]?.groundSampled)) {
       smoothNodeElevations(seg.nodeA, seg.nodeB, lastRenderedGround);
@@ -450,7 +463,7 @@
       onRoad: true,
       deckY: interpY + 0.14,
       km: Number(seg.km.toFixed(1)),
-      directionHint: lateral >= 0 ? '南下' : '北上',
+      directionHint: lateral < 0 ? '南下' : '北上',
       interchange: seg.interchange,
       segIdx: seg.idx,
       elevatedH: elevNow,
@@ -852,10 +865,30 @@
     return mesh;
   }
 
-  function refreshNear(scene, cx, cz, lonLatToWorld, renderedGround) {
+  function disposeStream(group) {
+    group.parent?.remove(group);
+    group.traverse((object) => {
+      if (!object.userData?.sharedGeo) object.geometry?.dispose?.();
+    });
+  }
+
+  function showStream(scene, group, drawn, cx, cz) {
+    if (streamGroup) disposeStream(streamGroup);
+    scene.add(group);
+    streamGroup = group;
+    lastDrawnSegments = drawn;
+    ensureTrafficCluster(scene, cx, cz);
+  }
+
+  function refreshNear(scene, cx, cz, lonLatToWorld, renderedGround, prepareGroup = null) {
     if (typeof renderedGround === 'function') lastRenderedGround = renderedGround;
     if (!scene || typeof THREE === 'undefined') return 0;
     if (!ensureBuilt(lonLatToWorld, lastRenderedGround)) return 0;
+    if (pendingStream) {
+      pendingStream.viewerX = cx;
+      pendingStream.viewerZ = cz;
+      return lastDrawnSegments;
+    }
 
     const curGroundY = typeof lastRenderedGround === 'function'
       ? (lastRenderedGround(cx, cz) || 0) + (lastRenderedGround(cx + 800, cz) || 0) * 0.25 + (lastRenderedGround(cx, cz + 800) || 0) * 0.25
@@ -866,13 +899,6 @@
     }
     lastBuildPos = { x: cx, z: cz };
     lastBuildGroundY = curGroundY;
-
-    if (streamGroup && streamGroup.parent) {
-      streamGroup.parent.remove(streamGroup);
-      streamGroup.traverse((o) => {
-        if (o.geometry && !o.userData?.sharedGeo && typeof o.geometry.dispose === 'function') o.geometry.dispose();
-      });
-    }
 
     const mats = getSharedMaterials(THREE);
     const grp = new THREE.Group();
@@ -904,10 +930,7 @@
     }
 
     if (nearbySegs.length === 0) {
-      scene.add(grp);
-      streamGroup = grp;
-      lastDrawnSegments = 0;
-      ensureTrafficCluster(scene, cx, cz);
+      showStream(scene, grp, 0, cx, cz);
       return 0;
     }
 
@@ -951,6 +974,7 @@
       pole: new THREE.CylinderGeometry(0.12, 0.18, 9.2, 6),
       arm: new THREE.BoxGeometry(5.6, 0.16, 0.16),
       bulb: new THREE.BoxGeometry(0.75, 0.18, 0.38),
+      railPost: new THREE.BoxGeometry(0.14, 0.74, 0.11),
       gantryPost: new THREE.CylinderGeometry(0.24, 0.28, postH, 6),
       gantryBeam: new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.4, 0.45, 0.45),
       etcCol: new THREE.BoxGeometry(0.55, archH, 0.55),
@@ -959,7 +983,7 @@
       board: new THREE.BoxGeometry(11.5, 2.8, 0.25)
     })) : null;
     const batches = useInst ? {
-      pier: [], pole: [], arm: [], bulb: [],
+      pier: [], pole: [], arm: [], bulb: [], railPost: [],
       gantryPost: [], gantryBeam: [],
       etcCol: [], etcTruss: [], etcSensor: []
     } : null;
@@ -1001,20 +1025,34 @@
         emitExtrudedRibbon(deckBuf, nA, nB, -ROAD_HALF_W, ROAD_HALF_W, s.elevOffset > 3.0 ? -0.35 : -0.95, 0.14, v0, v1, false);
 
         // 2. Continuous Central New Jersey Concrete Median Barrier
-        emitExtrudedRibbon(medianBuf, nA, nB, -0.475, 0.475, 0.14, 0.98, v0, v1, false);
+        emitExtrudedRibbon(medianBuf, nA, nB, -MEDIAN_HALF_WIDTH, MEDIAN_HALF_WIDTH, 0.14, 0.98, v0, v1, false);
 
         // 3. Continuous Double Yellow Inner Lines, Outer White Shoulder Lines, W-Beam Guardrails & Flush Lane Dashes
         for (const side of [-1, 1]) {
           const yCenter = side * 1.15;
           emitTopStrip(yellowBuf, nA, nB, yCenter - 0.09, yCenter + 0.09, 0.175, v0, v1);
 
-          const eCenter = side * 11.4;
+          const eCenter = side * 12.4;
           emitTopStrip(whiteBuf, nA, nB, eCenter - 0.11, eCenter + 0.11, 0.175, v0, v1);
 
-          const railCenter = side * (ROAD_HALF_W - 0.15);
-          emitExtrudedRibbon(railBuf, nA, nB, railCenter - 0.12, railCenter + 0.12, 0.14, 0.86, v0, v1, false);
+          const railCenter = side * RAIL_OFFSET;
+          // Raised steel rail with rolled edges, backed by posts in the near view.
+          emitExtrudedRibbon(railBuf, nA, nB, railCenter - 0.067, railCenter + 0.067, 0.53, 0.86, v0, v1, false);
+          for (const y of [0.56, 0.79]) {
+            emitExtrudedRibbon(railBuf, nA, nB, railCenter - RAIL_HALF_WIDTH, railCenter + RAIL_HALF_WIDTH, y, y + 0.035, v0, v1, false);
+          }
+          if (useInst && Math.hypot(s.mx - cx, s.mz - cz) < 710) {
+            const end = s.cumDistM + s.len;
+            for (let d = Math.ceil(s.cumDistM / 6) * 6; d < end; d += 6) {
+              const t = (d - s.cumDistM) / s.len;
+              const offset = railCenter + side * 0.045;
+              const x = nA.x + (nB.x - nA.x) * t + (nA.rx + (nB.rx - nA.rx) * t) * offset;
+              const z = nA.z + (nB.z - nA.z) * t + (nA.rz + (nB.rz - nA.rz) * t) * offset;
+              pushBatch(batches.railPost, x, nA.smoothY + (nB.smoothY - nA.smoothY) * t, z, s.yaw, 0, 0.49, 0);
+            }
+          }
 
-          for (const laneOff of [4.4, 7.9]) {
+          for (const laneOff of [4.9, 8.65]) {
             emitDashStrip(whiteBuf, nA, nB, side * laneOff, 0.08, 0.175, 0.24, 0.76);
           }
         }
@@ -1170,6 +1208,7 @@
       flushInst(batches.pole, structGeos.pole, mats.steel, 'N1_Poles_Instanced');
       flushInst(batches.arm, structGeos.arm, mats.steel, 'N1_Arms_Instanced');
       flushInst(batches.bulb, structGeos.bulb, mats.lampHead, 'N1_Bulbs_Instanced');
+      flushInst(batches.railPost, structGeos.railPost, mats.steel, 'N1_Guardrail_Posts_Instanced');
       flushInst(batches.gantryPost, structGeos.gantryPost, mats.steel, 'N1_GantryPosts_Instanced');
       flushInst(batches.gantryBeam, structGeos.gantryBeam, mats.steel, 'N1_GantryBeams_Instanced');
       flushInst(batches.etcCol, structGeos.etcCol, mats.steel, 'N1_ETCCols_Instanced');
@@ -1184,11 +1223,41 @@
     addRibbonMesh(THREE, grp, railBuf, mats.steel, 'N1_Guardrails_Ribbon');
     addRibbonMesh(THREE, grp, girderBuf, mats.concrete, 'N1_Viaduct_Girder_Ribbon');
 
-    scene.add(grp);
-    streamGroup = grp;
-    lastDrawnSegments = drawn;
-    ensureTrafficCluster(scene, cx, cz);
+    const preparation = prepareGroup?.(grp);
+    if (preparation) {
+      // Keep the existing road in view while compiling the replacement.
+      const request = { viewerX: cx, viewerZ: cz };
+      pendingStream = request;
+      const complete = () => {
+        pendingStream = null;
+        if (Math.hypot(request.viewerX - cx, request.viewerZ - cz) >= STREAM_RADIUS) {
+          disposeStream(grp);
+          return;
+        }
+        showStream(scene, grp, drawn, request.viewerX, request.viewerZ);
+      };
+      preparation.then(complete, complete);
+      return lastDrawnSegments;
+    }
+    showStream(scene, grp, drawn, cx, cz);
     return drawn;
+  }
+
+  function getRoadBarriers(seg) {
+    const a = nodes[seg.nodeA], b = nodes[seg.nodeB];
+    if (!a || !b) return [];
+    return [
+      { a, b, offset: -RAIL_OFFSET, halfWidth: RAIL_HALF_WIDTH },
+      { a, b, offset: 0, halfWidth: MEDIAN_HALF_WIDTH },
+      { a, b, offset: RAIL_OFFSET, halfWidth: RAIL_HALF_WIDTH },
+    ];
+  }
+
+  function getNearbyTraffic(x, y, z, reach) {
+    if (!trafficGroup?.visible) return [];
+    return trafficCars.filter(({ mesh }) => mesh.visible &&
+      Math.abs(mesh.position.y - y) < 1.8 &&
+      Math.hypot(mesh.position.x - x, mesh.position.z - z) < reach);
   }
 
   function setCarDistM(tc, targetDistM) {
@@ -1215,7 +1284,8 @@
   function hasClearanceInLane(candidateDistM, dir, laneIdx, excludeCar) {
     for (let i = 0; i < trafficCars.length; i++) {
       const other = trafficCars[i];
-      if (other === excludeCar || other.dir !== dir || other.laneIdx !== laneIdx) continue;
+      if (other === excludeCar || !other.spawned || other.dir !== dir ||
+          (other.laneIdx !== laneIdx && other.laneChange?.from !== laneIdx)) continue;
       if (Math.abs(other.distM - candidateDistM) < 48) return false;
     }
     return true;
@@ -1223,22 +1293,28 @@
 
   function placeCarNearBase(tc, baseDistM, slotIdx) {
     const dir = tc.dir;
-    const laneIdx = tc.laneIdx;
+    const laneIdx = tc.preferredLane;
+    const lastSeg = segments[segments.length - 1];
+    const routeEnd = lastSeg.cumDistM + lastSeg.len;
     // Spread across ahead/behind slots in the active window without overlapping
     for (let attempt = 0; attempt < 10; attempt++) {
       const span = TRAFFIC_SPAWN_MIN_M + (((slotIdx * 137 + attempt * 89) % 1000) / 1000) * (TRAFFIC_SPAWN_MAX_M - TRAFFIC_SPAWN_MIN_M);
       const sign = ((slotIdx + attempt) % 2 === 0) ? 1 : -1;
       const cand = baseDistM + sign * span;
-      if (hasClearanceInLane(cand, dir, laneIdx, tc)) {
+      if (cand >= 0 && cand < routeEnd && hasClearanceInLane(cand, dir, laneIdx, tc)) {
         setCarDistM(tc, cand);
+        tc.laneIdx = laneIdx;
+        tc.laneOffset = -dir * LANE_CENTERS[laneIdx];
+        tc.laneChange = null;
+        tc.nextLaneChange = trafficClock + 2 + (slotIdx % 6);
         tc.currentSpeed = tc.baseSpeedMps;
         tc.braking = false;
+        tc.spawned = true;
         return;
       }
     }
-    setCarDistM(tc, baseDistM + (slotIdx % 2 === 0 ? 1 : -1) * (TRAFFIC_SPAWN_MIN_M + slotIdx * 55));
-    tc.currentSpeed = tc.baseSpeedMps;
-    tc.braking = false;
+    tc.spawned = false;
+    tc.mesh.visible = false;
   }
 
   function buildFallbackTrafficCar(paletteMats, headMat, tailCruiseMat, tailBrakeMat, cabinMat, tireMat, wheelGeo, i) {
@@ -1272,6 +1348,7 @@
       kind: 'sedan',
       style: 'sedan',
       length: 4.5,
+      width: 1.86,
       baseSpeedKmh: 106,
       preferredLane: i % 2,
       tailMeshes,
@@ -1322,8 +1399,11 @@
           distM: 0,
           dir,
           laneIdx,
+          preferredLane: laneIdx,
+          spawned: false,
           laneOffset,
           length: meta.length || 4.6,
+          width: meta.width || 1.86,
           baseSpeedMps,
           currentSpeed: baseSpeedMps,
           phase: i * 1.17,
@@ -1339,7 +1419,7 @@
       const baseDistM = nearest.seg.cumDistM + nearest.t * nearest.seg.len;
       for (let i = 0; i < trafficCars.length; i++) {
         const tc = trafficCars[i];
-        if (Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 200 || Math.abs(tc.distM - baseDistM) < 60) {
+        if (!tc.spawned || Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 200) {
           placeCarNearBase(tc, baseDistM, i);
         }
       }
@@ -1348,7 +1428,29 @@
 
   let trafficClock = 0;
 
-  function updateTraffic(dt, cx, cz) {
+  function considerLaneChange(tc, gap, aheadSpeed, player) {
+    if (tc.laneChange || trafficClock < tc.nextLaneChange || tc.meta.style === 'bus' || tc.meta.style === 'truck') return;
+    const closing = tc.baseSpeedMps - aheadSpeed;
+    const passing = tc.laneIdx > 0 && closing > 3 && gap < 14 + tc.currentSpeed * 2.5;
+    const movingRight = tc.laneIdx < tc.preferredLane && gap > 65;
+    if (!passing && !movingRight) return;
+    const lane = tc.laneIdx + (passing ? -1 : 1);
+    const offset = -tc.dir * LANE_CENTERS[lane];
+    if (player && Math.abs(player.lateral - offset) < (player.width + tc.width) * 0.5 + 0.5 &&
+        Math.abs(player.distM - tc.distM) < 45 + Math.abs(player.speed) * 1.7) return;
+
+    for (const other of trafficCars) {
+      if (!other.spawned || other.dir !== tc.dir ||
+          (other.laneIdx !== lane && other.laneChange?.from !== lane)) continue;
+      const ahead = (other.distM - tc.distM) * tc.dir;
+      const gapNeeded = (ahead >= 0 ? tc.currentSpeed : other.currentSpeed) * 1.8 + (other.length + tc.length) * 0.5 + 10;
+      if (Math.abs(ahead) < gapNeeded) return;
+    }
+    tc.laneChange = { from: tc.laneIdx, start: trafficClock, initialOffset: tc.laneOffset, offset };
+    tc.laneIdx = lane;
+  }
+
+  function updateTraffic(dt, cx, cz, player) {
     if (!built || trafficCars.length === 0 || segments.length === 0) return;
     const nearest = findNearestSegment(cx, cz, 2400);
     if (!nearest) {
@@ -1360,11 +1462,20 @@
     const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
     trafficClock += safeDt;
     const baseDistM = nearest.seg.cumDistM + nearest.t * nearest.seg.len;
+    const deckY = nearest.seg.ya + (nearest.seg.yb - nearest.seg.ya) * nearest.t + 0.14;
+    const playerOnDeck = player && Math.abs(player.y - deckY) < 1.8;
+    const playerDx = playerOnDeck ? -Math.sin(player.heading) : 0;
+    const playerDz = playerOnDeck ? -Math.cos(player.heading) : 0;
+    const playerAlong = (playerDx * nearest.seg.dx + playerDz * nearest.seg.dz) / nearest.seg.len;
+    const playerLength = playerOnDeck ? Math.abs(playerAlong) * player.length + Math.sqrt(Math.max(0, 1 - playerAlong * playerAlong)) * player.width : 0;
+    const playerWidth = playerOnDeck ? Math.abs(playerAlong) * player.width + Math.sqrt(Math.max(0, 1 - playerAlong * playerAlong)) * player.length : 0;
+    const playerObstacle = playerOnDeck ? { lateral: nearest.lateral, width: playerWidth, distM: baseDistM, speed: player.speed } : null;
+    const plannedTravel = [];
 
     // 1. Respawn any cars outside the active corridor around the player
     for (let i = 0; i < trafficCars.length; i++) {
       const tc = trafficCars[i];
-      if (Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 250) {
+      if (!tc.spawned || Math.abs(tc.distM - baseDistM) > TRAFFIC_ACTIVE_RADIUS_M + 250) {
         placeCarNearBase(tc, baseDistM, i);
       }
     }
@@ -1372,7 +1483,8 @@
     // 2. Car-following spacing, speed modulation & braking per (dir, laneIdx)
     for (let i = 0; i < trafficCars.length; i++) {
       const tc = trafficCars[i];
-      const wave = Math.sin(trafficClock * 0.35 + tc.phase) * 1.15;
+      if (!tc.spawned) continue;
+      const wave = Math.sin(trafficClock * 0.23 + tc.phase) * 0.65;
       let targetSpeed = tc.baseSpeedMps + wave;
       let minGapAhead = 1e9;
       let aheadSpeed = targetSpeed;
@@ -1380,7 +1492,8 @@
       for (let j = 0; j < trafficCars.length; j++) {
         if (i === j) continue;
         const other = trafficCars[j];
-        if (other.dir !== tc.dir || other.laneIdx !== tc.laneIdx) continue;
+        if (!other.spawned || other.dir !== tc.dir ||
+            (other.laneIdx !== tc.laneIdx && other.laneChange?.from !== tc.laneIdx && other.laneIdx !== tc.laneChange?.from)) continue;
         const rawDelta = (other.distM - tc.distM) * tc.dir;
         if (rawDelta > 0 && rawDelta < 140) {
           const bumperGap = rawDelta - (tc.length + other.length) * 0.5;
@@ -1390,6 +1503,17 @@
           }
         }
       }
+
+      if (playerOnDeck && Math.abs(nearest.lateral - tc.laneOffset) < (playerWidth + tc.width) * 0.5 + 0.35) {
+        const distance = (baseDistM - tc.distM) * tc.dir;
+        const gap = distance - (playerLength + tc.length) * 0.5;
+        if (distance >= 0 && gap < minGapAhead) {
+          minGapAhead = gap;
+          aheadSpeed = Math.max(0, player.speed * playerAlong * tc.dir);
+        }
+      }
+
+      considerLaneChange(tc, minGapAhead, aheadSpeed, playerObstacle);
 
       const safeGap = 5.5 + tc.currentSpeed * 1.15;
       let isBraking = false;
@@ -1402,11 +1526,14 @@
         }
       }
 
-      const accelRate = targetSpeed < tc.currentSpeed ? (isBraking ? 11.0 : 5.5) : 3.2;
+      const accelRate = targetSpeed < tc.currentSpeed ? (isBraking ? 8.2 : 3.5) : 2.4;
       const dv = targetSpeed - tc.currentSpeed;
       const step = Math.sign(dv) * Math.min(Math.abs(dv), accelRate * safeDt);
-      tc.currentSpeed = Math.max(0, tc.currentSpeed + step);
-      tc.braking = isBraking || (dv < -2.0 * safeDt);
+      const nextSpeed = Math.max(0, tc.currentSpeed + step);
+      // Keep a physical bumper gap if the normal braking distance is unavailable.
+      const travel = Math.min(nextSpeed * safeDt, Math.max(0, minGapAhead - 1.2) + aheadSpeed * safeDt);
+      plannedTravel[i] = travel;
+      tc.braking = isBraking || (travel / safeDt < tc.currentSpeed - 1.6 * safeDt);
 
       // Toggle shared cruise/brake taillight material only on state change
       if (tc.braking !== tc.wasBraking && tc.meta?.tailMeshes) {
@@ -1419,8 +1546,23 @@
         }
       }
 
-      // Advance along N1 freeway
-      setCarDistM(tc, tc.distM + tc.dir * tc.currentSpeed * safeDt);
+    }
+
+    for (let i = 0; i < trafficCars.length; i++) {
+      const tc = trafficCars[i];
+      if (!tc.spawned) continue;
+      tc.currentSpeed = plannedTravel[i] / safeDt;
+      setCarDistM(tc, tc.distM + tc.dir * plannedTravel[i]);
+      const previousOffset = tc.laneOffset;
+      if (tc.laneChange) {
+        const change = tc.laneChange;
+        const t = Math.min(1, (trafficClock - change.start) / 4);
+        tc.laneOffset = change.initialOffset + (change.offset - change.initialOffset) * t * t * (3 - 2 * t);
+        if (t === 1) {
+          tc.laneChange = null;
+          tc.nextLaneChange = trafficClock + 6;
+        }
+      }
 
       const cur = segments[tc.segIdx];
       if (!cur) continue;
@@ -1438,6 +1580,7 @@
       const pz = cur.az + cur.dz * tc.t + rz * tc.laneOffset;
       const distSq = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
       const isVisible = distSq <= TRAFFIC_ACTIVE_RADIUS_M * TRAFFIC_ACTIVE_RADIUS_M;
+      if (tc.meta.detail) tc.meta.detail.visible = distSq < (tc.meta.detail.visible ? 115 : 95) ** 2;
       tc.mesh.visible = isVisible;
       if (!isVisible) continue;
 
@@ -1447,7 +1590,9 @@
       const trafficY = Number.isFinite(cur.ya) ? (cur.ya + (cur.yb - cur.ya) * tc.t) : cur.my;
       tc.mesh.position.set(px, trafficY + 0.14, pz);
       tc.mesh.rotation.order = 'YXZ';
-      tc.mesh.rotation.y = tc.dir > 0 ? Math.atan2(rz, -rx) : Math.atan2(-rz, rx);
+      const lateralSpeed = (tc.laneOffset - previousOffset) / safeDt;
+      tc.mesh.rotation.y = Math.atan2(rz * tc.dir - rx * lateralSpeed / Math.max(6, tc.currentSpeed),
+        -rx * tc.dir - rz * lateralSpeed / Math.max(6, tc.currentSpeed));
       tc.mesh.rotation.x = tc.dir * (cur.slope || 0);
     }
   }
@@ -1460,6 +1605,8 @@
     sampleRoadSurface,
     findNearestSegment,
     isNearRoad,
+    getRoadBarriers,
+    getNearbyTraffic,
     updateTraffic,
     getSegmentCount: () => segments.length
   };

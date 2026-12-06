@@ -23,7 +23,8 @@ window.SkyboundGroundExplorer = (() => {
     {
       id: 'model3p', name: 'Tesla Model 3 Performance', brand: 'Tesla', cat: '純電性能',
       hp: 510, mass: 1851, zeroTo100: 3.1, topSpeed: 262, drive: 'AWD', grip: 1.26, ev: true,
-      style: 'sedan', length: 4.72, width: 1.85, height: 1.43, color: 0x263238, accent: 0x11161b, caliper: 0xd50000
+      style: 'sedan', length: 4.724, width: 1.850, height: 1.431, wheelbase: 2.875,
+      frontOverhang: 0.872, frontTrack: 1.582, rearTrack: 1.560, color: 0x263238, accent: 0x11161b, caliper: 0xd50000
     },
     {
       id: 'm4comp', name: 'BMW M4 Competition', brand: 'BMW', cat: '德系性能',
@@ -43,7 +44,8 @@ window.SkyboundGroundExplorer = (() => {
     {
       id: 'gt3rs', name: 'Porsche 911 GT3 RS (992)', brand: 'Porsche', cat: '賽道旗艦',
       hp: 525, mass: 1450, zeroTo100: 3.2, topSpeed: 296, drive: 'RWD', grip: 1.46,
-      style: 'supercar', length: 4.57, width: 1.90, height: 1.32, color: 0xf5f7fa, accent: 0xd32f2f, caliper: 0xffd600
+      style: 'supercar', length: 4.572, width: 1.900, height: 1.322, wheelbase: 2.457,
+      frontTrack: 1.630, rearTrack: 1.582, color: 0xf5f7fa, accent: 0xd32f2f, caliper: 0xffd600
     },
     {
       id: 'mclaren750s', name: 'McLaren 750S', brand: 'McLaren', cat: '英倫超跑',
@@ -141,6 +143,9 @@ window.SkyboundGroundExplorer = (() => {
   // Taiwan National Freeway No. 1 (中山高速公路 0K–372.7K) & Global City Presets
   const DRIVE_SPOTS = [
     { id: 'current_ap', label: '✈️ 目前機場航廈外', dynamic: true },
+    { id: 'route_taipei_commute', label: '🛣️ 示範線 · 台北都會通勤線（信義 101 → 圓山高架）', lat: 25.0339, lon: 121.5645, hdg: 90, highway: '台北都會通勤示範線（自由巡航）' },
+    { id: 'route_coast_mountain', label: '🛣️ 示範線 · 東北角山海景觀線（台2線瑞芳海岸）', lat: 25.1268, lon: 121.8442, hdg: 112, highway: '東北角山海景觀示範線（自由巡航）' },
+    { id: 'dayuan_proving_ground', label: '🏁 桃園大園封閉試車場（4檢查點計時環道）', lat: 25.0715, lon: 121.2015, hdg: 0, highway: '桃園大園封閉試車場', provingGround: true },
     { id: 'tw_n1_keelung', label: '🛣️ 國道1號 中山高 · 基隆端 0K 起點', lat: 25.1282, lon: 121.7418, hdg: 222, highway: '國道1號 中山高速公路 (0K)', n1: true },
     { id: 'tw_n1_neihu', label: '🛣️ 國道1號 中山高 · 內湖 17K', lat: 25.0695, lon: 121.5845, hdg: 274, highway: '國道1號 中山高速公路 (17.5K)', n1: true },
     { id: 'tw_n1_yuanshan', label: '🛣️ 國道1號 中山高 · 圓山高架 23K (台北)', lat: 25.0736, lon: 121.5295, hdg: 278, highway: '國道1號 中山高速公路 (23.2K)', n1: true },
@@ -671,7 +676,7 @@ window.SkyboundGroundExplorer = (() => {
         deckY,
         groundY: baseG,
         elevatedH: elevH,
-        halfW: n1Hit.halfW || window.SkyboundTaiwanN1Freeway?.ROAD_HALF_W || 13.0,
+        halfW: n1Hit.halfW || window.SkyboundTaiwanN1Freeway?.ROAD_HALF_W || 15.25,
         lateral: n1Hit.lateral || 0,
         seg: n1Hit.seg || null,
         surfaceType: 'asphalt',
@@ -823,10 +828,10 @@ window.SkyboundGroundExplorer = (() => {
         const pz = s.az + s.dz * t;
         const rx = s.dz / (s.len || 1);
         const rz = -s.dx / (s.len || 1);
-        // Taiwan right-hand traffic: (rx, rz) points left of Southbound, so Southbound middle lane is -6.15m
+        // Taiwan right-hand traffic: (rx, rz) points left of Southbound, so Southbound middle lane is -6.775m
         return {
-          x: px - rx * 6.15,
-          z: pz - rz * 6.15,
+          x: px - rx * 6.775,
+          z: pz - rz * 6.775,
           hdg: s.southHdg
         };
       }
@@ -889,13 +894,33 @@ window.SkyboundGroundExplorer = (() => {
     ctx.syncExplorerFocus?.(tx, 0, tz);
     refreshLocalHighwayDeck(tx, tz);
 
-    const snapped = (spot.dynamic || spot.isLandmark)
+    const snapped = (spot.dynamic || spot.isLandmark || spot.provingGround)
       ? { x: tx, z: tz, hdg: thdg }
       : snapSpawnToTopRoadDeck(tx, tz, thdg, Boolean(spot.n1), spot.n1 ? 260 : 90);
     car.x = snapped.x;
     car.z = snapped.z;
     car.heading = snapped.hdg;
     car.speed = 0; car.vx = 0; car.vz = 0; car.steer = 0;
+    car.reverseEngaged = false; car.reverseHoldS = 0;
+    if (spot.provingGround) {
+      window.SkyboundProvingGround?.startSession?.({
+        THREE: window.THREE,
+        scene: ctx?.scene,
+        originX: snapped.x,
+        originY: getSurfaceInfo(snapped.x, snapped.z).deckY,
+        originZ: snapped.z,
+        carId,
+        onRetry: () => teleportToSpot('dayuan_proving_ground')
+      });
+    } else {
+      window.SkyboundProvingGround?.stopSession?.();
+    }
+    window.SkyboundSaveMigration?.recordLastSession?.({
+      mode: spot.provingGround ? 'proving_ground' : 'driving',
+      carId,
+      spotId,
+      label: spot.provingGround ? `大園試車場 · ${carId}` : `${spot.highway || spot.label}`
+    });
 
     // Refresh road deck centered on snapped lane position so elevations & ribbons match 1:1
     refreshLocalHighwayDeck(car.x, car.z);
@@ -1096,47 +1121,36 @@ window.SkyboundGroundExplorer = (() => {
     syncExternalCatalogs();
     const style = document.createElement('style');
     style.textContent = `
-      #geModeBar{position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:42;display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:rgba(7,18,32,.66);border:1px solid rgba(125,211,252,.24);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:700 11.5px/1.15 system-ui,sans-serif;color:#e6f4ff;box-shadow:0 6px 20px rgba(0,0,0,.3)}
-      #geModeBar[hidden]{display:none!important}
-      #geModeBar button{border:0;border-radius:999px;padding:5px 10px;background:transparent;color:#cde4f8;cursor:pointer;font:inherit;white-space:nowrap;transition:.15s}
-      #geModeBar button[hidden]{display:none!important}
-      #geModeBar button.active{background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;box-shadow:0 2px 10px rgba(37,99,235,.4)}
-      #geRoadPill{position:fixed;top:82px;left:50%;transform:translateX(-50%);z-index:41;max-width:min(90vw,460px);padding:3px 12px;border-radius:999px;background:rgba(6,16,28,.56);border:1px solid rgba(125,211,252,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#bae6fd;font:700 11.5px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+      #geModeBar{position:fixed;top:46px;left:50%;transform:translateX(-50%);z-index:42;display:flex;padding:3px;background:#151b1bf2;color:white;font:700 12px system-ui}
+      #geModeBar[hidden],#geModeBar button[hidden]{display:none!important}
+      #geModeBar button{border:0;border-radius:0;padding:6px 12px;background:transparent;color:#dfe7e2;font:inherit;cursor:pointer}
+      #geModeBar button.active{color:#131a16;background:#66daf3}
+      #geRoadPill{position:fixed;top:83px;left:50%;transform:translateX(-50%);z-index:41;max-width:min(90vw,540px);padding:5px 12px;background:#141b19dd;border-bottom:2px solid #c2dc69;color:#f5f7ee;font:600 12px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
       #geRoadPill[hidden]{display:none!important}
-      #geHud{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));left:auto;transform:none;z-index:42;width:auto;max-width:240px;padding:8px 11px;border-radius:14px;background:rgba(6,16,28,.68);border:1px solid rgba(125,211,252,.26);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#eaf6ff;font:600 12px/1.25 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.42)}
-      #geHud[hidden]{display:none!important}
-      #geHud .ge-top{display:flex;flex-direction:column;gap:6px}
-      #geHud .ge-telem{display:flex;align-items:center;justify-content:space-between;gap:7px}
-      #geHud .ge-speed-block{display:flex;align-items:baseline;gap:3px;min-width:64px}
-      #geHud .ge-speed{font:900 28px/0.95 ui-monospace,monospace;color:#f8fafc;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-      #geHud .ge-unit{font:700 10px/1 system-ui;color:#94a3b8;text-transform:uppercase}
-      #geHud .ge-gear{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:rgba(15,41,66,.92);border:1px solid #38bdf8;font:800 13px monospace;color:#ffd54f;margin-top:4px}
-      #geHud .ge-arc-wrap{position:relative;width:46px;height:36px;display:grid;place-items:center;flex-shrink:0}
-      #geHud .ge-arc-svg{position:absolute;inset:0;width:46px;height:36px;overflow:visible}
-      #geHud .ge-g-cluster{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
-      #geHud .ge-gmeter{position:relative;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.16),rgba(9,18,32,.88));border:1px solid rgba(125,211,252,.35)}
-      #geHud .ge-gmeter::before,#geHud .ge-gmeter::after{content:'';position:absolute;background:rgba(125,211,252,.22)}
-      #geHud .ge-gmeter::before{left:50%;top:3px;bottom:3px;width:1px}
-      #geHud .ge-gmeter::after{top:50%;left:3px;right:3px;height:1px}
-      #geHud .ge-gdot{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8;transform:translate(-50%,-50%)}
-      #geHud .ge-gval{font:700 9.5px/1 ui-monospace,monospace;color:#7dd3fc}
-      #geHud .ge-controls{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-      #geHud select,#geHud button{background:rgba(15,36,58,.86);color:#e8f4ff;border:1px solid rgba(125,211,252,.28);border-radius:8px;padding:5px 7px;font:700 11px/1.15 system-ui;cursor:pointer;white-space:nowrap}
-      #geHud button:hover{background:rgba(24,56,88,.95);border-color:rgba(125,211,252,.55)}
-      #geHud .ge-picker-row{display:none;position:absolute;right:0;bottom:calc(100% + 8px);width:min(290px,calc(100vw - 24px));padding:10px;border-radius:12px;background:rgba(7,18,32,.95);border:1px solid rgba(125,211,252,.36);box-shadow:0 14px 36px rgba(0,0,0,.62);gap:7px;z-index:44}
-      #geHud.ge-pickers-open .ge-picker-row{display:grid}
-      #geHud .ge-picker-row select{width:100%;min-height:36px;font-size:12px}
-      #geHud .ge-drawer-spec{font-size:11px;color:#93c5fd;line-height:1.35}
+      #geHud{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));width:min(340px,92vw);box-sizing:border-box;z-index:42;color:white;background:linear-gradient(105deg,#0e1e30f5,#182535ed);border-top:2px solid #60d7f0;padding:10px 12px;font:600 12px system-ui}
+      #geHud[hidden],#geHud [hidden]{display:none!important}
+      .ge-rev-track{width:100%;height:6px;display:block}
+      .ge-telem{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+      .ge-speed{font:700 clamp(38px,5vw,58px)/1 system-ui;font-variant-numeric:tabular-nums}
+      .ge-unit,.ge-gval{color:#c5ceca;font:700 10px monospace}
+      .ge-gear{display:grid;place-items:center;min-width:29px;height:30px;background:#66daf3;color:#151a15;font:800 21px monospace}
+      .ge-g-cluster{text-align:center}.ge-gmeter{position:relative;margin:auto;width:23px;height:23px;border:1px solid #929e97;border-radius:50%}
+      .ge-gdot{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#daef8f}
+      .ge-controls{display:flex;border-top:1px solid #56615a;padding-top:5px;gap:5px}
+      #geHud button,#geHud select{border:0;border-radius:2px;background:#25384c;color:white;padding:6px;font:600 12px system-ui;cursor:pointer}
+      #geHud button{flex:1}#geHud button:hover{background:#37546c}
+      .ge-picker-row{display:none;position:absolute;bottom:calc(100% + 6px);right:0;width:min(280px,85vw);padding:10px;background:#17201e;gap:8px}
+      .ge-pickers-open .ge-picker-row{display:grid}.ge-drawer-spec{line-height:1.45;color:#dce4dd}
       #geTouchPad{display:none;position:fixed;inset:0;pointer-events:none;z-index:41}
       #geTouchPad[hidden]{display:none!important}
       #geTouchPad .ge-touch-left{position:fixed;left:max(12px,env(safe-area-inset-left,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px;pointer-events:auto}
-      #geTouchPad .ge-touch-right{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 96px);display:flex;gap:6px;pointer-events:auto}
-      #geTouchPad button{min-width:52px;min-height:46px;padding:8px 13px;border-radius:13px;background:rgba(8,22,38,.54);border:1px solid rgba(125,211,252,.34);color:#f0f9ff;font:800 14px/1 system-ui;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.32);user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
+      #geTouchPad .ge-touch-right{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:6px;pointer-events:auto}
+      #geTouchPad button{min-width:52px;min-height:46px;padding:8px 13px;border-radius:3px;background:rgba(20,28,24,.82);border:1px solid rgba(125,211,252,.34);color:#f0f9ff;font:800 14px/1 system-ui;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 16px rgba(0,0,0,.32);user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer}
       #geTouchPad button:active{background:rgba(14,165,233,.72);border-color:#7dd3fc}
-      #geTouchPad button[data-ge-hold="fwd"]{background:rgba(16,185,129,.42);border-color:rgba(52,211,153,.55)}
-      #geTouchPad button[data-ge-hold="brake"]{background:rgba(239,68,68,.38);border-color:rgba(248,113,113,.5)}
+      #geTouchPad button[data-ge-hold="fwd"]{background:rgba(76,95,35,.88);border-color:rgba(52,211,153,.55)}
+      #geTouchPad button[data-ge-hold="brake"]{background:rgba(129,57,41,.88);border-color:rgba(248,113,113,.5)}
       body.ge-ground-active #flightAircraft,body.ge-ground-active #aircraftBadge,body.ge-ground-active #fmaBar,body.ge-ground-active #apFmaWrap,body.ge-ground-active .ap-mcp-wrap,body.ge-ground-active .approach-coach-ribbon,body.ge-ground-active #glassReadouts,body.ge-ground-active #attitudePanel,body.ge-ground-active #desktopControlDeck,body.ge-ground-active #reticle,body.ge-ground-active #waypointChip,body.ge-ground-active #flightGuide,body.ge-ground-active #gateGuide,body.ge-ground-active #tacticalGuide,body.ge-ground-active #stats,body.ge-ground-active .keys{display:none!important}
-      @media (pointer:coarse){body.ge-ground-active #geTouchPad:not([hidden]){display:block}}
+      @media (pointer:coarse){#geHud{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 54px);width:min(300px,90vw)} #geTouchPad button{min-width:44px;padding:6px} body.ge-ground-active #geTouchPad:not([hidden]){display:block}}
     `;
     document.head.appendChild(style);
 
@@ -1144,9 +1158,9 @@ window.SkyboundGroundExplorer = (() => {
     modeBarEl.id = 'geModeBar';
     modeBarEl.hidden = true;
     modeBarEl.innerHTML = `
-      <button type="button" data-ge-mode="flight" class="active">✈️ 飛行</button>
-      <button type="button" data-ge-mode="drive">🚗 開車</button>
-      <button type="button" data-ge-mode="walk">🚶 走路</button>
+      <button type="button" data-ge-mode="flight" class="active">飛行</button>
+      <button type="button" data-ge-mode="drive">駕駛</button>
+      <button type="button" data-ge-mode="walk">步行</button>
       <button type="button" id="geEnterTerminalBtn" title="直接進入目前機場航廈大廳" hidden>🏢 航廈內部</button>
     `;
     document.body.appendChild(modeBarEl);
@@ -1173,13 +1187,13 @@ window.SkyboundGroundExplorer = (() => {
         <div class="ge-drawer-spec" id="geSpecText"></div>
       </div>
       <div class="ge-top">
+        <svg class="ge-rev-track" viewBox="0 0 180 8" preserveAspectRatio="none" aria-label="RPM">
+          <path d="M0 4H180" stroke="#36403c" stroke-width="6"/>
+          <path id="geRpmArc" d="M0 4H180" pathLength="84" stroke="#66daf3" stroke-width="6" stroke-dasharray="84" stroke-dashoffset="84"/>
+        </svg>
         <div class="ge-telem">
           <div class="ge-arc-wrap" id="geArcWrap" title="RPM & Gear">
-            <svg class="ge-arc-svg" viewBox="0 0 46 36" aria-hidden="true">
-              <path d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="3.4" stroke-linecap="round"/>
-              <path d="M 35 12 A 18 18 0 0 1 40 31" fill="none" stroke="rgba(239,68,68,0.48)" stroke-width="3.4" stroke-linecap="round"/>
-              <path id="geRpmArc" d="M 6 31 A 18 18 0 1 1 40 31" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="84" stroke-dashoffset="72"/>
-            </svg>
+
             <span class="ge-gear" id="geGear">1</span>
           </div>
           <div class="ge-speed-block">
@@ -1191,7 +1205,7 @@ window.SkyboundGroundExplorer = (() => {
           </div>
         </div>
         <div class="ge-controls">
-          <button type="button" id="gePickerToggle">換車/傳送</button>
+          <button type="button" id="gePickerToggle">車庫與路線</button>
           <button type="button" id="geCamToggle">視角</button>
         </div>
       </div>
@@ -1252,11 +1266,24 @@ window.SkyboundGroundExplorer = (() => {
       else if (code === 'ShiftLeft' || code === 'ShiftRight') input.boost = true;
       else if (code === 'KeyC') {
         if (mode === 'drive') {
-          car.camView = (car.camView + 1) % 3;
-          const camLabels = ['低角', '經典', '車頭'];
+          car.camView = (car.camView + 1) % 4;
+          const camLabels = ['低角追尾', '標準追尾', '引擎蓋', '前保桿'];
           const btn = hudEl?.querySelector('#geCamToggle');
           if (btn) btn.textContent = camLabels[car.camView] || '視角';
         } else { walker.thirdPerson = !walker.thirdPerson; if (walkerMesh) walkerMesh.visible = walker.thirdPerson; }
+      } else if (code === 'KeyR' && mode === 'drive') {
+        // 1-key camera recenter
+        car.camYawOffset = 0;
+        car.camPitchOffset = 0;
+      } else if (code === 'KeyP' && mode === 'drive') {
+        const mpActive = Boolean(window.SkyboundMultiplayer?.isConnected?.());
+        if (mpActive) {
+          car.roadLabel = '多人連線中無法暫停物理時間';
+          updateHudDom();
+        } else {
+          drivePaused = !drivePaused;
+          if (drivePaused) resetAllInputs();
+        }
       } else if (code === 'KeyE') {
         if (window.SkyboundInteractiveLandmarks?.triggerInteract?.()) {
           e.preventDefault();
@@ -1274,6 +1301,10 @@ window.SkyboundGroundExplorer = (() => {
       else if (code === 'KeyD' || code === 'ArrowRight') input.right = false;
       else if (code === 'Space') input.brake = false;
       else if (code === 'ShiftLeft' || code === 'ShiftRight') input.boost = false;
+    });
+    window?.addEventListener?.('blur', resetAllInputs);
+    document?.addEventListener?.('visibilitychange', () => {
+      if (document.hidden) resetAllInputs();
     });
     window.addEventListener('pointerdown', (e) => {
       if (mode === 'flight') return;
@@ -1345,6 +1376,97 @@ window.SkyboundGroundExplorer = (() => {
     updateTerminalBtnVisibility();
   }
 
+  // Continuous separating-axis test for two oriented XZ footprints moving during one frame.
+  function sweepVehicle(body, dx, dz, other, otherDx = 0, otherDz = 0) {
+    const axes = [body, { fx: body.fz, fz: -body.fx }, other, { fx: other.fz, fz: -other.fx }];
+    let entry = -Infinity, exit = 1;
+    let normal = null, overlapAxis = null;
+    let leastOverlap = Infinity;
+    for (const { fx, fz } of axes) {
+      const extent = Math.abs(fx * body.fx + fz * body.fz) * body.halfLength +
+        Math.abs(fx * body.fz - fz * body.fx) * body.halfWidth +
+        Math.abs(fx * other.fx + fz * other.fz) * other.halfLength +
+        Math.abs(fx * other.fz - fz * other.fx) * other.halfWidth;
+      const offset = (body.x - other.x) * fx + (body.z - other.z) * fz;
+      const delta = (dx - otherDx) * fx + (dz - otherDz) * fz;
+      const overlap = extent - Math.abs(offset);
+      if (overlap < leastOverlap) {
+        leastOverlap = overlap;
+        overlapAxis = { nx: fx * Math.sign(offset), nz: fz * Math.sign(offset), separating: offset * delta >= 0 };
+      }
+      if (Math.abs(delta) < 1e-7) {
+        if (overlap < 0) return null;
+        continue;
+      }
+      const near = (-Math.sign(delta) * extent - offset) / delta;
+      const far = (Math.sign(delta) * extent - offset) / delta;
+      if (near > entry) {
+        entry = near;
+        normal = { nx: -Math.sign(delta) * fx, nz: -Math.sign(delta) * fz };
+      }
+      exit = Math.min(exit, far);
+      if (entry > exit) return null;
+    }
+    if (entry >= 0 && exit >= entry && normal) return { t: entry, ...normal };
+    if (leastOverlap >= 0 && !overlapAxis.separating) return { t: 0, ...overlapAxis };
+    return null;
+  }
+
+  function moveCarOnRoad(spec, dx, dz, surf, dt) {
+    const next = getSurfaceInfo(car.x + dx, car.z + dz);
+    const freeway = window.SkyboundTaiwanN1Freeway;
+    const body = {
+      x: car.x, z: car.z,
+      fx: -Math.sin(car.heading), fz: -Math.cos(car.heading),
+      halfLength: spec.length * 0.5, halfWidth: spec.width * 0.5,
+    };
+    let impact = null;
+    const surfaces = surf.seg === next.seg ? [surf] : [surf, next];
+    for (const road of surfaces) {
+      if (!road.seg || Math.abs(road.deckY - surf.deckY) > 1.4) continue;
+      const network = road.isN1 ? freeway : window.SkyboundTaiwanRoads;
+      for (const { a, b, offset, halfWidth } of network?.getRoadBarriers?.(road.seg) || []) {
+        const ax = a.x + a.rx * offset, az = a.z + a.rz * offset;
+        const bx = b.x + b.rx * offset, bz = b.z + b.rz * offset;
+        const length = Math.hypot(bx - ax, bz - az);
+        if (length < 0.05) continue;
+        const rail = { x: (ax + bx) * 0.5, z: (az + bz) * 0.5, fx: (bx - ax) / length,
+          fz: (bz - az) / length, halfLength: length * 0.5, halfWidth };
+        const hit = sweepVehicle(body, dx, dz, rail);
+        if (hit && (!impact || hit.t < impact.t)) impact = { ...hit, rail: true };
+      }
+    }
+
+    for (const other of freeway?.getNearbyTraffic?.(car.x, surf.deckY, car.z, 12 + body.halfLength + Math.hypot(dx, dz)) || []) {
+      const { position, rotation } = other.mesh;
+      const fx = -Math.sin(rotation.y), fz = -Math.cos(rotation.y);
+      const traffic = { x: position.x, z: position.z, fx, fz, halfLength: other.length * 0.5, halfWidth: other.width * 0.5 };
+      const otherDx = fx * other.currentSpeed * dt, otherDz = fz * other.currentSpeed * dt;
+      const hit = sweepVehicle(body, dx, dz, traffic, otherDx, otherDz);
+      if (hit && (!impact || hit.t < impact.t)) impact = { ...hit, otherDx, otherDz };
+    }
+
+    if (!impact) {
+      car.x += dx;
+      car.z += dz;
+      return next;
+    }
+
+    const { nx, nz, rail, otherDx = 0, otherDz = 0 } = impact;
+    const closing = Math.max(0, -((dx - otherDx) * nx + (dz - otherDz) * nz));
+    const travel = Math.max(0, impact.t - 0.015 / Math.max(0.05, Math.hypot(dx, dz)));
+    car.x += dx * travel;
+    car.z += dz * travel;
+    if (rail) {
+      const slide = (1 - travel) * 0.8;
+      car.x += (dx + nx * closing) * slide;
+      car.z += (dz + nz * closing) * slide;
+    }
+    const lostSpeed = Math.min(Math.abs(car.speed), closing / dt * (rail ? 1.05 : 1.4));
+    car.speed -= Math.sign(car.speed) * lostSpeed;
+    return getSurfaceInfo(car.x, car.z);
+  }
+
   function updateCarPhysics(dt) {
     const spec = getCarSpec(carId);
     const maxV = spec.topSpeed / 3.6;
@@ -1357,8 +1479,8 @@ window.SkyboundGroundExplorer = (() => {
     // Query road/terrain surface before acceleration & grip calculation (5-point 4-wheel envelope)
     const surf = getSurfaceInfo(car.x, car.z);
     const gCenter = surf.deckY;
-    const halfWB = (spec.L || 4.5) * 0.38;
-    const halfTR = (spec.W || 1.9) * 0.44;
+    const halfWB = (spec.wheelbase || spec.length * 0.60) * 0.5;
+    const halfTR = spec.width * 0.44;
     const gFrontL = getSurfaceY(car.x + fx * halfWB + fz * halfTR, car.z + fz * halfWB - fx * halfTR);
     const gFrontR = getSurfaceY(car.x + fx * halfWB - fz * halfTR, car.z + fz * halfWB + fx * halfTR);
     const gRearL = getSurfaceY(car.x - fx * halfWB + fz * halfTR, car.z - fz * halfWB - fx * halfTR);
@@ -1383,25 +1505,58 @@ window.SkyboundGroundExplorer = (() => {
     const offroad4L = Boolean(spec.offroad && (sinSlope > 0.04 || isUnpaved));
     const lowRangeMul = offroad4L ? (1.0 + Math.min(2.8, Math.max(0.35, sinSlope * 4.5))) : 1.0;
 
+    // Progressive pedal + Gamepad polling + Brake-to-zero before engaging Reverse (R)
+    const gp = pollGamepad();
+    const rawThrottle = Math.max(input.fwd ? 1 : 0, gp.throttle);
+    const rawBrakeOrRev = Math.max(input.back ? 1 : 0, gp.brake);
+    const rawHandbrake = input.brake ? 1 : 0;
+    pedalState.throttle += (rawThrottle - pedalState.throttle) * Math.min(1, dt * 8.5);
+    pedalState.brake += (Math.max(rawBrakeOrRev, rawHandbrake) - pedalState.brake) * Math.min(1, dt * 11.0);
+
     let accel = 0;
-    if (input.fwd) {
+    let isBraking = false;
+    if (pedalState.throttle > 0.02 && !rawHandbrake) {
+      car.reverseEngaged = false;
+      car.reverseHoldS = 0;
       const powerAccel = (powerW * lowRangeMul) / (spec.mass * Math.max(6.5, speedAbs));
       const accelCap = Math.min(15.5, launchAccel * lowRangeMul);
-      accel = Math.min(accelCap, powerAccel) * Math.min(1.15, surfGripMul);
+      let tcsScale = 1.0;
+      if (drivingAssists.tcs && isUnpaved && !spec.offroad) tcsScale = 0.86;
+      accel = Math.min(accelCap, powerAccel) * Math.min(1.15, surfGripMul) * pedalState.throttle * tcsScale;
       if (input.boost) accel *= 1.12;
-    } else if (input.back) {
-      const revBoost = spec.offroad ? 1.35 : 1.0;
-      accel = car.speed > 1.5 ? -16.5 * effectiveGrip : -6.2 * revBoost * Math.min(1.1, surfGripMul);
+    } else if (rawBrakeOrRev > 0.02 && !rawHandbrake) {
+      if (car.speed > 0.35) {
+        // Must brake to zero before engaging R reverse
+        isBraking = true;
+        car.reverseEngaged = false;
+        car.reverseHoldS = 0;
+        const decel = 9.81 * effectiveGrip * Math.max(0.35, pedalState.brake);
+        if (car.speed <= decel * dt) car.speed = 0;
+        else car.speed -= decel * dt;
+      } else {
+        car.reverseHoldS = (car.reverseHoldS || 0) + dt;
+        if (car.speed <= 0.05 || car.reverseHoldS >= 0.12 || car.reverseEngaged) {
+          car.reverseEngaged = true;
+          const revBoost = spec.offroad ? 1.35 : 1.0;
+          accel = -6.2 * revBoost * Math.min(1.1, surfGripMul) * rawBrakeOrRev;
+        } else {
+          car.speed = 0;
+          isBraking = true;
+        }
+      }
+    } else {
+      car.reverseHoldS = 0;
+      if (Math.abs(car.speed) < 0.15) car.reverseEngaged = false;
     }
-    const isBraking = Boolean(input.brake || (input.back && car.speed > 1));
-    if (input.brake) {
-      const decel = 18.0 * effectiveGrip;
+    if (rawHandbrake) {
+      isBraking = true;
+      const decel = 9.81 * effectiveGrip;
       if (Math.abs(car.speed) < decel * dt) car.speed = 0;
       else car.speed -= Math.sign(car.speed) * decel * dt;
     }
 
     // Slope gravity along travel axis (with static hill-hold when stopped on steep slopes)
-    const hillHold = !input.fwd && !input.back && Math.abs(car.speed) < 0.35;
+    const hillHold = Math.abs(car.speed) < 0.08 && (input.brake || (!input.fwd && !input.back && Math.abs(sinSlope) < 0.02));
     const slopeGravity = hillHold ? 0 : 9.81 * sinSlope;
 
     // Aerodynamic drag + surface rolling resistance
@@ -1409,9 +1564,11 @@ window.SkyboundGroundExplorer = (() => {
     const rollResist = 0.22 + (isUnpaved ? (spec.offroad ? 0.32 : 1.15) : 0);
     const dragDecel = dragK * car.speed * Math.abs(car.speed) + Math.sign(car.speed) * rollResist;
     const offroadTopScale = (isUnpaved && !spec.offroad) ? 0.62 : 1.0;
-    car.speed += (accel - dragDecel - slopeGravity) * dt;
+    // Rolling resistance opposes existing motion and cannot reverse a stopped car.
+    const resistedSpeed = Math.sign(car.speed) * Math.max(0, Math.abs(car.speed) - Math.abs(dragDecel) * dt);
+    car.speed = resistedSpeed + (accel - slopeGravity) * dt;
     car.speed = Math.max(-16, Math.min(maxV * 1.02 * offroadTopScale, car.speed));
-    if (!input.fwd && !input.back && Math.abs(car.speed) < 0.08) car.speed = 0;
+    if (hillHold && !input.fwd && !input.back) car.speed = 0;
 
     // Realistic Bicycle-Model + Tire Friction-Circle High-Speed Steering
     // Enforces physical lateral G-force ceiling (~0.95G street / ~1.15G 4x4 / ~1.45G GT3/hypercar)
@@ -1419,16 +1576,17 @@ window.SkyboundGroundExplorer = (() => {
     const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     const maxSteer = 0.56 / (1 + Math.pow(speedAbs / 12.5, 1.55));
     const steerRate = targetSteer !== 0 ? (speedAbs > 18 ? 4.2 : 7.2) : 9.8;
-    car.steer += (targetSteer * maxSteer - car.steer) * Math.min(1, dt * steerRate);
+    car.steer += (targetSteer * maxSteer - car.steer) * -Math.expm1(-dt * steerRate);
 
     const turnGrip = Math.min(1.08, 0.45 + 0.55 * surfGripMul);
-    const wheelbase = Math.max(2.35, spec.length * 0.62);
+    const wheelbase = spec.wheelbase || Math.max(2.35, spec.length * 0.62);
     const kinematicTurn = (car.speed / wheelbase) * Math.tan(car.steer) * turnGrip;
     const isTrackCar = spec.style === 'supercar' || spec.style === 'hypercar';
     const maxLatAccel = effectiveGrip * 9.81 * (isTrackCar ? 1.04 : (spec.offroad ? 0.88 : 0.92));
     // Understeer & tire friction-circle ceiling: |v * omega| <= a_lat_max
     const physMaxTurn = maxLatAccel / Math.max(4.5, speedAbs);
-    const brakeUndersteer = input.brake && speedAbs > 14 ? 0.78 : 1.0;
+    const longitudinalG = isBraking ? 0.88 : Math.min(0.92, Math.abs(accel) / Math.max(1, effectiveGrip * 9.81));
+    const brakeUndersteer = Math.sqrt(1 - longitudinalG * longitudinalG);
     const clampedAbsTurn = Math.min(Math.abs(kinematicTurn), physMaxTurn * brakeUndersteer);
     const turnRate = Math.sign(kinematicTurn) * clampedAbsTurn;
     car.heading += turnRate * dt;
@@ -1444,64 +1602,7 @@ window.SkyboundGroundExplorer = (() => {
     const slipAngle = Math.max(-0.14, Math.min(0.14, -Math.sign(turnRate) * slipRatio * (isUnpaved ? 0.13 : 0.065)));
     const travelHeading = car.heading + slipAngle;
     const fx2 = -Math.sin(travelHeading), fz2 = -Math.cos(travelHeading);
-    car.x += fx2 * car.speed * dt;
-    car.z += fz2 * car.speed * dt;
-
-    // Freeway guardrail & central concrete median barrier containment:
-    // - On elevated viaducts (elevatedH > 1.5m), keep vehicle safely within outer guardrails ±(halfW - 1.3) so it NEVER falls off into piers below!
-    // - On divided expressways (N1 / N3 / N5), keep southbound & northbound vehicles clear of the central concrete median barrier (|lateral| >= 1.9m)!
-    const isDividedFreeway = Boolean(surf.onRoad && (surf.isN1 || surf.seg?.divided));
-    if (surf.onRoad && (surf.elevatedH > 1.5 || isDividedFreeway) && surf.seg) {
-      let guardHit = null;
-      if (surf.isN1 && typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.findNearestSegment) {
-        guardHit = window.SkyboundTaiwanN1Freeway.findNearestSegment(car.x, car.z, 36);
-      } else if (!surf.isN1 && typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.findNearestScenicSegment) {
-        guardHit = window.SkyboundTaiwanRoads.findNearestScenicSegment(car.x, car.z, 36);
-      }
-      const gSeg = guardHit?.seg || surf.seg;
-      if (gSeg && gSeg.len > 0.5) {
-        const l2 = gSeg.dx * gSeg.dx + gSeg.dz * gSeg.dz;
-        const projT = Math.max(0, Math.min(1, ((car.x - gSeg.ax) * gSeg.dx + (car.z - gSeg.az) * gSeg.dz) / (l2 || 1)));
-        const projX = gSeg.ax + gSeg.dx * projT;
-        const projZ = gSeg.az + gSeg.dz * projT;
-        const rightX = gSeg.dz / gSeg.len;
-        const rightZ = -gSeg.dx / gSeg.len;
-        const lat = (car.x - projX) * rightX + (car.z - projZ) * rightZ;
-        const halfW = surf.isN1 ? (window.SkyboundTaiwanN1Freeway?.ROAD_HALF_W || 13.0) : (gSeg.halfW || surf.halfW || 10.0);
-        const maxLat = Math.max(2.4, halfW - 1.3);
-        const minMedianLat = 1.9;
-        let clampedLat = lat;
-        let hitWall = false;
-
-        if (surf.elevatedH > 1.5 && Math.abs(clampedLat) > maxLat) {
-          clampedLat = Math.sign(clampedLat) * maxLat;
-          hitWall = true;
-        }
-        if (isDividedFreeway) {
-          const prevLat = (Number.isFinite(surf.lateral) && Math.abs(surf.lateral) > 0.25) ? surf.lateral : lat;
-          const laneSide = prevLat >= 0 ? 1 : -1;
-          if (clampedLat * laneSide < minMedianLat) {
-            clampedLat = laneSide * minMedianLat;
-            hitWall = true;
-          }
-        }
-        if (hitWall) {
-          car.x = projX + rightX * clampedLat;
-          car.z = projZ + rightZ * clampedLat;
-          // Gentle guardrail / median deflection along travel direction
-          const fwdHdg = gSeg.southHdg;
-          const revHdg = Math.atan2(gSeg.dx, gSeg.dz);
-          const dFwd = Math.atan2(Math.sin(fwdHdg - car.heading), Math.cos(fwdHdg - car.heading));
-          const dRev = Math.atan2(Math.sin(revHdg - car.heading), Math.cos(revHdg - car.heading));
-          const deltaHdg = Math.abs(dFwd) <= Math.abs(dRev) ? dFwd : dRev;
-          car.heading += deltaHdg * Math.min(1, dt * 12 + 0.35);
-          car.speed *= 0.90;
-        }
-      }
-    }
-
-    // Re-sample 5-point ground height at new XZ for zero wheel/chassis clipping & suspension bounce
-    const postSurf = getSurfaceInfo(car.x, car.z);
+    const postSurf = moveCarOnRoad(spec, fx2 * car.speed * dt, fz2 * car.speed * dt, surf, dt);
     const postCenter = postSurf.deckY;
     const postFrontL = getSurfaceY(car.x + fx2 * halfWB + fz2 * halfTR, car.z + fz2 * halfWB - fx2 * halfTR);
     const postFrontR = getSurfaceY(car.x + fx2 * halfWB - fz2 * halfTR, car.z + fz2 * halfWB + fx2 * halfTR);
@@ -1595,7 +1696,9 @@ window.SkyboundGroundExplorer = (() => {
 
     // Stream Taiwan roads, mountain scenery, live AI traffic & off-road dust/gravel VFX
     refreshLocalHighwayDeck(car.x, car.z);
-    window.SkyboundTaiwanN1Freeway?.updateTraffic?.(dt, car.x, car.z);
+    window.SkyboundTaiwanN1Freeway?.updateTraffic?.(dt, car.x, car.z, {
+      y: car.y, heading: car.heading, speed: car.speed, length: spec.length, width: spec.width,
+    });
     window.SkyboundTaiwanScenic?.updateEffects?.(dt, {
       x: car.x,
       y: car.y,
@@ -1691,7 +1794,7 @@ window.SkyboundGroundExplorer = (() => {
           lastHudSnapshot.rpmOffset = dashOffset;
           rpmArc.setAttribute?.('stroke-dashoffset', dashOffset);
         }
-        const arcColor = rpmPct > 0.84 ? '#ef4444' : (rpmPct > 0.65 ? '#facc15' : '#38bdf8');
+        const arcColor = rpmPct > 0.84 ? '#ef4444' : (rpmPct > 0.65 ? '#facc15' : '#66daf3');
         if (lastHudSnapshot.rpmColor !== arcColor || forceHudRefresh) {
           lastHudSnapshot.rpmColor = arcColor;
           rpmArc.setAttribute?.('stroke', arcColor);
@@ -1748,7 +1851,7 @@ window.SkyboundGroundExplorer = (() => {
     const moveSpeed = input.boost ? 6.2 : 2.1;
     const fx = -Math.sin(walker.yaw), fz = -Math.cos(walker.yaw);
     let moving = 0;
-    if (input.fwd) { walker.x += fx * moveSpeed * dt; walker.z += fz * moveSpeed * dt; moving = 1; }
+    if (input.fwd && !input.brake) { walker.x += fx * moveSpeed * dt; walker.z += fz * moveSpeed * dt; moving = 1; }
     if (input.back) { walker.x -= fx * moveSpeed * 0.7 * dt; walker.z -= fz * moveSpeed * 0.7 * dt; moving = 1; }
 
     // Floor height: check 1:1 interactive landmark steps/floors, then airport interior floor, then road/terrain surface
@@ -2019,17 +2122,86 @@ window.SkyboundGroundExplorer = (() => {
     else updateTerminalBtnVisibility();
   }
 
+    const FIXED_DT = 1 / 120;
+    let physicsAccum = 0;
+    let drivePaused = false;
+    const pedalState = { throttle: 0, brake: 0 };
+    const drivingAssists = { steerAssist: 0.6, tcs: true, cameraShake: 'conservative' };
+
+    function resetAllInputs() {
+      input.fwd = false;
+      input.back = false;
+      input.left = false;
+      input.right = false;
+      input.brake = false;
+      input.boost = false;
+      input.dragLook = false;
+      pedalState.throttle = 0;
+      pedalState.brake = 0;
+    }
+
+    function pollGamepad() {
+      try {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        const pad = pads && pads[0];
+        if (!pad) return { throttle: 0, brake: 0, steer: 0 };
+        const throttle = Math.max(0, Math.min(1, pad.buttons?.[7]?.value || 0));
+        const brake = Math.max(0, Math.min(1, pad.buttons?.[6]?.value || 0));
+        const rawX = pad.axes?.[0] || 0;
+        const steer = Math.abs(rawX) > 0.12 ? -rawX : 0;
+        return { throttle, brake, steer };
+      } catch (_) {
+        return { throttle: 0, brake: 0, steer: 0 };
+      }
+    }
+
+    function stepBrakeBeforeReverseRule(st, inp, dt) {
+      const next = { speed: st.speed || 0, reverseEngaged: Boolean(st.reverseEngaged), reverseHoldS: st.reverseHoldS || 0 };
+      if (inp.back && !inp.fwd) {
+        if (next.speed > 0.35) {
+          next.reverseEngaged = false;
+          next.reverseHoldS = 0;
+          next.speed = Math.max(0, next.speed - 9.81 * dt);
+        } else {
+          next.reverseHoldS += dt;
+          if (next.reverseHoldS >= 0.18 || next.reverseEngaged) {
+            next.reverseEngaged = true;
+            next.speed = Math.max(-16, next.speed - 6.2 * dt);
+          } else {
+            next.speed = 0;
+          }
+        }
+      } else if (inp.fwd) {
+        next.reverseEngaged = false;
+        next.reverseHoldS = 0;
+        next.speed = Math.min(70, next.speed + 8.5 * dt);
+      }
+      return next;
+    }
+
   function update(dt) {
     if (mode === 'flight' || !ctx) return false;
-    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
-    if (mode === 'drive') updateCarPhysics(safeDt);
-    else if (mode === 'walk') updateWalkPhysics(safeDt);
+    if (drivePaused && mode === 'drive') return true;
+    const clampedDt = Math.min(0.1, Math.max(0.001, dt || 0.016));
+    if (mode === 'drive') {
+      physicsAccum = Math.min(0.1, physicsAccum + clampedDt);
+      let steps = 0;
+      while (physicsAccum >= FIXED_DT && steps < 8) {
+        updateCarPhysics(FIXED_DT);
+        window.SkyboundProvingGround?.update?.(car.x, car.z, FIXED_DT);
+        physicsAccum -= FIXED_DT;
+        steps++;
+      }
+    } else if (mode === 'walk') {
+      updateWalkPhysics(Math.min(0.05, clampedDt));
+    }
     return true;
   }
 
   return {
     REAL_CARS,
     DRIVE_SPOTS,
+    FIXED_DT,
     init,
     setVisibleBar,
     setMode,
@@ -2044,6 +2216,11 @@ window.SkyboundGroundExplorer = (() => {
     launchDirectFlightAt,
     teleportToCoords,
     getSurfaceInfo,
+    resetAllInputs,
+    getDrivingAssists: () => ({ ...drivingAssists }),
+    setDrivingAssists: (patch) => Object.assign(drivingAssists, patch || {}),
+    getInputSnapshot: () => ({ ...input }),
+    stepBrakeBeforeReverseRule,
     update,
   };
 })();

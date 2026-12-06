@@ -87,6 +87,7 @@ function createDomSandbox() {
 
   const body = makeEl('body');
   const head = makeEl('head');
+  const windowListeners = new Map();
   const sandbox = {
     THREE,
     console,
@@ -106,8 +107,12 @@ function createDomSandbox() {
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
-  sandbox.window.addEventListener = () => {};
-  return { sandbox, byId };
+  sandbox.addEventListener = (event, fn) => {
+    if (!windowListeners.has(event)) windowListeners.set(event, []);
+    windowListeners.get(event).push(fn);
+  };
+  const sendKey = (event, code) => windowListeners.get(event)?.forEach(fn => fn({ code, preventDefault() {} }));
+  return { sandbox, byId, sendKey };
 }
 
 console.log('1. Checking HTML script load order in index.html and iphone.html...');
@@ -130,7 +135,7 @@ for (const name of ['index.html', 'iphone.html']) {
 }
 
 console.log('2. Running VM verification on N1 Freeway, 44 Vehicles & Ground Explorer...');
-const { sandbox, byId } = createDomSandbox();
+const { sandbox, byId, sendKey } = createDomSandbox();
 vm.createContext(sandbox);
 
 for (const file of ['taiwan-n1-freeway.js', 'taiwan-vehicles-catalog.js', 'ground-explorer.js']) {
@@ -236,5 +241,97 @@ GE.update(0.016);
 const roadNameEl = byId.get('geRoadName');
 assert.ok(roadNameEl && roadNameEl.textContent.includes('國道1號'), `Expected 國道1號 badge at Wuyang, got "${roadNameEl?.textContent}"`);
 assert.ok(byId.get('geCarSelect').innerHTML.includes('tw_taxi') && byId.get('geCarSelect').innerHTML.includes('ranger_raptor'), '#geCarSelect must contain Taiwan vehicles');
+
+console.log('3. Checking vehicle dimensions, physical guardrails, traffic following and car impacts...');
+for (const id of ['gt3rs', 'model3p']) {
+  const spec = GE.REAL_CARS.find(car => car.id === id);
+  const model = Vehicles.buildDetailedVehicle(THREE, spec);
+  const body = model.getObjectByName('Sculpted_Body');
+  assert.ok(body, `${id} must show its own body`);
+  const axles = model.userData.wheelSpinners.map(wheel => wheel.parent.position.z).sort((a, b) => a - b);
+  assert.ok(Math.abs(axles[3] - axles[0] - spec.wheelbase) < 1e-6, `${id} must use its published wheelbase`);
+  const vertices = body.geometry.getAttribute('position');
+  let noseHalfWidth = 0, midHalfWidth = 0;
+  for (let i = 0; i < vertices.count; i++) {
+    if (vertices.getZ(i) < -spec.length * 0.475) noseHalfWidth = Math.max(noseHalfWidth, Math.abs(vertices.getX(i)));
+    if (Math.abs(vertices.getZ(i)) < spec.length * 0.28) midHalfWidth = Math.max(midHalfWidth, Math.abs(vertices.getX(i)));
+  }
+  assert.ok(noseHalfWidth > 0.4 && noseHalfWidth < midHalfWidth * 0.94, `${id} nose must narrow in plan view`);
+}
+
+const bus = trafficGrp.children.find(mesh => mesh.visible && mesh.userData.trafficMeta.kind === 'bus');
+assert.ok(bus, 'the freeway must include a slower bus');
+const busHeading = bus.rotation.y;
+const busPosition = bus.position.clone();
+const stoppedX = busPosition.x - Math.sin(busHeading) * 65;
+const stoppedZ = busPosition.z - Math.cos(busHeading) * 65;
+const stoppedPlayer = { y: N1.sampleRoadSurface(stoppedX, stoppedZ).deckY, heading: busHeading, speed: 0, length: 4.724, width: 1.85 };
+for (let i = 0; i < 160; i++) N1.updateTraffic(0.05, stoppedX, stoppedZ, stoppedPlayer);
+const remaining = Math.hypot(bus.position.x - stoppedX, bus.position.z - stoppedZ);
+assert.ok(bus.position.distanceTo(busPosition) > 10 && remaining > 7 && remaining < 23,
+  `traffic must approach a stopped player and keep bumper clearance, remaining=${remaining.toFixed(2)}m`);
+assert.equal(bus.userData.trafficMeta.tailMeshes[0].material, bus.userData.trafficMeta.tailBrakeMat,
+  'a following bus must illuminate its brake lights while stopped behind the player');
+
+GE.swapCarModel('model3p');
+const playerModel = scene.getObjectByName('RealCar_model3p');
+const segment = wuyangNearest.seg;
+const tx = segment.dx / segment.len, tz = segment.dz / segment.len;
+const rx = tz, rz = -tx;
+const roadPoint = (along, across) => ({ x: segment.mx + tx * along + rx * across, z: segment.mz + tz * along + rz * across });
+const heading = (x, z) => Math.atan2(-x, -z);
+function placePlayer(along, across, yaw) {
+  const p = roadPoint(along, across);
+  GE.teleportToCoords({ lon: regionalOrigin.lon + p.x / eastScale, lat: regionalOrigin.lat - p.z / 110772,
+    headingDeg: yaw * 180 / Math.PI, isLandmark: true });
+}
+function accelerate(key, steps = 80) {
+  sendKey('keydown', key);
+  for (let i = 0; i < steps; i++) GE.update(0.05);
+  sendKey('keyup', key);
+}
+const acrossRoad = () => N1.findNearestSegment(playerModel.position.x, playerModel.position.z, 30).lateral;
+
+placePlayer(0, -6, heading(rx, rz));
+accelerate('KeyW');
+assert.ok(acrossRoad() >= -3.0 && acrossRoad() <= -2.73, `front bumper must stop at the median, lateral=${acrossRoad()}`);
+accelerate('KeyS', 16);
+assert.ok(acrossRoad() < -3.2, 'reversing must release a car that touches the median');
+
+placePlayer(0, -8, heading(-rx, -rz));
+accelerate('KeyW');
+assert.ok(acrossRoad() >= 2.5 - N1.ROAD_HALF_W && acrossRoad() <= 2.85 - N1.ROAD_HALF_W, `outer rail must stop the full car footprint, lateral=${acrossRoad()}`);
+
+const originalTrafficQuery = N1.getNearbyTraffic;
+const obstacle = roadPoint(16, -6.15);
+const trafficMesh = new THREE.Group();
+trafficMesh.position.set(obstacle.x, GE.getSurfaceInfo(obstacle.x, obstacle.z).deckY, obstacle.z);
+trafficMesh.rotation.y = heading(tx, tz);
+N1.getNearbyTraffic = () => [{ mesh: trafficMesh, length: 4.5, width: 1.85, currentSpeed: 0 }];
+placePlayer(0, -6.15, heading(tx, tz));
+accelerate('KeyW');
+assert.ok(Math.hypot(playerModel.position.x - obstacle.x, playerModel.position.z - obstacle.z) >= 4.6,
+  'a stopped lead car must block the player before their bumpers overlap');
+N1.getNearbyTraffic = originalTrafficQuery;
+
+const roadName = 'Taiwan_N1_SunYatSen_Freeway_3D';
+const oldRoad = scene.getObjectByName(roadName);
+let publishRoad;
+const deferred = () => ({then(resolve) { publishRoad = resolve; }});
+N1.refreshNear(scene, khEndPt.x, khEndPt.z, lonLatToWorld, flatGround, deferred);
+assert.ok(publishRoad, 'New freeway section prepares its materials');
+assert.equal(scene.getObjectByName(roadName), oldRoad, 'Previous road is visible while a replacement is prepared');
+publishRoad();
+const newRoad = scene.getObjectByName(roadName);
+assert.ok(newRoad && newRoad !== oldRoad, 'Prepared freeway replaces the previous group');
+assert.equal(oldRoad.parent, null, 'Previous road group is detached');
+let discardRoad;
+N1.refreshNear(scene, wuyangPt.x, wuyangPt.z, lonLatToWorld, flatGround, () => ({
+  then(resolve) { discardRoad = resolve; }
+}));
+assert.ok(discardRoad);
+N1.refreshNear(scene, khEndPt.x, khEndPt.z, lonLatToWorld, flatGround, deferred);
+discardRoad();
+assert.equal(scene.getObjectByName(roadName), newRoad, 'A superseded freeway section cannot replace the current group');
 
 console.log('verify-cars-and-n1-freeway: OK (44 detailed vehicles, 373km N1 freeway, Wuyang elevated viaduct, AI traffic & HTML load order verified)');

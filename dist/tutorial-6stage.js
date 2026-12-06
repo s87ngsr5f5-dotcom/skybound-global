@@ -538,8 +538,12 @@
 
       const stepsHtml = def.steps.map(step => {
         const ok = Boolean(state.stepDone[step.id]);
-        return `<li class="${ok ? 'done' : ''}"><span>${ok ? '✅' : '⬜'}</span><span>${step.label}</span></li>`;
+        return `<li class="${ok ? 'done' : ''}"><span>${ok ? '✓' : '·'}</span><span>${step.label}</span></li>`;
       }).join('');
+      const isTouch = typeof document !== 'undefined' && document.body?.classList?.contains('mobile-mode');
+      const deviceTip = isTouch
+        ? '觸控模式：左搖桿俯仰滾轉 · 右側滑桿油門與方向舵 · 點「視角」切換鏡頭'
+        : '鍵盤／手把：W·S 油門 · 方向鍵俯仰滾轉 · Q·E 方向舵 · B 停機煞車 · C 視角（遊戲控制提示）';
 
       let metaLine = '';
       if (def.id === 2) metaLine = `滑行距離：${Math.round(state.telemetry.taxiDistM)} / 35 m`;
@@ -553,6 +557,7 @@
         </div>
         <div class="tut-pills">${pillsHtml}</div>
         <div style="font-size:12px;color:#cbd5e1">${def.description}</div>
+        <div style="font-size:11px;color:#9bacbf;margin-top:4px">${deviceTip}</div>
         <ul class="tut-steps">${stepsHtml}</ul>
         ${showConfirm ? `<div class="tut-confirm">${state.lastConfirmation}</div>` : ''}
         ${state.lastHint ? `<div class="tut-hint">💡 ${state.lastHint}</div>` : ''}
@@ -611,6 +616,14 @@
       recordInput,
       recordCameraChange,
       getState,
+      isActive: () => Boolean(state.active),
+      getProgress: () => {
+        const out = {};
+        for (const s of STAGE_DEFS) {
+          out[s.id] = { completed: Boolean(state.completedStages[s.id]), completedAt: state.completedStages[s.id] || null };
+        }
+        return out;
+      },
       getStages: () => STAGE_DEFS.map(s => ({ ...s, completed: Boolean(state.completedStages[s.id]) })),
       resetProgress,
       addListener,

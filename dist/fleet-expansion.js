@@ -1083,7 +1083,7 @@ const expansionFleet=[
     "approach": 90.0,
     "jet": false,
     "glass": true,
-    "retract": true,
+    "retract": false,
     "reverse": true,
     "flapLift": [
       0,

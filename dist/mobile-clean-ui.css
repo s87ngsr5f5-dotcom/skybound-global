@@ -638,14 +638,12 @@ body.mobile-mode.ge-ground-active #geRoadPill {
 }
 
 body.mobile-mode #geHud {
-  left: auto !important;
-  right: max(10px, env(safe-area-inset-right, 0px)) !important;
-  bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
-  transform: none !important;
-  width: auto !important;
-  max-width: 222px !important;
-  padding: 8px 10px !important;
-  border-radius: 12px !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 52px) !important;
+  width: min(300px, 92vw) !important;
+  padding: 8px 12px !important;
 }
 
 body.mobile-mode #geHud .ge-speed {
@@ -683,7 +681,7 @@ body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-left {
 
 body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-right {
   right: max(10px, env(safe-area-inset-right, 0px)) !important;
-  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 96px) !important;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
   gap: 6px !important;
 }
 
@@ -716,7 +714,7 @@ body.mobile-mode.ge-ground-active #geTouchPad button {
     bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
   }
   body.mobile-mode.ge-ground-active #geTouchPad .ge-touch-right {
-    bottom: calc(max(8px, env(safe-area-inset-bottom, 0px)) + 88px) !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
   }
   body.mobile-mode.ge-ground-active #geTouchPad button {
     min-height: 44px !important;

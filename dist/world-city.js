@@ -1608,8 +1608,9 @@ function createWorldCity(scene, ground, airports = []) {
       if (!indexRequested && (Math.abs(x) > 120000 || Math.abs(z) > 220000)) ensureWorldCityIndex();
       return;
     }
-    const range = quality === 'low' ? 9500 : quality === 'medium' ? 14500 : 21000;
-    const maxTiles = quality === 'low' ? 6 : quality === 'medium' ? 12 : 20;
+    const balanced = quality === 'balanced' || quality === 'medium';
+    const range = quality === 'low' ? 9500 : balanced ? 14500 : 21000;
+    const maxTiles = quality === 'low' ? 6 : balanced ? 12 : 20;
 
     const wanted = nearbyTiles(buildingIndex, x, z, range);
     const activeKeys = new Map(wanted.slice(0, maxTiles).map(([, rec], rank) => [rec[0], rank]));

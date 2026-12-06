@@ -1,5 +1,5 @@
 'use strict';
-function createTaiwanCity(scene,ground,airports){
+function createTaiwanCity(scene,ground,airports,prepareTile=null){
   const root=new THREE.Group();root.name='Taiwan all-island 3D cities';scene.add(root);
   const taipeiBox={s:24.97,w:121.43,n:25.14,e:121.65};
   const insideTaipei=(lat,lon)=>lat>=taipeiBox.s&&lat<=taipeiBox.n&&lon>=taipeiBox.w&&lon<=taipeiBox.e;
@@ -11,7 +11,7 @@ function createTaiwanCity(scene,ground,airports){
   const mask=(g,x1,z1,x2,z2)=>{
     const r=[x1,z1,x2,z2],c1=Math.floor(x1/320),c2=Math.floor(x2/320),r1=Math.floor(z1/320),r2=Math.floor(z2/320);
     for(let rz=r1;rz<=r2;rz++)for(let cx=c1;cx<=c2;cx++){
-      const k=cx+':'+rz;if(!masks.has(k))masks.set(k,new Set());masks.get(k).add(r);g.userData.masks.push([k,r]);
+      g.userData.masks.push([cx+':'+rz,r]);
     }
   };
   const blocked=(x,z)=>{
@@ -1211,7 +1211,7 @@ function createTaiwanCity(scene,ground,airports){
     const group=new THREE.Group();group.name='Taiwan city tile '+key;
     group.userData.masks=[];
     const BC=typeof BuildingCollision!=='undefined'?BuildingCollision:null;
-    if(BC)BC.clearGroup('tw:'+key);
+    const collisions=[];
     const aptBuf=buffers(),glassBuf=buffers(),brickBuf=buffers(),condoBuf=buffers(),techBuf=buffers();
     const roofFlatBuf=buffers(),roofPitchedBuf=buffers();
     let built=0;
@@ -1241,7 +1241,7 @@ function createTaiwanCity(scene,ground,airports){
         base-=2.4;
       }
       const top=center+h;
-      if(BC){const sx=fw*.06,sz=fd*.06;BC.add('tw:'+key,minX+sx,minZ+sz,maxX-sx,maxZ-sz,top,base);}
+      if(BC){const sx=fw*.06,sz=fd*.06;collisions.push([minX+sx,minZ+sz,maxX-sx,maxZ-sz,top,base]);}
 
       // Deterministic regional & architectural archetype assignment across 5 PBR wall buckets
       const ll=latLon(x,z);
@@ -1353,6 +1353,21 @@ function createTaiwanCity(scene,ground,airports){
     addLayerMesh(group,techBuf,techWall,'Taiwan tech & industrial');
     addLayerMesh(group,roofFlatBuf,roofFlat,'Taiwan flat rooftops');
     addLayerMesh(group,roofPitchedBuf,roofPitched,'Taiwan pitched rooftops');
+    const preparation=prepareTile?.(group);
+    if(preparation){
+      let ready=false;
+      const finish=()=>{ready=true;};
+      preparation.then(finish,finish);
+      while(!ready)yield false;
+    }
+    for(const [cell,rect] of group.userData.masks){
+      if(!masks.has(cell))masks.set(cell,new Set());
+      masks.get(cell).add(rect);
+    }
+    if(BC){
+      BC.clearGroup('tw:'+key);
+      for(const bounds of collisions)BC.add('tw:'+key,...bounds);
+    }
     group.userData.buildings=built;
     root.add(group);loaded.set(key,group);
     stats.buildings+=built;stats.tiles=loaded.size;stats.maskRevision++;
@@ -1769,7 +1784,9 @@ function createTaiwanCity(scene,ground,airports){
     while(jobs.length&&performance.now()<end){
       const job=jobs[0];
       try{
-        if(job.iterator.next().done){
+        const step=job.iterator.next();
+        if(step.value===false)break;
+        if(step.done){
           jobs.shift();
           if(job.isRoad)pendingRoadChunks.delete(job.isRoad);
           else{pending.delete(job.key);stats.loading=pending.size;}

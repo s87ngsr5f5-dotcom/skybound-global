@@ -21,17 +21,32 @@
     award: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>',
     book: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
     close: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
-    alert: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    alert: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    car: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14M6 17l-1-4 2-5h10l2 5-1 4"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>',
+    camera: '<svg class="ow20-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
   };
 
   const ENTRANCES = [
-    { id: 'free', label: '自由飛行', icon: 'plane', meta: '4 步驟' },
-    { id: 'missions', label: '任務中心', icon: 'mission', meta: '劇情與派遣' },
-    { id: 'multiplayer', label: '多人連線', icon: 'users', meta: '即時空域' },
-    { id: 'training', label: '飛行訓練', icon: 'training', meta: '6 階段' },
-    { id: 'hangar', label: '3D 機庫', icon: 'hangar', meta: '賞機與塗裝' },
-    { id: 'world', label: '世界探索', icon: 'globe', meta: '開車 / 走路 / 地圖' }
+    { id: 'aviation', label: '民航起飛場', icon: 'plane', meta: '桃園 / 松山 / 自由飛', pin: { x: 102, y: 28, label: '桃園 RCTP', anchor: 'end', dx: -8 } },
+    { id: 'driving', label: '駕駛與試車場', icon: 'car', meta: '台北 / 東北角 / 大園', pin: { x: 84, y: 48, label: '大園試車場', anchor: 'end', dx: -8 } },
+    { id: 'missions', label: '民航派遣', icon: 'mission', meta: '客運 / 貨運任務', pin: { x: 132, y: 24, label: '台北松山', anchor: 'start', dx: 8 } },
+    { id: 'academy', label: '飛行學院', icon: 'training', meta: '六階段訓練', pin: { x: 92, y: 84, label: '台中空域', anchor: 'end', dx: -8 } },
+    { id: 'hangar', label: '3D 機庫與車庫', icon: 'hangar', meta: '賞機 / 攝影棚車庫', pin: { x: 78, y: 124, label: '高雄小港', anchor: 'end', dx: -8 } },
+    { id: 'explore', label: '台灣實景探索', icon: 'globe', meta: '覆蓋圖 / 步行 / 地圖', pin: { x: 152, y: 46, label: '東北角海岸', anchor: 'start', dx: 8 } },
+    { id: 'multiplayer', label: '多人空域道路', icon: 'users', meta: '斷線安全獨立單人', pin: { x: 146, y: 90, label: '花蓮東部', anchor: 'start', dx: 8 } },
+    { id: 'records', label: '設定與相片', icon: 'camera', meta: '畫質 / 紀錄 / 拍照', pin: { x: 118, y: 142, label: '總部系統', anchor: 'start', dx: 8 } }
   ];
+
+  const PAVILION_ALIASES = {
+    free: 'aviation',
+    training: 'academy',
+    world: 'explore'
+  };
+
+  function normalizeEntryId(id) {
+    const mapped = PAVILION_ALIASES[id] || id;
+    return ENTRANCES.some((e) => e.id === mapped) ? mapped : 'aviation';
+  }
 
   const TRAINING_STAGES = [
     { stage: 1, title: '基本按鍵與視角操作', desc: '熟悉視角切換、油門與基本飛控軸向反應', lesson: 'cold' },
@@ -57,15 +72,38 @@
 
   const state = {
     initialized: false,
-    activeEntry: 'free',
+    activeEntry: 'aviation',
     wizardStep: 1,
     drawerTab: null,
     hudMode: 'standard',
     vehicleContext: 'airliner',
     lastTelemetrySyncMs: 0,
     allowLegacyHub: false,
+    legacyUi: false,
+    lastFocusedEl: null,
     glassReadouts: null
   };
+
+  function isLegacyUiRequested() {
+    try {
+      const qs = new URLSearchParams(root.location?.search || '');
+      const uiParam = qs.get('ui');
+      if (uiParam === 'legacy') return true;
+      if (uiParam === 'hq' || uiParam === 'modern') return false;
+    } catch (_) {}
+    return readStorage('skybound.uiMode', 'hq') === 'legacy';
+  }
+
+  function setLegacyUi(enabled) {
+    state.legacyUi = Boolean(enabled);
+    writeStorage('skybound.uiMode', state.legacyUi ? 'legacy' : 'hq');
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('ow20-legacy-mode', state.legacyUi);
+      const bar = byId('ow20LegacySwitchBar');
+      if (bar) bar.hidden = !state.legacyUi;
+    }
+    return state.legacyUi;
+  }
 
   const byId = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 
@@ -298,9 +336,15 @@
       bar.setAttribute('aria-label', 'HUD 顯示模式');
       bar.innerHTML = `
         ${HUD_MODES.map((m) => `<button type="button" data-ow20-hud-mode="${m}" aria-pressed="${state.hudMode === m}">${HUD_MODE_LABELS[m]}</button>`).join('')}
+        <button type="button" id="ow20PhotoModeBtn" title="單人相片模式與實驗性路徑追蹤拍照">${ICONS.camera} 拍照</button>
         <span class="ow20-ctx-badge" id="ow20VehicleCtxBadge">${VEHICLE_CTX_LABELS[state.vehicleContext]}</span>
       `;
       bar.addEventListener('click', (e) => {
+        const photoBtn = e.target.closest('#ow20PhotoModeBtn');
+        if (photoBtn) {
+          root.SkyboundPhotoMode?.open?.();
+          return;
+        }
         const btn = e.target.closest('[data-ow20-hud-mode]');
         if (btn) setHudMode(btn.dataset.ow20HudMode);
       });
@@ -399,14 +443,25 @@
 
     parkSharedNodesSafely();
 
-    shell.querySelectorAll('.ow20-nav-btn').forEach((btn) => {
+    const activeDef = ENTRANCES.find((e) => e.id === state.activeEntry) || ENTRANCES[0];
+    const crumbEl = byId('hqBreadcrumbCurrent');
+    if (crumbEl) crumbEl.textContent = activeDef.label;
+
+    shell.querySelectorAll('[data-ow20-entry]').forEach((btn) => {
       const active = btn.dataset.ow20Entry === state.activeEntry;
       btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
+      btn.classList.toggle('is-active', active);
+      if (btn.getAttribute('role') === 'tab' || btn.hasAttribute('aria-selected')) {
+        btn.setAttribute('aria-selected', String(active));
+      }
     });
 
-    if (state.activeEntry === 'free') {
+    if (state.activeEntry === 'aviation') {
       renderFreeFlightWizard(stage);
+      return;
+    }
+    if (state.activeEntry === 'driving') {
+      renderDrivingStage(stage);
       return;
     }
     if (state.activeEntry === 'missions') {
@@ -417,7 +472,7 @@
       renderMultiplayerStage(stage);
       return;
     }
-    if (state.activeEntry === 'training') {
+    if (state.activeEntry === 'academy') {
       renderTrainingStage(stage);
       return;
     }
@@ -425,8 +480,12 @@
       renderHangarStage(stage);
       return;
     }
-    if (state.activeEntry === 'world') {
+    if (state.activeEntry === 'explore') {
       renderWorldStage(stage);
+      return;
+    }
+    if (state.activeEntry === 'records') {
+      renderRecordsStage(stage);
     }
   }
 
@@ -849,31 +908,231 @@
     });
   }
 
+  function renderDrivingStage(stage) {
+    const cars = root.SkyboundGroundExplorer?.REAL_CARS || [
+      { id: 'tw_police', name: '國道紅斑馬警車 (BMW 530i)' },
+      { id: 'gt3rs', name: 'Porsche 911 GT3 RS (992)' },
+      { id: 'ranger_raptor', name: 'Ford Ranger Raptor 越野皮卡' }
+    ];
+    const assists = root.SkyboundGroundExplorer?.getDrivingAssists?.() || { steerAssist: 0.6, tcs: true, cameraShake: 'conservative' };
+    const pb = root.SkyboundProvingGround?.getBestLap?.();
+    const pbText = pb && Number.isFinite(pb.bestMs) ? `${(pb.bestMs / 1000).toFixed(2)} 秒` : '尚無紀錄';
+
+    stage.innerHTML = `
+      <div class="hq-stage-head">
+        <div>
+          <h2>地面駕駛與試車場</h2>
+          <p>120 Hz 固定時間步車輛物理、先煞停再切倒檔、4 組防穿模鏡頭，與兩條開放公路示範線及桃園大園封閉試車場。</p>
+        </div>
+        <button type="button" class="ow20-btn ow20-btn-accent" id="hqOpenStudioGarageBtn">${ICONS.car} 開啟 3D 攝影棚車庫</button>
+      </div>
+      <div class="hq-card-grid">
+        <div class="hq-card">
+          <h3>台北都會通勤示範線</h3>
+          <p>台北信義 101 經市區幹道銜接高架快速道路，自由巡航不強制計時。</p>
+          <div class="hq-tag-row"><span class="hq-tag is-accent">精修路段</span><span class="hq-tag">自由巡航</span></div>
+          <button type="button" class="ow20-btn ow20-btn-primary" id="hqRouteTaipeiBtn">立即出發（台北通勤）</button>
+        </div>
+        <div class="hq-card">
+          <h3>東北角山海景觀示範線</h3>
+          <p>台 2 線海岸與彎道巡航，體驗真實懸吊重心轉移與保守視野速度感。</p>
+          <div class="hq-tag-row"><span class="hq-tag is-accent">山海彎道</span><span class="hq-tag">自由巡航</span></div>
+          <button type="button" class="ow20-btn" id="hqRouteCoastBtn">出發（東北角山海）</button>
+        </div>
+        <div class="hq-card">
+          <h3>桃園大園封閉試車場</h3>
+          <p>獨立封閉環形試車道（4 個檢查點、路緣石與起終點龍門），單圈最佳：<strong>${pbText}</strong>。</p>
+          <div class="hq-tag-row"><span class="hq-tag is-positive">封閉計時</span><span class="hq-tag">重試保留最佳</span></div>
+          <button type="button" class="ow20-btn ow20-btn-primary" id="hqProvingGroundBtn">進入大園封閉試車場</button>
+        </div>
+        <div class="hq-card">
+          <h3>車輛與駕駛輔助（具名可調）</h3>
+          <label class="ow20-field">選擇車輛
+            <select id="hqDriveCarSelect">${cars.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
+          </label>
+          <div class="hq-tag-row" style="align-items:center;justify-content:space-between;">
+            <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="hqAssistTcs" ${assists.tcs ? 'checked' : ''}> 循跡防滑 (TCS)</label>
+            <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px;">轉向輔助
+              <select id="hqAssistSteer" style="padding:3px 6px;border-radius:6px;background:#080E18;color:#EDF3FA;border:1px solid #263549;">
+                <option value="0" ${assists.steerAssist <= 0.1 ? 'selected' : ''}>關閉</option>
+                <option value="0.6" ${assists.steerAssist > 0.1 && assists.steerAssist < 0.85 ? 'selected' : ''}>標準</option>
+                <option value="1" ${assists.steerAssist >= 0.85 ? 'selected' : ''}>高輔助</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>`;
+
+    const carSel = byId('hqDriveCarSelect');
+    const savedCar = readStorage('skybound.selectedCar', '');
+    if (carSel && savedCar && [...carSel.options].some((o) => o.value === savedCar)) {
+      carSel.value = savedCar;
+    }
+    const syncAssists = () => {
+      root.SkyboundGroundExplorer?.setDrivingAssists?.({
+        tcs: Boolean(byId('hqAssistTcs')?.checked),
+        steerAssist: Number(byId('hqAssistSteer')?.value || 0.6)
+      });
+    };
+    byId('hqAssistTcs')?.addEventListener('change', syncAssists);
+    byId('hqAssistSteer')?.addEventListener('change', syncAssists);
+    byId('hqOpenStudioGarageBtn')?.addEventListener('click', () => {
+      root.SkyboundStudioGarage?.open?.({ carId: carSel?.value || 'gt3rs' });
+    });
+    byId('hqRouteTaipeiBtn')?.addEventListener('click', () => {
+      syncAssists();
+      root.SkyboundGroundExplorer?.launchDirectDrive?.(carSel?.value || 'tw_police', 'route_taipei_commute');
+    });
+    byId('hqRouteCoastBtn')?.addEventListener('click', () => {
+      syncAssists();
+      root.SkyboundGroundExplorer?.launchDirectDrive?.(carSel?.value || 'gt3rs', 'route_coast_mountain');
+    });
+    byId('hqProvingGroundBtn')?.addEventListener('click', () => {
+      syncAssists();
+      root.SkyboundGroundExplorer?.launchDirectDrive?.(carSel?.value || 'gt3rs', 'dayuan_proving_ground');
+    });
+  }
+
+  function renderRecordsStage(stage) {
+    const disclosure = root.SkyboundPerf?.getRenderDisclosure?.() || {};
+    const activeTier = disclosure.effectiveQuality || disclosure.tier || 'auto';
+    const activePathText = disclosure.activeRenderPath || disclosure.renderPath || 'WebGL2 PBR 光柵化（PMREM 環境反射）';
+    const activeNoteText = disclosure.webgpuNote || disclosure.note || '標準即時渲染不使用光線追蹤，不誇稱光追。';
+    const tiers = [
+      { id: '2d', label: '2D 相容', desc: '無 WebGL 可直接起飛的 2D 儀表跑道模式' },
+      { id: 'low', label: '流暢 (Low)', desc: '行動端與輕量筆電優先穩定幀率' },
+      { id: 'auto', label: '自動平衡 (Auto)', desc: '遲滯式動態解析度與陰影平衡' },
+      { id: 'high', label: '高畫質 (High)', desc: '較高陰影與城市細節（需中階以上 GPU）' }
+    ];
+    const backupExists = Boolean(root.localStorage?.getItem?.('skybound.saveBackup.v3'));
+    const comfort = root.SkyboundGTA6Visuals?.getVisualOptions?.() || { filmGrain: false, vignette: true, bloom: true };
+
+    stage.innerHTML = `
+      <div class="hq-stage-head">
+        <div>
+          <h2>設定、紀錄與相片模式</h2>
+          <p>誠實顯示目前渲染路徑與畫質檔位、視覺舒適度開關、存檔遷移備份與單人相片模式。</p>
+        </div>
+        <button type="button" class="ow20-btn ow20-btn-primary" id="hqLaunchPhotoModeBtn">${ICONS.camera} 開啟相片／路徑追蹤拍照</button>
+      </div>
+      <div class="hq-card-grid">
+        <div class="hq-card">
+          <h3>誠實渲染路徑與畫質檔位</h3>
+          <p>目前路徑：<strong>${activePathText}</strong><br>${activeNoteText}</p>
+          <div class="hq-tag-row">
+            ${tiers.map((t) => `<button type="button" class="ow20-pill${activeTier === t.id ? ' active' : ''}" data-hq-tier="${t.id}" title="${t.desc}">${t.label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="hq-card">
+          <h3>視覺舒適度與效能診斷</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+            <label><input type="checkbox" id="hqOptBloom" ${comfort.bloom !== false ? 'checked' : ''}> 適度柔光高光 (Bloom)</label>
+            <label><input type="checkbox" id="hqOptVignette" ${comfort.vignette !== false ? 'checked' : ''}> 輕量鏡頭暗角 (Vignette)</label>
+            <label><input type="checkbox" id="hqOptGrain" ${comfort.filmGrain ? 'checked' : ''}> 底片微粒感 (Film Grain)</label>
+          </div>
+          <div class="hq-tag-row">
+            <button type="button" class="ow20-btn" id="hqOpenSettingsDrawerBtn">進階系統設定</button>
+            <button type="button" class="ow20-btn" id="hqOpenLogDrawerBtn">飛行紀錄</button>
+            <button type="button" class="ow20-btn" id="hqOpenManualsDrawerBtn">手冊與授權</button>
+          </div>
+        </div>
+        <div class="hq-card">
+          <h3>存檔遷移與備份保護 (Schema v3)</h3>
+          <p>舊版 <code>v1/v2</code> 存檔已採非破壞性自動備份與遷移，不會清除既有生涯與任務進度。</p>
+          <div class="hq-tag-row">
+            <span class="hq-tag is-positive">${backupExists ? '已建立 v3 安全備份' : '全新 v3 存檔'}</span>
+            ${backupExists ? '<button type="button" class="ow20-btn" id="hqRollbackSaveBtn">還原遷移前備份</button>' : ''}
+          </div>
+        </div>
+        <div class="hq-card">
+          <h3>介面版本切換</h3>
+          <p>若您習慣舊版經典清單介面，可隨時切換回舊版 <code>?ui=legacy</code>，所有功能與存檔共用。</p>
+          <button type="button" class="ow20-btn" id="hqSwitchLegacyBtn">切換回舊版介面</button>
+        </div>
+      </div>`;
+
+    stage.querySelectorAll('[data-hq-tier]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tier = btn.dataset.hqTier;
+        if (tier === '2d') {
+          byId('start2D')?.click();
+          return;
+        }
+        root.SkyboundPerf?.setQuality?.(tier);
+        const qSel = byId('quality');
+        if (qSel && [...qSel.options].some((o) => o.value === tier)) {
+          qSel.value = tier;
+          qSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        syncRenderBadge();
+        renderRecordsStage(stage);
+      });
+    });
+
+    const syncComfort = () => {
+      root.SkyboundGTA6Visuals?.setVisualOptions?.({
+        bloom: Boolean(byId('hqOptBloom')?.checked),
+        vignette: Boolean(byId('hqOptVignette')?.checked),
+        filmGrain: Boolean(byId('hqOptGrain')?.checked)
+      });
+    };
+    byId('hqOptBloom')?.addEventListener('change', syncComfort);
+    byId('hqOptVignette')?.addEventListener('change', syncComfort);
+    byId('hqOptGrain')?.addEventListener('change', syncComfort);
+    byId('hqLaunchPhotoModeBtn')?.addEventListener('click', () => root.SkyboundPhotoMode?.open?.());
+    byId('hqOpenSettingsDrawerBtn')?.addEventListener('click', () => openDrawer('settings'));
+    byId('hqOpenLogDrawerBtn')?.addEventListener('click', () => openDrawer('log'));
+    byId('hqOpenManualsDrawerBtn')?.addEventListener('click', () => openDrawer('manuals'));
+    byId('hqSwitchLegacyBtn')?.addEventListener('click', () => setLegacyUi(true));
+    byId('hqRollbackSaveBtn')?.addEventListener('click', () => {
+      const res = root.SkyboundSaveMigration?.rollbackSaveMigration?.();
+      if (res?.ok) {
+        alert(`已還原 ${res.restoredKeys.length} 筆舊版存檔備份。`);
+      }
+    });
+  }
+
   function renderHangarStage(stage) {
     const livSel = byId('liveryThemeSelect');
     const walletText = byId('wallet')?.textContent || '';
     const shopText = byId('shopInfo')?.textContent || '';
+    const c172Meta = root.SkyboundAircraftRegistry?.getMetadata?.('c172s');
+    const a223Meta = root.SkyboundAircraftRegistry?.getMetadata?.('a223');
     stage.innerHTML = `
-      <div class="ow20-stage-head">
+      <div class="hq-stage-head">
         <div>
-          <h2>3D 機庫</h2>
-          <p>360° 檢視機體機構、座艙照明、塗裝貼膜與艦隊購買</p>
+          <h2>3D 機庫與展示車庫</h2>
+          <p>雙展示棚：航空 3D 機庫（主基準精修機型 SB-172 / A220-300）與 3D 汽車攝影棚車庫。</p>
         </div>
-        <button type="button" class="ow20-btn ow20-btn-primary" id="ow20Enter3dHangarBtn">${ICONS.hangar} 開啟 3D 機庫</button>
+        <div class="ow20-topbar-actions">
+          <button type="button" class="ow20-btn ow20-btn-primary" id="ow20Enter3dHangarBtn">${ICONS.hangar} 開啟 3D 民航機庫</button>
+          <button type="button" class="ow20-btn ow20-btn-accent" id="ow20EnterStudioGarageBtn">${ICONS.car} 開啟 3D 攝影棚車庫</button>
+        </div>
       </div>
-      <div class="ow20-card">
-        <div class="ow20-summary-item"><span>機庫資產與狀態</span><strong>${walletText || shopText || '可用機隊已載入'}</strong></div>
-        <div class="ow20-form-row">
+      <div class="hq-card-grid">
+        <div class="hq-card">
+          <h3>主基準精修民航機型</h3>
+          <p><strong>${c172Meta?.displayName || 'SB-172 / Cessna 172S'}</strong>：${c172Meta?.cockpitType || '3D 基礎儀表座艙'} · 預算 ${c172Meta?.budget?.maxTrianglesNear || 18500} tris</p>
+          <p><strong>${a223Meta?.displayName || 'Airbus A220-300'}</strong>：${a223Meta?.cockpitType || '3D 雙發玻璃座艙'} · 預算 ${a223Meta?.budget?.maxTrianglesNear || 26000} tris</p>
+          <div class="hq-tag-row"><span class="hq-tag is-positive">地面切齊起落架</span><span class="hq-tag is-accent">物理連動舵面</span><span class="hq-tag">確認才寫入塗裝</span></div>
+        </div>
+        <div class="hq-card">
+          <h3>機庫資產與塗裝預覽</h3>
+          <div class="ow20-summary-item"><span>目前資產</span><strong>${walletText || shopText || '可用機隊已載入'}</strong></div>
           <label class="ow20-field">機身塗裝貼膜
             <select id="ow20HangarLivery"></select>
           </label>
-          <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" class="ow20-btn" id="ow20BuyLiveryBtn">購買／套用塗裝</button>
             <button type="button" class="ow20-btn" id="ow20BuyPlaneBtn">購買目前機型</button>
           </div>
+          <p id="ow20ShopMsg" style="margin:0;font-size:12.5px;color:var(--ow-text-secondary);">${byId('shopMessage')?.textContent || ''}</p>
         </div>
-        <p id="ow20ShopMsg" style="margin:0;font-size:12.5px;color:var(--ow-text-secondary);">${byId('shopMessage')?.textContent || ''}</p>
       </div>`;
+
+    byId('ow20EnterStudioGarageBtn')?.addEventListener('click', () => {
+      root.SkyboundStudioGarage?.open?.();
+    });
 
     const livProxy = byId('ow20HangarLivery');
     if (livProxy && livSel) {
@@ -907,22 +1166,26 @@
     ]).filter((s) => !s.dynamic);
 
     stage.innerHTML = `
-      <div class="ow20-stage-head">
+      <div class="hq-stage-head">
         <div>
-          <h2>世界探索</h2>
-          <p>切換台灣公路駕駛、機場航廈步行漫遊，或開啟亞洲與全球衛星地圖</p>
+          <h2>台灣實景探索</h2>
+          <p>誠實標示精修地景區域與一般程序覆蓋區域，支援安全道路落地點驗證、機場航廈步行與全球衛星地圖。</p>
         </div>
+      </div>
+      <div class="hq-coverage-bar">
+        <div><span class="hq-coverage-dot" style="background:#53D08E;"></span><strong>精修區域</strong>：桃園機場 (RCTP) 與大園封閉試車場、台北信義／松山 (RCSS)、國道一號五楊高架、東北角海岸</div>
+        <div><span class="hq-coverage-dot" style="background:#73CCF2;"></span><strong>一般覆蓋區域</strong>：中南部與東部市鎮、合歡山武嶺、全球 360+ 機場（依衛星底圖與程序地形生成）</div>
       </div>
       <div class="ow20-grid-2">
         <div class="ow20-card">
-          <strong style="font-weight:500;">陸地駕駛（${cars.length} 款車輛）</strong>
+          <strong style="font-weight:500;">安全道路駕駛（${cars.length} 款車輛）</strong>
           <label class="ow20-field">車輛
             <select id="ow20WorldCar">${cars.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
           </label>
           <label class="ow20-field">出發路段
             <select id="ow20WorldSpot">${spots.map((s) => `<option value="${s.id}">${s.label || s.id}</option>`).join('')}</select>
           </label>
-          <button type="button" class="ow20-btn ow20-btn-primary" id="ow20LaunchDriveBtn">立即開車上路</button>
+          <button type="button" class="ow20-btn ow20-btn-primary" id="ow20LaunchDriveBtn">安全落地並出發</button>
         </div>
         <div class="ow20-card">
           <strong style="font-weight:500;">步行漫遊與衛星地圖</strong>
@@ -992,6 +1255,9 @@
   }
 
   function openDrawer(tab = 'settings') {
+    if (typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body) {
+      state.lastFocusedEl = document.activeElement;
+    }
     const modal = ensureSecondaryModal();
     if (!modal) return;
     parkSharedNodesSafely();
@@ -1187,17 +1453,84 @@
     state.drawerTab = null;
     const modal = byId('ow20SecondaryModal');
     if (modal) modal.hidden = true;
+    if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+      try { state.lastFocusedEl.focus(); } catch (_) {}
+      state.lastFocusedEl = null;
+    }
   }
 
   function setMainEntry(entryId) {
-    if (!ENTRANCES.some((e) => e.id === entryId)) return;
-    state.activeEntry = entryId;
+    const normalized = normalizeEntryId(entryId);
+    state.activeEntry = normalized;
     renderMainStage();
   }
 
   function setWizardStep(stepNum) {
     state.wizardStep = Math.max(1, Math.min(4, Number(stepNum) || 1));
-    if (state.activeEntry === 'free') renderMainStage();
+    if (state.activeEntry === 'aviation') renderMainStage();
+  }
+
+  function syncRenderBadge() {
+    const pill = byId('hqRenderBadge');
+    if (!pill) return;
+    const info = root.SkyboundPerf?.getRenderDisclosure?.() || {};
+    const tier = info.effectiveQuality || info.tier || 'auto';
+    const pathText = info.activeRenderPath || info.renderPath || 'WebGL 光柵 + PMREM 環境反射';
+    pill.textContent = `${pathText} · ${tier.toUpperCase()}`;
+    pill.dataset.path = tier === '2d' ? '2d' : tier;
+  }
+
+  function resumeLastSession() {
+    const last = root.SkyboundSaveMigration?.getLastSession?.();
+    if (!last) {
+      quickFlight();
+      return;
+    }
+    const vid = last.vehicleId || last.aircraftId || last.carId;
+    const loc = last.locationId || last.departure || last.spotId;
+    if (last.mode === 'driving' || last.mode === 'drive' || last.mode === 'proving_ground') {
+      root.SkyboundGroundExplorer?.launchDirectDrive?.(vid || 'gt3rs', loc || 'dayuan_proving_ground');
+      return;
+    }
+    if (vid && byId('aircraft')) {
+      byId('aircraft').value = vid;
+      byId('aircraft').dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (loc && byId('departure')) {
+      byId('departure').value = loc;
+      byId('departure').dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    quickFlight();
+  }
+
+  function renderBottomBar() {
+    const bar = byId('hqBottomBar');
+    if (!bar) return;
+    const last = root.SkyboundSaveMigration?.getLastSession?.();
+    const lastLabel = last && (last.label || [last.locationLabel, last.vehicleName].filter(Boolean).join(' · ') || last.mode);
+    if (last && lastLabel) {
+      bar.innerHTML = `
+        <span class="hq-bottom-hint">歡迎回到台灣陸空總部 · 上次紀錄：<strong>${lastLabel}</strong></span>
+        <div class="hq-bottom-ctas">
+          <button type="button" class="hq-cta-primary" id="hqResumeLastBtn">${ICONS.zap} 繼續上次</button>
+          <button type="button" class="hq-cta-secondary" id="hqSecondarySwitchBtn">${ICONS.car} 切換地面試駕</button>
+        </div>`;
+      byId('hqResumeLastBtn')?.addEventListener('click', resumeLastSession);
+      byId('hqSecondarySwitchBtn')?.addEventListener('click', () => {
+        root.SkyboundGroundExplorer?.launchDirectDrive?.('gt3rs', 'dayuan_proving_ground');
+      });
+    } else {
+      bar.innerHTML = `
+        <span class="hq-bottom-hint">初次造訪：任選桃園民航起飛或大園試車場試駕，支援鍵盤與觸控</span>
+        <div class="hq-bottom-ctas">
+          <button type="button" class="hq-cta-primary" id="ow20QuickFlyBtn">${ICONS.plane} 開始桃園起飛</button>
+          <button type="button" class="hq-cta-secondary" id="hqQuickDriveBtn">${ICONS.car} 大園封閉試駕</button>
+        </div>`;
+      byId('ow20QuickFlyBtn')?.addEventListener('click', quickFlight);
+      byId('hqQuickDriveBtn')?.addEventListener('click', () => {
+        root.SkyboundGroundExplorer?.launchDirectDrive?.('gt3rs', 'dayuan_proving_ground');
+      });
+    }
   }
 
   function mountMainMenu() {
@@ -1207,42 +1540,65 @@
     document.body?.classList?.add('ow20-active');
     plan.classList.add('ow20-enhanced');
 
+    if (!byId('ow20LegacySwitchBar')) {
+      const legacyBar = document.createElement('div');
+      legacyBar.id = 'ow20LegacySwitchBar';
+      legacyBar.hidden = true;
+      legacyBar.innerHTML = `
+        <span>目前為舊版介面 (<code>?ui=legacy</code>) · 所有存檔與功能與新版互通</span>
+        <button type="button" class="ow20-btn ow20-btn-primary" id="ow20SwitchToHqBtn">切換新版台灣陸空總部</button>`;
+      plan.prepend(legacyBar);
+      byId('ow20SwitchToHqBtn')?.addEventListener('click', () => setLegacyUi(false));
+    }
+
     if (!byId('ow20MenuShell')) {
       const shell = document.createElement('div');
       shell.id = 'ow20MenuShell';
+      shell.className = 'hq-shell';
       shell.innerHTML = `
-        <div class="ow20-menu-topbar">
-          <div class="ow20-brand-group">
-            <h1 class="ow20-brand-title">SKYBOUND 2.0</h1>
-            <span class="ow20-career-pill" id="ow20CareerChip">Open World Flight</span>
+        <div class="hq-topbar">
+          <div class="hq-brand-wrap">
+            <h1 class="hq-brand-title" style="margin:0;">SKYBOUND <b>AIR</b> · 台灣陸空總部</h1>
+            <span class="hq-breadcrumb" aria-label="目前位置">總部 &rsaquo; <strong id="hqBreadcrumbCurrent">民航起飛場</strong></span>
           </div>
-          <div class="ow20-topbar-actions">
+          <div class="hq-topbar-right">
+            <span class="hq-render-pill" id="hqRenderBadge">WebGL2 PBR 光柵</span>
+            <span class="ow20-career-pill" id="ow20CareerChip">Open World Flight</span>
             <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnSettings">${ICONS.sliders} 設定</button>
-            <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnLog">${ICONS.history} 紀錄</button>
-            <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnAchievements">${ICONS.award} 成就</button>
-            <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnManuals">${ICONS.book} 手冊</button>
-            <button type="button" class="ow20-btn ow20-btn-primary" id="ow20QuickFlyBtn">${ICONS.zap} 一鍵快速飛行</button>
+            <button type="button" class="ow20-btn ow20-btn-ghost" id="hqTopLegacyBtn">舊版介面</button>
           </div>
         </div>
-        <nav class="ow20-nav" aria-label="主選單入口">
-          <ul class="ow20-nav-list" id="ow20NavList" role="tablist">
-            ${ENTRANCES.map((e) => `
-              <li>
-                <button type="button" class="ow20-nav-btn" data-ow20-entry="${e.id}" role="tab" aria-selected="${e.id === state.activeEntry}">
-                  ${ICONS[e.icon]}
-                  <span>${e.label}</span>
-                  <span class="ow20-nav-meta">${e.meta}</span>
-                </button>
-              </li>`).join('')}
-          </ul>
-          <div class="ow20-nav-footer">
-            <button type="button" class="ow20-util-link" data-ow20-drawer="settings">${ICONS.sliders} 畫質與操作設定</button>
-            <button type="button" class="ow20-util-link" data-ow20-drawer="log">${ICONS.history} 飛行紀錄</button>
-            <button type="button" class="ow20-util-link" data-ow20-drawer="achievements">${ICONS.award} 成就勳章</button>
-            <button type="button" class="ow20-util-link" data-ow20-drawer="manuals">${ICONS.book} 操作手冊</button>
-          </div>
-        </nav>
-        <section class="ow20-stage" id="ow20Stage" aria-live="polite"></section>`;
+        <div class="hq-body">
+          <aside class="hq-directory" aria-label="台灣陸空總部場館導覽">
+            <div class="hq-taiwan-map-card" aria-label="台灣陸空功能地圖">
+              <div class="hq-taiwan-map-head">
+                <span>台灣陸空功能導覽圖</span>
+                <span>點選場館座標</span>
+              </div>
+              <svg class="hq-taiwan-map-svg" viewBox="0 0 220 164" role="img" aria-label="台灣島與 8 座陸空場館座標">
+                <path d="M116 14 L138 22 L156 44 L152 78 L138 118 L114 148 L96 144 L74 114 L68 74 L84 40 Z" fill="#17304C" stroke="#73CCF2" stroke-opacity="0.55" stroke-width="1.5"/>
+                ${ENTRANCES.map((e) => `
+                  <g class="hq-map-pin${e.id === state.activeEntry ? ' is-active' : ''}" data-ow20-entry="${e.id}" tabindex="0" role="button" aria-label="${e.label}">
+                    <circle cx="${e.pin.x}" cy="${e.pin.y}" r="5"/>
+                    <text x="${e.pin.x + (e.pin.dx || 8)}" y="${e.pin.y + 3}" text-anchor="${e.pin.anchor || 'start'}">${e.pin.label}</text>
+                  </g>`).join('')}
+              </svg>
+            </div>
+            <div class="hq-mobile-hero">
+              <div class="hq-mobile-hero-title">台灣陸空總部 · 即刻起飛或試駕</div>
+              <div class="hq-mobile-hero-sub">行動端以靜態總部橫幅呈現，減少主選單電力與 GPU 負擔；左右滑動下方場館卡片切換功能。</div>
+            </div>
+            <div class="hq-pavilion-grid" id="ow20NavList" role="tablist" aria-label="八大場館">
+              ${ENTRANCES.map((e) => `
+                <button type="button" class="hq-pavilion-btn" data-ow20-entry="${e.id}" role="tab" aria-selected="${e.id === state.activeEntry}">
+                  <span class="hq-pavilion-title">${ICONS[e.icon]} <span>${e.label}</span></span>
+                  <span class="hq-pavilion-meta">${e.meta}</span>
+                </button>`).join('')}
+            </div>
+          </aside>
+          <section class="hq-stage" id="ow20Stage" aria-live="polite"></section>
+        </div>
+        <div class="hq-bottom-bar" id="hqBottomBar"></div>`;
 
       plan.prepend(shell);
 
@@ -1258,13 +1614,41 @@
         }
       });
 
-      byId('ow20QuickFlyBtn')?.addEventListener('click', quickFlight);
+      shell.addEventListener('keydown', (e) => {
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+        if (e.key === 'Escape' && state.drawerTab) {
+          closeDrawer();
+          return;
+        }
+        const navBtn = e.target.closest('.hq-pavilion-btn[data-ow20-entry]');
+        if (!navBtn) return;
+        const buttons = [...shell.querySelectorAll('.hq-pavilion-btn[data-ow20-entry]')];
+        const idx = buttons.indexOf(navBtn);
+        if (idx < 0) return;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const next = buttons[(idx + 1) % buttons.length];
+          next.focus();
+          setMainEntry(next.dataset.ow20Entry);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const prev = buttons[(idx - 1 + buttons.length) % buttons.length];
+          prev.focus();
+          setMainEntry(prev.dataset.ow20Entry);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setMainEntry(navBtn.dataset.ow20Entry);
+        }
+      });
+
       byId('ow20BtnSettings')?.addEventListener('click', () => openDrawer('settings'));
-      byId('ow20BtnLog')?.addEventListener('click', () => openDrawer('log'));
-      byId('ow20BtnAchievements')?.addEventListener('click', () => openDrawer('achievements'));
-      byId('ow20BtnManuals')?.addEventListener('click', () => openDrawer('manuals'));
+      byId('hqTopLegacyBtn')?.addEventListener('click', () => setLegacyUi(true));
     }
 
+    setLegacyUi(isLegacyUiRequested());
+    syncRenderBadge();
+    renderBottomBar();
     renderMainStage();
   }
 
@@ -1281,7 +1665,7 @@
   }
 
   function syncFromLegacy() {
-    if (state.activeEntry === 'free') {
+    if (state.activeEntry === 'aviation') {
       const acSel = byId('aircraft');
       const acProxy = byId('ow20WzAc');
       if (acSel && acProxy) cloneOptionsInto(acSel, acProxy);
@@ -1292,6 +1676,8 @@
       const dstProxy = byId('ow20WzDst');
       if (dstSel && dstProxy) cloneOptionsInto(dstSel, dstProxy);
     }
+    syncRenderBadge();
+    renderBottomBar();
     syncCareerChip();
   }
 
@@ -1342,6 +1728,7 @@
     openDrawer,
     closeDrawer,
     quickFlight,
+    resumeLastSession,
     launchTrainingStage,
     setHudMode,
     getHudMode: () => state.hudMode,
@@ -1350,9 +1737,13 @@
     detectVehicleContext,
     updateFlightTelemetry,
     syncFromLegacy,
+    syncRenderBadge,
     getControlMode,
     setControlMode,
+    isLegacyUi: () => state.legacyUi,
+    setLegacyUi,
     getState: () => ({ ...state }),
+    ENTRANCES,
     HUD_MODES,
     VEHICLE_CTXS
   };

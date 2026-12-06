@@ -14,3 +14,20 @@ before incremental settlement placement; Taiwan city max update 580.7 ms; missin
 incremental settlement placement; Taiwan city max update 28.8 ms; missing baseline assets served from Git,runway (RCTP),844x390,headless Microsoft Edge; hardware acceleration unconfirmed,20,68.3,783.6,958,434886,True,RCTP,0
 city stream 165,isolated city-layer camera traversal across Manila Hong Kong Seoul and Singapore,800x450,headless Microsoft Edge; SwiftShader allowed,96,16.7,16.9,10,53523,,,0
 city stream 166,isolated city-layer camera traversal with smaller geometry batches,800x450,headless Microsoft Edge; SwiftShader allowed,96,16.7,17.0,11,54759,,,0
+C208B top profile before fixed-gear correction,RCSS airborne warmed,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,254,33.2,99.8,,,True,,0
+eager overview CPU profile,RCSS airborne warmed,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,329,32.4,66.5,,,True,,0
+lazy overview CPU profile,RCSS airborne warmed,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,333,33.1,66.6,,,True,,0
+eager aircraft shader link checks,RCSS airborne warmed,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,179,33.0,33.5,,,True,,0
+prepared aircraft shader link checks,RCSS airborne warmed,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,188,16.9,33.5,,,True,,0
+Haneda T1 north satellite revision 4,runway (RJTT),960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,24,99.9,133.2,,,True,RJTT,0
+Haneda matched published GLB,runway (RJTT) after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,288,33.2,33.4,,,True,RJTT,0
+Haneda matched satellite without bridges,runway (RJTT) after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,262,33.3,34.2,,,True,RJTT,0
+Haneda matched satellite with bridges,runway (RJTT) after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,277,33.3,33.5,,,True,RJTT,0
+C172S POH exterior,RCSS airborne after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,234,33.3,99.9,,,True,,0
+C152 POH exterior,RCSS airborne after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,16,83.2,6711.1,,,True,,0
+C152 before city shader preparation,RCSS airborne after 4.5 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,56,83.2,233.1,,,True,,0
+C152 prepared city shaders and revised glass,RCSS airborne after 4.5 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,219,49.9,83.4,,,True,,0
+C152 prepared N1 and Taipei landmarks,RCSS airborne after 4.5 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,181,66.6,100.0,,,True,,0
+C152 prepared N1 and Taipei landmarks repeat,RCSS airborne after 4.5 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,159,66.6,199.8,,,True,,0
+C182T production 4d370677,airborne satellite preset after 7 s warmup,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,158,49.9,83.3,,,True,,0
+9e9da775,C182 airborne satellite quality after near/far/near flag test,960x600,headless Microsoft Edge ANGLE Intel Iris Xe D3D11,217,33.3,116.5,,,True,,0

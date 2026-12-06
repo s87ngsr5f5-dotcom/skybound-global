@@ -1380,6 +1380,7 @@ function createGlobalScenery(scene, ground, airports = []) {
 
     const hubInfo = nearestHubInfo(cx, cz);
     const hubDist = hubInfo.dist;
+    const hubAirport = hubInfo.airport;
     const cbdX = hubInfo.cbdX;
     const cbdZ = hubInfo.cbdZ;
     const cbdDist = Math.hypot(cx - cbdX, cz - cbdZ);
@@ -1431,6 +1432,7 @@ function createGlobalScenery(scene, ground, airports = []) {
         if (!allowUrban && !allowSuburban) continue;
 
         const blockCbdDist = Math.hypot(bcx - cbdX, bcz - cbdZ);
+        const nearAirportInd = Boolean(hubAirport && Math.hypot(bcx - hubAirport.x, bcz - hubAirport.z) < 2400);
         const blockSeed = hash2(col * 19 + bc * 7, row * 23 + br * 11);
         const lots = (allowUrban && (blockCbdDist < 3000 || isMetroCore)) ? 3 : (allowUrban ? 3 : 2);
 

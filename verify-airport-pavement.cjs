@@ -46,11 +46,25 @@ for(const code of codes){
   }
   settle(8000);
   assert.ok(item.pavementFar.visible,code);
+  for(const part of item.pavementFar.children){
+    assert.equal(part.material.bumpMap,null,part.name);
+    assert.equal(part.geometry.getAttribute('uv'),undefined,part.name);
+  }
   const farTriangles=item.pavementFar.children.reduce((count,m)=>count+m.geometry.attributes.position.count/3,0);
   assert.ok(farTriangles<triangles.reduce((count,[,n])=>count+n,0),code);
   assert.ok(item.pavementFar.children.length<=2,code);
   settle(0);
   assert.ok(item.pavementNear.visible&&!item.pavementFar.visible,code);
+  for(const part of item.pavementNear.children){
+    if(part.name==='Mapped_Taxiway_Centerlines') continue;
+    assert.ok(part.material.bumpMap?.isDataTexture,part.name);
+    assert.equal(part.material.bumpMap.generateMipmaps,true,part.name);
+    const uv=part.geometry.getAttribute('uv');
+    const position=part.geometry.getAttribute('position');
+    assert.equal(uv.count,position.count,part.name);
+    assert.ok(Math.abs(uv.getX(0)-position.getX(0)/3)<.001,part.name);
+    assert.ok(Math.abs(uv.getY(0)-position.getZ(0)/3)<.001,part.name);
+  }
   settle(8000);
   assert.ok(item.pavementFar.visible&&!item.pavementNear.visible,code);
   sandbox.releaseMappedPavement(item);

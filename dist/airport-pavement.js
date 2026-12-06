@@ -8,11 +8,43 @@ const mappedTaxiPaintMaterial = new THREE.MeshStandardMaterial({
   color:0xc99032,roughness:.85,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3,side:THREE.DoubleSide
 });
 
+let mappedPavementDetail;
+function getMappedPavementDetail() {
+  if (mappedPavementDetail) return mappedPavementDetail;
+  const size = 64;
+  const heights = new Uint8Array(size * size * 4);
+  let seed = 1917;
+  for (let i = 0; i < heights.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    heights[i] = heights[i + 1] = heights[i + 2] = 72 + (seed >>> 25);
+    heights[i + 3] = 255;
+  }
+  const grain = new THREE.DataTexture(heights, size, size);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.magFilter = THREE.LinearFilter;
+  grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.generateMipmaps = true;
+  grain.needsUpdate = true;
+  const taxiways = mappedTaxiwaysMaterial.clone();
+  const aprons = mappedApronMaterial.clone();
+  taxiways.bumpMap = aprons.bumpMap = grain;
+  taxiways.bumpScale = .034;
+  aprons.bumpScale = .016;
+  return mappedPavementDetail = {taxiways, aprons};
+}
+
 function setMappedPavementWeather(wet, reflections) {
   mappedTaxiwaysMaterial.roughness = wet ? .48 : .91;
   mappedApronMaterial.roughness = wet ? .56 : .87;
   mappedTaxiwaysMaterial.envMapIntensity = wet && reflections ? .72 : .28;
   mappedApronMaterial.envMapIntensity = wet && reflections ? .60 : .24;
+  if (mappedPavementDetail) {
+    const {taxiways, aprons} = mappedPavementDetail;
+    taxiways.roughness = mappedTaxiwaysMaterial.roughness;
+    taxiways.envMapIntensity = mappedTaxiwaysMaterial.envMapIntensity;
+    aprons.roughness = mappedApronMaterial.roughness;
+    aprons.envMapIntensity = mappedApronMaterial.envMapIntensity;
+  }
 }
 
 function* buildMappedPavement(data, airport, parent, sampleGround=regionalHeight, detailed=true) {
@@ -147,15 +179,24 @@ function* buildMappedPavement(data, airport, parent, sampleGround=regionalHeight
     const normals=new Float32Array(positions.length);
     for(let i=1;i<normals.length;i+=3)normals[i]=1;
     geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3));
+    if (material.bumpMap) {
+      const uvs = new Float32Array(positions.length / 3 * 2);
+      for (let i = 0, j = 0; i < positions.length; i += 3) {
+        uvs[j++] = positions[i] / 3;
+        uvs[j++] = positions[i + 2] / 3;
+      }
+      geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    }
     geometry.computeBoundingSphere();
     const batch=new THREE.Mesh(geometry,material);
     batch.name=name;
     batch.receiveShadow=true;
     return batch;
   }
-  const apronBatch=mesh('Mapped_Aprons',aprons,mappedApronMaterial);
+  const detail = detailed ? getMappedPavementDetail() : null;
+  const apronBatch=mesh('Mapped_Aprons',aprons,detail?.aprons ?? mappedApronMaterial);
   yield;
-  const taxiwayBatch=mesh('Mapped_Taxiways',surface,mappedTaxiwaysMaterial);
+  const taxiwayBatch=mesh('Mapped_Taxiways',surface,detail?.taxiways ?? mappedTaxiwaysMaterial);
   yield;
   const paintBatch=mesh('Mapped_Taxiway_Centerlines',line,mappedTaxiPaintMaterial);
   parent.add(...[apronBatch,taxiwayBatch,paintBatch].filter(Boolean));

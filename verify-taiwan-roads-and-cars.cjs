@@ -129,13 +129,13 @@ for (const name of ['index.html', 'iphone.html']) {
     'global-scenery.js?v=0992&runways=105&pavement=125&fix=108',
     'taiwan-city.js?v=62&r=69&u=70&arch=098&infill=108&fix=108',
     'ground-detail.js?v=0991&runways=105&pavement=125&fix=108',
-    'taiwan-n1-freeway.js?v=108',
-    'taiwan-road-network.js?v=107',
+    'taiwan-n1-freeway.js?v=183',
+    'taiwan-road-network.js?v=183',
     'taiwan-scenic-offroad.js?v=105',
-    'taiwan-vehicles-catalog.js?v=107',
+    'taiwan-vehicles-catalog.js?v=183',
     'taiwan-interactive-landmarks.js?v=104',
     'vehicle-audio-engine.js?v=107',
-    'ground-explorer.js?v=107',
+    'ground-explorer.js?v=183',
     'gta6-visual-realism.js?v=108',
     'mobile-clean-ui.js?v=107',
     'map-ai-model.js?v=600',
@@ -302,7 +302,12 @@ assert.strictEqual(Roads.isNearRoad(wulingPt.x + 8000, wulingPt.z + 8000, 16), f
 const sceneNames = [];
 scene.traverse((o) => { if (o.name) sceneNames.push(o.name); });
 assert.ok(sceneNames.some((n) => n.includes('N1_Asphalt_Deck_Ribbon')), 'N1 freeway must render continuous shared-vertex ribbon geometry');
+assert.ok(sceneNames.includes('N1_Guardrail_Posts_Instanced'), 'N1 near-view steel rails must have batched posts');
 assert.ok(sceneNames.some((n) => n.includes('TW_MountainPass_Deck_Ribbons')), 'Wuling mountain highway must render continuous shared-vertex ribbon geometry');
+const wulingHit = Roads.findNearestScenicSegment(wulingPt.x, wulingPt.z, 50);
+const mountainRails = Roads.getRoadBarriers(wulingHit.seg);
+assert.equal(mountainRails.length, 2, 'Wuling needs a physical rail on each side of the paved road');
+assert.ok(mountainRails[0].offset * mountainRails[1].offset < 0, 'the mountain guardrails must leave the centre open');
 
 for (const spot of Roads.SCENIC_DRIVE_SPOTS) {
   const wp = lonLatToWorld(spot.lon, spot.lat);

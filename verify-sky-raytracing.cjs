@@ -17,6 +17,19 @@ const dome = scene.children.find(c => c.material && c.material.fragmentShader &&
 assert.ok(dome, 'SkyDome fragment shader must contain volumetric crepuscular godRays logic');
 assert.ok(dome.material.fragmentShader.includes('vec3(.48,.78,.98)'), 'Daytime horizon should use brighter clear azure tint');
 assert.ok(dome.material.fragmentShader.includes('vec3(.045,.29,.80)'), 'Daytime zenith should use richer blue tint');
+const cloudDeck=scene.children.find(object=>object!==dome&&object.material?.uniforms===sky.uniforms);
+assert.ok(cloudDeck, 'Sky and overhead cloud rendering share weather inputs');
+assert.equal(sky.oceanCloudUniforms.skyCloudCoverage,sky.uniforms.coverage);
+assert.equal(sky.oceanCloudUniforms.skyCloudTime,sky.uniforms.seconds);
+const camera=new THREE.PerspectiveCamera();
+camera.position.y=2400;
+sky.update(camera,0,'low');
+assert.equal(cloudDeck.visible,false);
+camera.position.y=4200;
+sky.update(camera,.25,'high');
+assert.equal(cloudDeck.visible,true);
+assert.equal(cloudDeck.position.y,2800);
+assert.equal(sky.uniforms.steps.value,11);
 
 // 2. Verify dynamic weather & raytrace toggle updates uniforms cleanly
 sky.setWeather(13, 1, '0', new THREE.Vector3(-400, 750, -250), true);

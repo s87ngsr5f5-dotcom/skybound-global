@@ -337,6 +337,22 @@
       // Center along local Z, then rotate -90° around Y so local X -> +Z (rear) and local Z -> -X (width)
       geo.translate(0, 0, -innerDepth * 0.5);
       geo.rotateY(-Math.PI / 2);
+      if (o.bodyTaper) {
+        const [length, nose, tail] = o.bodyTaper;
+        const position = geo.getAttribute('position');
+        for (let i = 0; i < position.count; i++) {
+          const z = position.getZ(i);
+          const end = Math.min(1, Math.max(0, (Math.abs(z) / length - 0.31) / 0.19));
+          const taper = (z < 0 ? nose : tail) * end * end * (3 - 2 * end);
+          const x = position.getX(i);
+          const across = Math.min(1, Math.abs(x) / (width * 0.5));
+          // Crown the hood and trunk across their width, fading into the fenders.
+          const crown = end * (1 - across * across) * Math.max(0, Math.min(1, position.getY(i) / width));
+          position.setY(i, position.getY(i) + width * 0.045 * crown);
+          position.setX(i, x * (1 - taper));
+        }
+        position.needsUpdate = true;
+      }
       if (typeof geo.computeVertexNormals === 'function') geo.computeVertexNormals();
       return geo;
     }
@@ -441,7 +457,7 @@
         roughness: 0.04,
         metalness: 0.28,
         transparent: true,
-        opacity: 0.74,
+        opacity: spec.id === 'gt3rs' || spec.id === 'model3p' ? 0.88 : 0.74,
         clearcoat: 1.0,
         clearcoatRoughness: 0.03,
         envMapIntensity: 1.9
@@ -735,6 +751,16 @@
 
   function addHeadlightPair(THREE, parent, xPos, yPos, zFront, wBox, hBox, mats, styleMode) {
     for (const sx of [-1, 1]) {
+      if (styleMode === '911_lens') {
+        const housing = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), mats.matteTrim);
+        housing.scale.set(0.146, 0.115, 0.095);
+        housing.position.set(sx * xPos, yPos + 0.075, zFront + 0.03);
+        parent.add(housing);
+        for (const x of [-0.052, 0.052]) for (const y of [-0.034, 0.034]) {
+          addBox(THREE, parent, 0.037, 0.025, 0.018, mats.drl, sx * xPos + x, housing.position.y + y, zFront - 0.054);
+        }
+        continue;
+      }
       // Recessed dark bezel housing
       addBox(THREE, parent, wBox + 0.03, hBox + 0.03, 0.06, mats.matteTrim, sx * xPos, yPos, zFront + 0.015);
       if (styleMode === 'round') {
@@ -760,6 +786,15 @@
   }
 
   function addTaillightPair(THREE, parent, xPos, yPos, zRear, wBox, hBox, mats, mode) {
+    if (mode === '911_strip') {
+      addBox(THREE, parent, xPos * 1.55, 0.046, 0.030, mats.matteTrim, 0, yPos, zRear - 0.013);
+      addBox(THREE, parent, xPos * 1.53, 0.018, 0.024, mats.tail, 0, yPos + 0.006, zRear);
+      for (const sx of [-1, 1]) {
+        addBox(THREE, parent, wBox * 0.70, 0.060, 0.047, mats.matteTrim, sx * xPos * 0.98, yPos + 0.006, zRear - 0.061, 0, sx * 0.26);
+        addBox(THREE, parent, wBox * 0.68, 0.026, 0.03, mats.tail, sx * xPos * 0.98, yPos + 0.014, zRear - 0.034, 0, sx * 0.26);
+      }
+      return;
+    }
     if (mode === 'quad_round') {
       // Iconic GT-R R35 / Skyline R34 quad round afterburner taillights
       for (const sx of [-1, 1]) {
@@ -1548,7 +1583,17 @@
     appendWheelWell(lowerPts, fWz, wheelR + wellPad, bodyBaseY, wheelR);
     appendWheelWell(lowerPts, rWz, wheelR + wellPad, bodyBaseY, wheelR);
 
-    if (isSuper) {
+    if (id === 'gt3rs' || id === 'model3p') {
+      const is911 = id === 'gt3rs';
+      lowerPts.push(
+        [L * 0.49, bodyBaseY + 0.07],
+        [L * 0.50, beltY - 0.05, L * 0.43, beltY],
+        [L * 0.18, beltY + (is911 ? 0.025 : 0.065)],
+        [-L * 0.20, beltY + 0.02],
+        [-L * 0.41, beltY - 0.02, -L * 0.486, beltY - (is911 ? 0.23 : 0.18)],
+        [-L * 0.505, bodyBaseY + 0.09, -L * 0.49, bodyBaseY + 0.06]
+      );
+    } else if (isSuper) {
       // Low-slung wedge / sculpted mid-engine hypercar haunch
       const noseH = bodyBaseY + lowerH * 0.44;
       const rearH = beltY + (id === 'revuelto' || id === 'koenigsegg_jesko' ? 0.08 : 0.04);
@@ -1621,7 +1666,17 @@
 
     // Upper greenhouse glass & roof profiles (tailored to every single silhouette!)
     let wsBaseZ, roofFrontZ, roofRearZ, rwBaseZ;
-    if (isSuper) {
+    if (id === 'gt3rs') {
+      wsBaseZ = -L * 0.24;
+      roofFrontZ = -L * 0.095;
+      roofRearZ = L * 0.085;
+      rwBaseZ = L * 0.43;
+    } else if (id === 'model3p') {
+      wsBaseZ = -L * 0.25;
+      roofFrontZ = -L * 0.083;
+      roofRearZ = L * 0.18;
+      rwBaseZ = L * 0.39;
+    } else if (isSuper) {
       wsBaseZ = -L * 0.24;
       roofFrontZ = -L * 0.06;
       roofRearZ = L * 0.14;
@@ -1781,13 +1836,15 @@
     const bodyBaseY = wheelR * (isOffroad ? 0.92 : (isSuper ? 0.56 : 0.68));
     const lowerH = isSuv ? H * 0.44 : (isSuper ? H * 0.46 : H * 0.42);
 
-    const fWz = -L * 0.30;
-    const rWz = L * 0.30;
+    const fWz = spec.frontOverhang ? spec.frontOverhang - L * 0.5 : -(spec.wheelbase || L * 0.60) * 0.5;
+    const rWz = fWz + (spec.wheelbase || L * 0.60);
+    const frontTrack = spec.frontTrack || W * 0.94;
+    const rearTrack = spec.rearTrack || W * 0.94;
     const wheelPositions = [
-      [-W * 0.47, wheelR, fWz, true],
-      [W * 0.47, wheelR, fWz, true],
-      [-W * 0.47, wheelR, rWz, false],
-      [W * 0.47, wheelR, rWz, false]
+      [-frontTrack * 0.5, wheelR, fWz, true],
+      [frontTrack * 0.5, wheelR, fWz, true],
+      [-rearTrack * 0.5, wheelR, rWz, false],
+      [rearTrack * 0.5, wheelR, rWz, false]
     ];
     const wheelPivots = [];
     const wheelSpinners = [];
@@ -1810,11 +1867,14 @@
     const prof = computeBodyProfiles(spec, L, H, bodyBaseY, lowerH, wheelR, fWz, rWz);
 
     // 1. Sculpted 1:1 Lower Bodywork (ExtrudeGeometry with clearcoat bevels & carved wheel wells!)
-    addSideProfile(THREE, suspensionBody, prof.lowerPts, W * 0.97, mats.paint, {
+    const bodyTaper = isOffroad ? [L, 0.03, 0.025] : [L, isSport ? 0.15 : 0.12, isSuv ? 0.06 : 0.10];
+    const bodyMesh = addSideProfile(THREE, suspensionBody, prof.lowerPts, W, mats.paint, {
       bevelThickness: isOffroad ? 0.065 : (isSuper ? 0.095 : 0.08),
       bevelSize: isOffroad ? 0.045 : 0.055,
-      bevelSegments: 3
+      bevelSegments: 3,
+      bodyTaper,
     });
+    bodyMesh.name = 'Sculpted_Body';
 
     // Side rocker skirts / SUV cladding / Off-road rock sliders
     for (const sx of [-1, 1]) {
@@ -1823,8 +1883,8 @@
 
     // Front aero splitter & rich sculpted dark lower rear bumper / diffuser valence
     const zRearFace = L * 0.50 + 0.036;
-    addBox(THREE, suspensionBody, W * 0.94, 0.06, isSuper ? 0.36 : 0.26, isSport ? mats.carbon : mats.accent, 0, bodyBaseY + 0.03, -L * 0.485);
-    addBox(THREE, suspensionBody, W * 0.94, isSuper ? 0.22 : 0.18, 0.14, isSport ? mats.carbon : mats.matteTrim, 0, bodyBaseY + (isSuper ? 0.11 : 0.09), zRearFace - 0.02);
+    addBox(THREE, suspensionBody, W * (0.97 - bodyTaper[1]), 0.06, isSuper ? 0.36 : 0.26, isSport ? mats.carbon : mats.accent, 0, bodyBaseY + 0.03, -L * 0.485);
+    addBox(THREE, suspensionBody, W * (0.97 - bodyTaper[2]), isSuper ? 0.22 : 0.18, 0.14, isSport ? mats.carbon : mats.matteTrim, 0, bodyBaseY + (isSuper ? 0.11 : 0.09), zRearFace - 0.02);
     // Diffuser vertical aero strakes (on sport/supercars & sedans)
     for (const fx of (isSport ? [-0.34, -0.17, 0, 0.17, 0.34] : [-0.28, 0, 0.28])) {
       addBox(THREE, suspensionBody, 0.024, isSuper ? 0.18 : 0.12, 0.14, mats.matteTrim, fx * W, bodyBaseY + (isSuper ? 0.09 : 0.07), zRearFace + 0.015);
@@ -1901,12 +1961,12 @@
 
     // 6. Recessed Multi-Element LED Headlights & Taillights
     const headStyle = (id === 'jimny' || id === 'wrangler_392' || id === 'amg_g63' || id === 'gt3rs')
-      ? 'round'
+      ? (id === 'gt3rs' ? '911_lens' : 'round')
       : ((id === 'revuelto' || id === 'huracan_sto') ? 'y_blade' : 'default');
     const headY = isSuper ? bodyBaseY + lowerH * 0.56 : bodyBaseY + lowerH * 0.68;
     addHeadlightPair(THREE, suspensionBody, W * 0.34, headY, -L * 0.492, W * 0.22, 0.115, mats, headStyle);
 
-    const tailMode = (id === 'gtr_r35' || id === 'skyline_r34')
+    const tailMode = id === 'gt3rs' ? '911_strip' : (id === 'gtr_r35' || id === 'skyline_r34')
       ? 'quad_round'
       : (((isSport && id !== 'ferrari_f40') || id === 'alphard' || id === 'taycan_turbo_gt') ? 'full_bar' : false);
     addTaillightPair(THREE, suspensionBody, W * 0.33, bodyBaseY + lowerH * 0.72, zRearFace, W * 0.30, 0.145, mats, tailMode);
@@ -1977,7 +2037,7 @@
     if (hasWing) {
       const isSwan = spec.wingType === 'swan_neck' || id === 'gt3rs' || id === 'civic_typer' || id === 'koenigsegg_jesko';
       const isF40 = spec.wingType === 'f40' || id === 'ferrari_f40';
-      const wingH = isF40 ? 0.42 : (isSwan ? 0.34 : (id === 'focus_stline' ? 0.10 : 0.16));
+      const wingH = id === 'gt3rs' ? prof.roofY - prof.beltY + 0.075 : (isF40 ? 0.42 : (isSwan ? 0.34 : (id === 'focus_stline' ? 0.10 : 0.16)));
       const wingW = isF40 ? W * 0.96 : W * 0.88;
       const wingMat = isF40 ? mats.paint : mats.carbon;
       const wingZ = id === 'focus_stline' ? L * 0.42 : L * 0.45;
@@ -2104,8 +2164,8 @@
   const VEHICLE_TO_GLB_KEY = {
     ferrari_296: 'ferrari', sf90: 'ferrari',
     revuelto: 'hypercar', chiron: 'hypercar', pagani_utopia: 'hypercar', koenigsegg_jesko: 'hypercar', mclaren750s: 'hypercar', corvette_z06: 'hypercar',
-    model3p: 'streamliner', taycan_turbo_gt: 'streamliner',
-    gt3rs: 'endurance', amg_gt_bs: 'endurance', audi_r8_v10: 'endurance', huracan_sto: 'endurance', lexus_lfa: 'endurance',
+    taycan_turbo_gt: 'streamliner',
+    amg_gt_bs: 'endurance', audi_r8_v10: 'endurance', huracan_sto: 'endurance', lexus_lfa: 'endurance',
     ferrari_f40: 'wedge', nsx_na2: 'wedge', rx7_fd: 'wedge',
     ranger_raptor: 'rally', defender_110: 'rally', wrangler_392: 'rally', amg_g63: 'rally',
     supra: 'coupe', m4comp: 'coupe', gtr_r35: 'coupe', skyline_r34: 'coupe', aston_vantage: 'coupe',
@@ -2372,14 +2432,15 @@
   }
 
   // Sleek Beveled AI Freeway Traffic Variants (cached ExtrudeGeometry silhouettes)
-  function getCachedTrafficGeo(T, key, pts, width, bevelThick, bevelSize) {
+  function getCachedTrafficGeo(T, key, pts, width, bevelThick, bevelSize, bodyTaper) {
     const fullKey = `${key}|${width.toFixed(2)}`;
     if (trafficGeoCache.has(fullKey)) return trafficGeoCache.get(fullKey);
     const geo = createSideProfileGeo(T, pts, width, {
       bevelThickness: bevelThick,
       bevelSize: bevelSize,
       bevelSegments: 2,
-      curveSegments: 6
+      curveSegments: 6,
+      bodyTaper,
     });
     trafficGeoCache.set(fullKey, geo);
     return geo;
@@ -2411,7 +2472,7 @@
 
     const BodyMatCtor = T.MeshPhysicalMaterial || T.MeshStandardMaterial;
     const bodyMat = new BodyMatCtor({
-      color: c.color, roughness: 0.18, metalness: 0.65, clearcoat: 1.0, clearcoatRoughness: 0.07, envMapIntensity: 1.45
+      color: c.color, roughness: 0.24, metalness: 0.38, clearcoat: 0.84, clearcoatRoughness: 0.14, envMapIntensity: 1.1
     });
 
     // Grounded soft radial AO contact shadow under every AI freeway traffic vehicle
@@ -2452,14 +2513,12 @@
     } else {
       const isSuvT = c.style === 'suv';
       const bodyPts = [
-        [-c.l * 0.49, baseY + 0.04], [c.l * 0.49, baseY + 0.06],
-        [c.l * 0.49, beltY],
-        [isSuvT ? c.l * 0.36 : c.l * 0.20, roofY],
-        [-c.l * 0.06, roofY],
+        [-c.l * 0.49, baseY + 0.04], [c.l * 0.48, baseY + 0.06],
+        [c.l * 0.50, beltY - 0.03, c.l * 0.43, beltY],
         [-c.l * 0.22, beltY],
         [-c.l * 0.46, beltY - 0.08, -c.l * 0.495, baseY + c.h * 0.48]
       ];
-      const bodyGeo = getCachedTrafficGeo(T, `tr_body_${c.kind}`, bodyPts, c.w, 0.07, 0.045);
+      const bodyGeo = getCachedTrafficGeo(T, `tr_body_${c.kind}`, bodyPts, c.w, 0.07, 0.045, [c.l, 0.13, isSuvT ? 0.04 : 0.10]);
       const bodyMesh = new T.Mesh(bodyGeo, bodyMat);
       bodyMesh.castShadow = false;
       grp.add(bodyMesh);
@@ -2467,17 +2526,46 @@
       const glassPts = [
         [-c.l * 0.21, beltY - 0.01],
         [isSuvT ? c.l * 0.44 : c.l * 0.34, beltY - 0.01],
-        [isSuvT ? c.l * 0.34 : c.l * 0.19, roofY - 0.03],
-        [-c.l * 0.05, roofY - 0.03]
+        [isSuvT ? c.l * 0.39 : c.l * 0.25, roofY - 0.06, isSuvT ? c.l * 0.34 : c.l * 0.19, roofY - 0.03],
+        [-c.l * 0.04, roofY + 0.02, -c.l * 0.08, roofY - 0.06]
       ];
       const glassGeo = getCachedTrafficGeo(T, `tr_glass_${c.kind}`, glassPts, c.w * 0.88, 0.03, 0.02);
       grp.add(new T.Mesh(glassGeo, glassMat));
+      addBox(T, grp, c.w * 0.81, 0.035, c.l * (isSuvT ? 0.33 : 0.19), bodyMat,
+        0, roofY - 0.017, c.l * (isSuvT ? 0.14 : 0.055));
     }
 
-    // 4 lightweight wheels
+    // Close-range trim is grouped so distant traffic keeps its existing draw budget.
+    const detail = new T.Group();
+    detail.name = 'Traffic_Near_Trim';
+    detail.visible = false;
+    grp.add(detail);
+    if (c.style === 'bus' || c.style === 'sedan' || c.style === 'suv') {
+      const bus = c.style === 'bus';
+      const pillarZ = bus ? [-0.32, -0.21, -0.10, 0.01, 0.12, 0.23, 0.34] : [0.06];
+      const h = bus ? 0.94 : c.cabH * 0.86;
+      const pillars = new T.InstancedMesh(new T.BoxGeometry(0.035, h, bus ? 0.065 : 0.085), wheelMat, pillarZ.length * 2);
+      let index = 0;
+      for (const side of [-1, 1]) {
+        for (const z of pillarZ) {
+          const x = side * (bus ? (c.w + 0.03) * 0.5 : c.w * 0.44);
+          pillars.setMatrixAt(index++, new T.Matrix4().makeTranslation(x, bus ? baseY + 1.55 : beltY + h * 0.5, c.l * z));
+        }
+      }
+      detail.add(pillars);
+    }
+
+    // Four alloy wheel centres share one close-range draw call.
     const wRadius = c.style === 'bus' ? 0.46 : 0.31;
+    const wheelGeo = new T.CylinderGeometry(wRadius, wRadius, 0.20, 16);
+    const rimGeo = new T.CylinderGeometry(wRadius * 0.60, wRadius * 0.60, 0.025, 16);
+    rimGeo.rotateZ(Math.PI / 2);
+    const rims = new T.InstancedMesh(rimGeo, new T.MeshStandardMaterial({ color: 0x92969b, roughness: 0.38, metalness: 0.65 }), 4);
+    let rimIndex = 0;
+    detail.add(rims);
     for (const [wx, wz] of [[-c.w * 0.46, -c.l * 0.30], [c.w * 0.46, -c.l * 0.30], [-c.w * 0.46, c.l * 0.30], [c.w * 0.46, c.l * 0.30]]) {
-      const wMesh = new T.Mesh(new T.CylinderGeometry(wRadius, wRadius, 0.20, 10), wheelMat);
+      const wMesh = new T.Mesh(wheelGeo, wheelMat);
+      rims.setMatrixAt(rimIndex++, new T.Matrix4().makeTranslation(wx + Math.sign(wx) * 0.106, wRadius, wz));
       wMesh.rotation.z = Math.PI / 2;
       wMesh.position.set(wx, wRadius, wz);
       grp.add(wMesh);
@@ -2512,9 +2600,11 @@
     }
 
     grp.userData.trafficMeta = {
+      detail,
       kind: c.kind,
       style: c.style,
       length: c.l,
+      width: c.w,
       baseSpeedKmh: c.baseSpeedKmh,
       preferredLane: c.preferredLane,
       tailMeshes,

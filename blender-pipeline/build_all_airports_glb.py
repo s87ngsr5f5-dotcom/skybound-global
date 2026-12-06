@@ -2989,6 +2989,7 @@ AIRPORT_FOOTPRINTS = json.loads(
 PATTERNED_ROOFS = {
     "beijing_terminal_3": ("Terminal_Roof_Beijing", (23, 29)),
     "shenzhen_terminal_3": ("Terminal_Roof_Shenzhen", (12, 12)),
+    "taoyuan_terminal_1": ("Terminal_Roof_Taoyuan", (13.9, 5.2)),
 }
 FACADE_GLASS = "Terminal_Facade_Glass"
 FACADE_TILE_METERS = (41.6, 8.4)
@@ -3062,6 +3063,11 @@ def patterned_roof_material(roof_type, name):
         pane = (slope > 0) & (slope < 1) & (abs(u - 0.48 - slope * 0.14) < half_width)
         seam = np.cos(u * math.tau * 8) * .022
         color = np.where(pane[..., None], [.32, .28, .24], [.76, .66, .52])
+    elif roof_type == "taoyuan_terminal_1":
+        # Pale metal ribs separate rows of recessed skylight louvers.
+        pane = (abs(u - .5) < .43) & (abs(v - .5) < .27)
+        seam = -.035 * np.cos(v * math.tau * 4)
+        color = np.where(pane[..., None], [.43, .51, .55], [.81, .83, .83])
     else:
         # Stagger the hexagonal glazed openings across the pale aluminium envelope.
         row = np.floor(v * 2)
@@ -3078,7 +3084,7 @@ def patterned_roof_material(roof_type, name):
     return material
 
 
-def curve_terminal_roof(mesh, points, height, profile):
+def curve_terminal_roof(mesh, points, height, profile, distant=False):
     roof_type = profile["type"]
     angle = math.radians(profile.get("axisDegrees", 0))
     along_axis = Vector((math.cos(angle), math.sin(angle), 0))
@@ -3088,8 +3094,12 @@ def curve_terminal_roof(mesh, points, height, profile):
     x0, x1 = min(along_values), max(along_values)
     y0, y1 = min(cross_values), max(cross_values)
     subdivisions = (5, 32) if roof_type == "kansai_terminal_1" else (14, 14)
-    if roof_type in PATTERNED_ROOFS:
+    if roof_type == "taoyuan_terminal_1":
+        subdivisions = (1, 9) if distant else (14, 36)
+    elif roof_type in PATTERNED_ROOFS:
         subdivisions = (28, 44)
+    if distant and roof_type != "taoyuan_terminal_1":
+        subdivisions = (2, 20) if roof_type == "kansai_terminal_1" else (8, 10)
     # Cut the skin so each roof profile can bend without moving its footprint.
     for axis, start, end, cuts in ((along_axis, x0, x1, subdivisions[0]),
                                    (cross_axis, y0, y1, subdivisions[1])):
@@ -3132,6 +3142,17 @@ def curve_terminal_roof(mesh, points, height, profile):
             vault = math.exp(-across ** 2)
             longitudinal = .78 + .22 * math.cos(math.pi * station) ** 2
             top = height * (.43 + .57 * vault * longitudinal)
+        elif roof_type == "taoyuan_terminal_1":
+            # The renovation section shows the two original upturned tips,
+            # a central catenary and two extensions sloping to the outer eaves.
+            cross = abs(y - cy) * 2 / (y1 - y0)
+            ridge = 5 / 9
+            if cross <= ridge:
+                rise = (math.cosh(1.6 * cross / ridge) - 1) / (math.cosh(1.6) - 1)
+                top = height * (.59 + .41 * rise)
+            else:
+                wing = (cross - ridge) / (1 - ridge)
+                top = height * (1 - .84 * math.sqrt(wing))
         elif roof_type == "shenzhen_terminal_3":
             station = (y - y0) / (y1 - y0)
             hall = math.exp(-((station - .81) / .16) ** 2)
@@ -3180,6 +3201,482 @@ def add_terminal_skin(mesh, outlines, bands, facade_offset=0):
         mesh._safe_face([roof_vertices[index] for index in triangle], roof_material)
 
 
+def build_taoyuan_north_concourse(building, terminal, materials):
+    detail = MeshBuilder()
+    ordered = sorted(terminal["outline"], key=lambda point: point[1])
+    low_x, low_z = min(ordered[:2], key=lambda point: point[0])
+    high_x, high_z = min(ordered[-2:], key=lambda point: point[0])
+    # The minimum-z end adjoins D10. Follow the runway-side wall toward D18.
+    wall = Vector((high_x, -high_z, 0)) - Vector((low_x, -low_z, 0))
+    apron = Vector((wall.y, -wall.x, 0)).normalized()
+    start = Vector((low_x, -low_z, 0))
+    angle = math.atan2(wall.y, wall.x)
+    for level in (8.7, 12.2, 15.7, 17.9):
+        center = start + wall * .5 + apron * .73
+        detail.add_box((center.x, center.y, level), (wall.length - 5, 1.5, .15),
+                       mat="Jetway_Steel", rot_euler=(0, 0, angle))
+    bridge_color = "Taoyuan_North_Concourse_Orange"
+    materials[bridge_color] = create_pbr_material(bridge_color, (.64, .125, .033, 1), metallic=.19, roughness=.49)
+    gate_positions = {}
+    for gate, station in terminal["gateStations"].items():
+        anchor = start + wall * station
+        terminal_center = anchor + apron * 3.6
+        fixed_bridge = anchor + apron * 13.0
+        detail.add_box((terminal_center.x, terminal_center.y, 11), (8.0, 7.8, 7.6), mat=bridge_color)
+        detail.add_box((fixed_bridge.x, fixed_bridge.y, 8.7), (13.0, 4.3, 3.1), mat=bridge_color)
+        detail.add_box((fixed_bridge.x, fixed_bridge.y, 8.85), (10.6, 4.34, 1.22), mat="Terminal_Glass_Emissive")
+        support = anchor + apron * 17.2
+        detail.add_box((support.x, support.y, 3.55), (.72, .72, 7.1), mat="Jetway_Steel")
+        gate_positions[gate] = [round(float(anchor.x), 2), round(float(-anchor.y), 2)]
+    detail.to_object("Taoyuan_North_Concourse_Facade_and_Bridges", building, materials)
+    building["gatePositionsXZ"] = json.dumps(gate_positions, separators=(",", ":"))
+
+
+def build_songshan_terminal_1(group, distant, materials, terminal):
+    # Public frontage from the mapped red-tile and concrete terminal facade.
+    xz_start, xz_end = terminal["landsideFrontage"]
+    start = Vector((xz_start[0], -xz_start[1], 0))
+    end = Vector((xz_end[0], -xz_end[1], 0))
+    frontage = end - start
+    outward = Vector((-frontage.y, frontage.x, 0)).normalized()
+    angle = math.atan2(frontage.y, frontage.x)
+    roof = terminal["height"]
+    detail = MeshBuilder()
+    ochre, brick, letters = "Songshan_Ochre_Tiles", "Songshan_Red_Tiles", "Songshan_Sign_Blue"
+    materials[ochre] = create_pbr_material(ochre, (.66, .315, .081, 1), metallic=.08, roughness=.60)
+    materials[brick] = create_pbr_material(brick, (.36, .133, .09, 1), roughness=.82)
+    materials[letters] = create_pbr_material(letters, (.029, .13, .30, 1), metallic=.18, roughness=.45)
+
+    def strip(mesh, station, offset, height, dimensions, material, pitch=0):
+        anchor = start + frontage * station + outward * offset
+        mesh.add_box((anchor.x, anchor.y, height), dimensions, mat=material,
+                     rot_euler=(pitch, 0, angle))
+
+    for mesh in (detail, distant):
+        strip(mesh, .5, 1.8, roof - .50, (frontage.length, 4.8, .25), ochre, -.24)
+        strip(mesh, .5, 1.4, roof - 1.28, (frontage.length, 3.8, .58), "Terminal_White")
+    strip(detail, .5, 1.8, roof - 2.32, (frontage.length, .8, .42), "Terminal_White")
+    bays = 18
+    bay_width = frontage.length / bays
+    for bay in range(bays):
+        center = (bay + .5) / bays
+        strip(detail, center, .57, 5.7, (bay_width - .60, .28, 8.7), brick)
+        strip(detail, bay / bays, 1.15, 5.20, (.55, .88, 10.4), "Terminal_White")
+        if bay % 3 != 1:
+            strip(detail, center, .88, 6.35, (bay_width * .64, .22, 5.45), "Terminal_Glass_Emissive")
+            for fraction in (-.21, 0, .21):
+                strip(detail, center + fraction / bays, 1.03, 6.35, (.13, .17, 5.55), "Terminal_White")
+            for height in (4.98, 6.35, 7.72):
+                strip(detail, center, 1.03, height, (bay_width * .66, .17, .13), "Terminal_White")
+        if bay in (1, 2, 6, 7, 11, 12, 16, 17):
+            strip(detail, center, .93, 1.65, (bay_width * .82, .30, 2.9), "Terminal_Glass_Emissive")
+            strip(detail, center, 2.4, 3.5, (bay_width * .92, 3.6, .23), ochre, -.17)
+    strip(detail, 1.0, 1.15, 5.20, (.55, .88, 10.4), "Terminal_White")
+    strip(detail, .5, 1.35, roof + .66, (frontage.length * .57, .25, 1.55), "Terminal_Metal")
+    facade = detail.to_object("Songshan_T1_Public_Facade", group, materials)
+    facade["visualReference"] = terminal["roofSource"]
+
+    # Text is modeled from font outlines, without projecting the reference photo.
+    glyphs = bpy.data.curves.new("Songshan_T1_Airport_Lettering", "FONT")
+    glyphs.body = "TAIPEI INTERNATIONAL AIRPORT"
+    glyphs.align_x = "CENTER"
+    glyphs.size = 1.4
+    glyphs.extrude = .025
+    glyphs.materials.append(materials[letters])
+    sign = bpy.data.objects.new(glyphs.name, glyphs)
+    bpy.context.scene.collection.objects.link(sign)
+    sign.parent = facade
+    anchor = start + frontage * .5 + outward * 1.51
+    sign.location = (anchor.x, anchor.y, roof + .23)
+    sign.rotation_euler = (math.pi / 2, 0, angle + math.pi)
+
+
+def build_songshan_terminal_2(group, distant, materials, terminal):
+    detail = MeshBuilder()
+    x, z = terminal["observationDeckCenterXZ"]
+    y = -z
+    roof = terminal["height"]
+    timber, planting = "Songshan_Deck_Boards", "Songshan_Deck_Planting"
+    materials[timber] = create_pbr_material(timber, (.35, .195, .108, 1), roughness=.83)
+    materials[planting] = create_pbr_material(planting, (.10, .235, .068, 1), roughness=.86)
+    for mesh in (detail, distant):
+        mesh.add_box((x, y, roof + .04), (20, 74, .14), mat=timber)
+        mesh.add_box((x - 10, y, roof + .59), (.32, 74, 1.18), mat="Terminal_White")
+        mesh.add_box((x + 8.7, y - 21, roof + .85),
+                     (.68, terminal["livingWallLengthM"], 1.7), mat=planting)
+    for offset in range(-35, 36, 5):
+        detail.add_box((x - 10, y + offset, roof + 1.25), (.10, .10, .74), mat="Jetway_Steel")
+        detail.add_box((x, y + offset, roof + .116), (19.8, .045, .016), mat="Terminal_Metal")
+    detail.add_box((x - 10, y, roof + 1.62), (.10, 73.8, .10), mat="Jetway_Steel")
+    for offset in (-12, 2, 19, 29):
+        detail.add_box((x + 5.6, y + offset, roof + .31), (2.5, 3.8, .56), mat="Terminal_White")
+        detail.add_box((x + 5.6, y + offset, roof + .70), (2.18, 3.4, .47), mat=planting)
+    deck = detail.to_object("Songshan_T2_Observation_Deck", group, materials)
+    deck["livingWallLengthM"] = terminal["livingWallLengthM"]
+    deck["visualReference"] = terminal["roofSource"]
+
+
+def build_haneda_terminal_3(group, distant, materials, terminal):
+    # The passenger hall roof is a distinct span within the wider terminal footprint.
+    profile = terminal["departureHall"]
+    cx, cz = profile["centerXZ"]
+    width, length = profile["roofWidthM"], profile["roofLengthM"]
+    detail = MeshBuilder()
+    cladding, glazing, skylight = "Haneda_T3_Roof", "Haneda_T3_Curtain_Wall", "Haneda_T3_Skylight"
+    materials[cladding] = create_pbr_material(cladding, (.69, .76, .78, 1), metallic=.23, roughness=.52)
+    materials[glazing] = create_pbr_material(glazing, (.095, .225, .30, 1), metallic=.22, roughness=.29)
+    materials[skylight] = create_pbr_material(skylight, (.145, .31, .38, 1), metallic=.10, roughness=.37)
+
+    def roof_point(across, along, drop=0):
+        station = 2 * along - 1
+        sag = (math.cosh(1.55 * station) - 1) / (math.cosh(1.55) - 1)
+        return (cx + width * (across - .5), -cz - length * (along - .5),
+                23.4 + 6.0 * sag + .7 * station + 2.1 * across - drop)
+
+    def face(mesh, coords, material):
+        vertices = [mesh.bm.verts.new(point) for point in coords]
+        mesh._safe_face(vertices, mesh.mat_idx(material))
+
+    for mesh, strips, columns in (
+        (detail, 28, (0, .08, .40, .50, .558, .88, 1)),
+        (distant, 8, (0, 1)),
+    ):
+        for index in range(strips):
+            a, b = index / strips, (index + 1) / strips
+            for p, q in zip(columns, columns[1:]):
+                finish = skylight if p == .50 else cladding
+                face(mesh, [roof_point(p, a), roof_point(q, a), roof_point(q, b), roof_point(p, b)], finish)
+            for eave, inset in ((0, .030), (1, .952)):
+                face(mesh, [roof_point(eave, a), roof_point(eave, b),
+                            roof_point(eave, b, .78), roof_point(eave, a, .78)], cladding)
+                face(mesh, [roof_point(eave, a, .78), roof_point(eave, b, .78),
+                            roof_point(inset, b, .78), roof_point(inset, a, .78)], cladding)
+                top_a, top_b = roof_point(inset, a, .78), roof_point(inset, b, .78)
+                face(mesh, [top_a, top_b, (*top_b[:2], 11 if mesh is detail else 21),
+                            (*top_a[:2], 11 if mesh is detail else 21)], glazing)
+        for end in (0, 1):
+            a, b = roof_point(0, end), roof_point(1, end)
+            face(mesh, [a, b, (*b[:2], 21), (*a[:2], 21)], glazing)
+
+    front_x = roof_point(.030, .5)[0] - .095
+    for i in range(31):
+        along = i / 30
+        _, y, top = roof_point(.030, along, .82)
+        detail.add_box((front_x, y, (top + 10.8) / 2), (.18, .15, top - 10.8), mat="Jetway_Steel")
+    for z in (11.3, 14.8, 18.2, 21.45):
+        detail.add_box((front_x, -cz, z), (.19, length - .24, .16), mat="Jetway_Steel")
+    canopy_x = front_x - 8.1
+    detail.add_box((canopy_x, -cz - 15, 6.10), (14.0, 109, .45), mat="Terminal_White",
+                   rot_euler=(0, -.065, 0))
+    for station in range(-65, 40, 10):
+        detail.add_cylinder((canopy_x - 3.15, -cz + station, 2.94), .46, .57, 5.87, segs=8)
+    hall = detail.to_object("Haneda_T3_Departure_Hall", group, materials)
+    hall["publishedRoofDimensionsM"] = [width, length]
+    hall["visualReference"] = terminal["roofSource"]
+    glyphs = bpy.data.curves.new("Haneda_T3_Lettering", "FONT")
+    glyphs.body = "Terminal 3"
+    glyphs.size = 3.2
+    glyphs.extrude = .025
+    glyphs.materials.append(materials["Terminal_White"])
+    sign = bpy.data.objects.new(glyphs.name, glyphs)
+    bpy.context.scene.collection.objects.link(sign)
+    sign.parent = hall
+    sign.location = (front_x - .16, -cz - length * .28, 19.1)
+    sign.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
+
+
+def build_haneda_terminal_2(group, distant, materials, terminal):
+    profile = terminal["internationalHall"]
+    outline = [[(x, -z) for x, z in profile["outlineXZ"]]]
+    xs, ys = zip(*outline[0])
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    roof_height = profile["heightM"]
+    base = terminal["height"]
+    detail = MeshBuilder()
+    roof, glass, fins = "Haneda_T2_Aluminium", "Haneda_T2_Curtain_Wall", "Haneda_T2_Roof_Seams"
+    canopy, soffit = "Haneda_T2_Canopy", "Haneda_T2_Canopy_Soffit"
+    materials[roof] = create_pbr_material(roof, (.79, .83, .84, 1), metallic=.21, roughness=.49)
+    materials[glass] = create_pbr_material(glass, (.11, .29, .36, 1), metallic=.14, roughness=.30)
+    materials[fins] = create_pbr_material(fins, (.33, .41, .48, 1), metallic=.25, roughness=.55)
+    materials[canopy] = create_pbr_material(canopy, (.62, .71, .75, 1), metallic=.28, roughness=.44)
+    materials[soffit] = create_pbr_material(soffit, (.12, .42, .47, 1), metallic=.24, roughness=.43)
+
+    def hall_roof(mesh, segment_count, across_count, near):
+        add_terminal_skin(mesh, outline, [(base - 1.4, glass), (roof_height, roof)])
+        roof_slot = mesh.mat_idx(roof)
+        for axis, start, end, cuts in ((Vector((1, 0, 0)), x0, x1, across_count),
+                                       (Vector((0, 1, 0)), y0, y1, segment_count)):
+            for i in range(1, cuts):
+                station = start + (end - start) * i / cuts
+                bmesh.ops.bisect_plane(mesh.bm, geom=[*mesh.bm.verts, *mesh.bm.edges, *mesh.bm.faces],
+                                      dist=1e-5, plane_co=axis * station, plane_no=axis)
+
+        def phase(point):
+            across = (point.x - x0) / (x1 - x0)
+            along = (point.y - y0) / (y1 - y0)
+            return along * 5 + .39 * across
+
+        def profile_height(point):
+            across = (point.x - x0) / (x1 - x0)
+            return .56 + .12 * across + .32 * math.sin(math.pi * phase(point)) ** 2
+
+        top_vertices = [v for v in mesh.bm.verts if abs(v.co.z - roof_height) < 1e-5]
+        peak = max(profile_height(v.co) for v in top_vertices)
+        if near:
+            seam_slot = mesh.mat_idx(fins)
+            for face in mesh.bm.faces:
+                if face.material_index == roof_slot and all(abs(v.co.z - roof_height) < 1e-5 for v in face.verts):
+                    if math.sin(math.pi * phase(face.calc_center_median())) ** 2 < .095:
+                        face.material_index = seam_slot
+        for vertex in top_vertices:
+            vertex.co.z = base + (roof_height - base) * profile_height(vertex.co) / peak
+
+    hall_roof(detail, 52, 9, True)
+    low_roof = MeshBuilder()
+    hall_roof(low_roof, 20, 3, False)
+    # Copy the separately cut roof before the main far shell is colored and exported.
+    far_vertices = {v: distant.bm.verts.new(v.co) for v in low_roof.bm.verts}
+    for face in low_roof.bm.faces:
+        distant._safe_face([far_vertices[v] for v in face.verts], distant.mat_idx(low_roof.mat_order[face.material_index]))
+    low_roof.bm.free()
+
+    # Separate public frontage. The older entrance canopy follows a repeating wave in elevation.
+    west = terminal["publicCanopy"]
+    def canopy_surface(mesh, segments):
+        def point(station, edge):
+            x = west["wallX"] - 8 * edge + (1 - station) * 1.2
+            y = -west["startZ"] - (west["endZ"] - west["startZ"]) * station
+            wave = math.cos(math.tau * west["bays"] * station)
+            return (x, y, 6.8 + edge * (.7 + .76 * wave))
+
+        for index in range(segments):
+            a, b = index / segments, (index + 1) / segments
+            top = [point(pos, edge) for pos, edge in ((a, 0), (a, 1), (b, 1), (b, 0))]
+            bottom = [(x, y, z - .22) for x, y, z in top]
+            mesh._safe_face([mesh.bm.verts.new(pt) for pt in top], mesh.mat_idx(canopy))
+            mesh._safe_face([mesh.bm.verts.new(pt) for pt in reversed(bottom)], mesh.mat_idx(soffit))
+            edge = [top[1], top[2], bottom[2], bottom[1]]
+            mesh._safe_face([mesh.bm.verts.new(pt) for pt in edge], mesh.mat_idx(canopy))
+
+    canopy_surface(detail, west["bays"] * 8)
+    canopy_surface(distant, west["bays"] * 4)
+    def west_wall(y):
+        ring = outline[0]
+        crossings = [a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])
+                     for a, b in zip(ring, ring[1:] + ring[:1])
+                     if min(a[1], b[1]) <= y < max(a[1], b[1])]
+        return min(crossings)
+
+    bay = (y1 - y0) * .83 / 5
+    for index in range(5):
+        y = y0 + .085 * (y1 - y0) + index * bay
+        for side in (-1, 1):
+            pivot = y + bay * (.5 + side * .25)
+            rise = 5.10
+            run = bay * .48
+            detail.add_box((west_wall(pivot) - .39, pivot, 22.9), (.68, math.hypot(run, rise), .83),
+                           mat="Terminal_White", rot_euler=(side * math.atan2(rise, run), 0, 0))
+        for height in (20.8, 22.3, 24.1):
+            station = y + bay * .5
+            detail.add_box((west_wall(station) - .12, station, height), (.33, bay, .19), mat=roof)
+    obj = detail.to_object("Haneda_T2_International_Hall_and_Canopy", group, materials)
+    obj["internationalHallOsmWay"] = profile["osmWay"]
+    obj["internationalHallHeightM"] = roof_height
+    obj["visualReference"] = terminal["roofSource"]
+
+
+def build_haneda_terminal_1(group, distant, materials, terminal):
+    profile = terminal["marketplaceHall"]
+    x, z = profile["landsideCenterXZ"]
+    y = -z
+    body_top = terminal["height"]
+    detail = MeshBuilder()
+    cladding, glazing = "Haneda_T1_Cladding", "Haneda_T1_Entrance_Glass"
+    barrel, fascia = "Haneda_T1_Clerestory", "Haneda_T1_Canopy"
+    red = "Haneda_T1_Sign_Red"
+    materials[cladding] = create_pbr_material(cladding, (.68, .71, .72, 1), metallic=.13, roughness=.58)
+    materials[glazing] = create_pbr_material(glazing, (.11, .29, .34, 1), metallic=.18, roughness=.31)
+    materials[barrel] = create_pbr_material(barrel, (.15, .33, .40, 1), metallic=.17, roughness=.35)
+    materials[fascia] = create_pbr_material(fascia, (.52, .58, .62, 1), metallic=.24, roughness=.49)
+    materials[red] = create_pbr_material(red, (.50, .026, .035, 1), roughness=.44)
+
+    # The arched center lantern is between two raised, rounded pavilions.
+    for mesh, resolution in ((detail, 12), (distant, 6)):
+        for offset in (-43, 43):
+            mesh.add_box((x - 21, y + offset, body_top + 2.25), (40, 22, 4.5), mat=cladding)
+            mesh.add_parametric_roof((x - 41, x - 1.0), (y + offset - 11, y + offset + 11),
+                                     2, resolution,
+                                     lambda u, v: body_top + 4.5 + 2.7 * math.sin(math.pi * v),
+                                     .50, mat_top=cladding)
+        mesh.add_box((x - 20, y, body_top + 1.5), (44, 19, 3.15), mat=glazing)
+        mesh.add_parametric_roof((x - 43, x + 2), (y - 9.5, y + 9.5),
+                                 3, resolution,
+                                 lambda u, v: body_top + 2.9 + 6.3 * math.sin(math.pi * v),
+                                 .43, mat_top=barrel)
+        # Sloped green-blue glazing over the public entrance and the longer drop-off canopy.
+        mesh.add_parametric_roof((x - 1, x + 21.0), (y - 40, y + 40),
+                                 3, 10 if mesh is detail else 2,
+                                 lambda u, v: 22.7 - 8.6 * u, .32, mat_top=glazing)
+        mesh.add_parametric_roof((x + 2, x + 13.5), (y - 230, y + 210),
+                                 6 if mesh is detail else 3, 14 if mesh is detail else 2,
+                                 lambda u, v: 7.7 + 1.20 * math.sin(math.pi * u) - .65 * u,
+                                 .45, mat_top=fascia)
+        # Close the front gable at both viewing distances.
+        arc = [(x + 2.02, y - 9.5 + 19 * i / resolution,
+                body_top + 2.9 + 6.3 * math.sin(math.pi * i / resolution))
+               for i in range(resolution + 1)]
+        perimeter = [(x + 2.02, y - 9.5, body_top + 1.2),
+                     (x + 2.02, y + 9.5, body_top + 1.2), *reversed(arc)]
+        mesh._safe_face([mesh.bm.verts.new(point) for point in perimeter], mesh.mat_idx(glazing))
+
+    for station in range(-220, 211, 17):
+        detail.add_cylinder((x + 10.8, y + station, 3.7), .33, .42, 7.35, segs=8, mat=cladding)
+    for offset in range(-38, 39, 5):
+        detail.add_tube((x - .9, y + offset, 22.88), (x + 21.0, y + offset, 14.28),
+                        .092, segs=6, mat="Jetway_Steel")
+    for i in range(1, 6):
+        u = i / 6
+        detail.add_box((x - 1 + 22 * u, y, 22.9 - 8.6 * u), (.17, 80, .15), mat="Jetway_Steel")
+    for side in (-1, 1):
+        deck_y = y + side * 77
+        detail.add_box((x - 20, deck_y, body_top + .12), (27, 42, .24), mat=cladding)
+        for side_y in (-19.8, 19.8):
+            detail.add_box((x - 20, deck_y + side_y, body_top + .71), (26, .13, 1.17), mat=fascia)
+        detail.add_box((x - 6.7, deck_y, body_top + .71), (.13, 40, 1.17), mat=fascia)
+    public = detail.to_object("Haneda_T1_Marketplace_and_Canopy", group, materials)
+    public["visualReference"] = terminal["roofSource"]
+    glyphs = bpy.data.curves.new("Haneda_T1_Lettering", "FONT")
+    glyphs.body = "Terminal 1"
+    glyphs.align_x = "CENTER"
+    glyphs.size = 2.5
+    glyphs.extrude = .03
+    glyphs.materials.append(materials[red])
+    sign = bpy.data.objects.new(glyphs.name, glyphs)
+    bpy.context.scene.collection.objects.link(sign)
+    sign.parent = public
+    sign.location = (x + 1.2, y + 43, body_top + 1.48)
+    sign.rotation_euler = (math.pi / 2, 0, math.pi / 2)
+
+
+def build_haneda_north_satellite(group, materials, profile, outline):
+    detail = MeshBuilder()
+    timber, trim = "Haneda_T1_Satellite_Timber", "Haneda_T1_Satellite_Trim"
+    materials[timber] = create_pbr_material(timber, (.37, .205, .101, 1), roughness=.76)
+    materials[trim] = create_pbr_material(trim, (.074, .089, .10, 1), metallic=.34, roughness=.55)
+    # Use the façade edge nearest each mapped gate, including the angled tip.
+    gates = []
+    for start, end in zip(outline, outline[1:]):
+        start, end = Vector(start), Vector(end)
+        edge = end - start
+        if edge.length >= 6 and edge.y < -.15 * edge.length:
+            normal = Vector((edge.y, -edge.x)).normalized()
+            gates.append((start, edge, normal))
+    for gate, (x, z) in profile["gatesXZ"].items():
+        point = Vector((x, -z))
+        candidates = []
+        for start, edge, normal in gates:
+            fraction = max(0.0, min(1.0, (point - start).dot(edge) / edge.length_squared))
+            candidates.append(((start + edge * fraction - point).length_squared, start, edge, normal, fraction))
+        _, start, edge, normal, fraction = min(candidates, key=lambda candidate: candidate[0])
+        width = min(6.4, edge.length - .5)
+        margin = width * .5 / edge.length
+        center = start + edge * max(margin, min(1 - margin, fraction))
+        heading = math.atan2(normal.x, -normal.y)
+        turn = (0, 0, heading)
+        backing = center + normal * .045
+        detail.add_box((*backing, 6.5), (width, .12, 9.2), mat=trim, rot_euler=turn)
+        for index in range(25):
+            fin = center + edge.normalized() * (width * (index / 24 - .5)) + normal * .14
+            detail.add_box((*fin, 6.5), (.09, .18, 9.2), mat=timber, rot_euler=turn)
+        lettering = bpy.data.curves.new("Haneda_North_Gate_" + gate, "FONT")
+        lettering.body = gate
+        lettering.align_x = "CENTER"
+        lettering.size = 1.45
+        lettering.extrude = .015
+        lettering.materials.append(materials["Terminal_White"])
+        sign = bpy.data.objects.new(lettering.name, lettering)
+        bpy.context.scene.collection.objects.link(sign)
+        mark = center + normal * .25
+        sign.location = (*mark, 8.55)
+        sign.rotation_euler = (math.pi / 2, 0, heading)
+        sign.parent = group
+    # Exposed beams under the west roof edge and the long glazed wall's mullions.
+    peak = profile["heightM"]
+    for (ax, ay), (bx, by) in zip(outline, outline[1:]):
+        if abs(by - ay) < 15 or max(ax, bx) > -1156:
+            continue
+        length = math.dist((ax, ay), (bx, by))
+        count = max(1, round(length / 3.1))
+        for index in range(count):
+            along = (index + .5) / count
+            x = ax + (bx - ax) * along
+            y = ay + (by - ay) * along
+            detail.add_box((x - .27, y, peak - .72), (.64, .23, .52), mat=timber)
+            detail.add_box((x - .036, y, 7.08), (.11, .13, 7.65), mat=trim)
+    facade = detail.to_object("Haneda_North_Satellite_Timber_and_Mullions", group, materials)
+    facade["visualReference"] = profile["source"]
+
+
+def build_haneda_north_jet_bridges(group, distant, materials, profile):
+    detail = MeshBuilder()
+    bridge_skin, bridge_cab = "Haneda_T1_Bridge_Cladding", "Haneda_T1_Bridge_Bellows"
+    materials[bridge_skin] = create_pbr_material(bridge_skin, (.50, .56, .60, 1), metallic=.33, roughness=.49)
+    materials[bridge_cab] = create_pbr_material(bridge_cab, (.055, .064, .073, 1), roughness=.81)
+    for bridge in profile["jetBridges"].values():
+        points = [Vector((x, -z)) for x, z in bridge["pathXZ"]]
+        for index, (start, end) in enumerate(zip(points, points[1:])):
+            delta = end - start
+            direction = delta.normalized()
+            normal = Vector((-direction.y, direction.x))
+            angle = math.atan2(direction.y, direction.x)
+            turn = (0, 0, angle)
+            center = (start + end) * .5
+            level = (6.65, 6.32, 5.97)[index]
+            width = (3.45, 3.10, 3.30)[index]
+            shell = (delta.length + .38, width, 2.65)
+            detail.add_box((*center, level), shell, mat=bridge_skin, rot_euler=turn)
+            distant.add_box((*center, level), shell, mat=bridge_skin, rot_euler=turn)
+            if index < 2:
+                for side in (-1, 1):
+                    band = center + normal * (width * .5 + .012) * side
+                    detail.add_box((*band, level+.24), (delta.length-.45, .045, .89),
+                                   mat="Haneda_T1_Satellite_Glass", rot_euler=turn)
+            if index == 1:
+                pivot = start + delta * .82
+                detail.add_cylinder((*pivot, 2.53), .49, .54, 5.06, segs=12, mat=bridge_skin)
+                detail.add_box((*pivot, .48), (1.6, 2.55, .56), mat=bridge_skin, rot_euler=turn)
+                for side in (-1, 1):
+                    wheel = pivot + normal * side * 1.34
+                    detail.add_cylinder((*wheel, .44), .43, .43, .29, segs=12, mat=bridge_cab,
+                                        rot_euler=(math.pi * .5, 0, angle))
+        nose = points[-1]
+        detail.add_box((*nose, 5.97), (.85, 3.58, 2.80), mat=bridge_cab, rot_euler=turn)
+        distant.add_box((*nose, 5.97), (.85, 3.58, 2.80), mat=bridge_cab, rot_euler=turn)
+    model = detail.to_object("Haneda_North_Satellite_Jet_Bridges", group, materials)
+    model["mappedBridgePaths"] = json.dumps(profile["jetBridges"], separators=(",", ":"))
+
+
+def pack_distant_terminal_colors(mesh, materials):
+    def base_color(name):
+        shader = materials[name].node_tree.nodes.get("Principled BSDF")
+        return shader.inputs["Base Color"].default_value
+
+    white = mesh.mat_idx("Terminal_White")
+    base = base_color("Terminal_White")
+    tints = {}
+    for index, name in enumerate(mesh.mat_order):
+        if name.startswith(("Songshan_", "Haneda_T1_", "Haneda_T2_", "Haneda_T3_")):
+            rgb = base_color(name)
+            tints[index] = tuple(rgb[i] / base[i] for i in range(3)) + (1.0,)
+    color = mesh.bm.loops.layers.float_color.new("Color")
+    for face in mesh.bm.faces:
+        tint = tints.get(face.material_index)
+        if tint is not None:
+            face.material_index = white
+        for loop in face.loops:
+            loop[color] = tint or (1.0, 1.0, 1.0, 1.0)
+
+
 def build_mapped_terminals(root, materials, footprints):
     group = bpy.data.objects.new("Mapped_Terminals", None)
     bpy.context.scene.collection.objects.link(group)
@@ -3196,10 +3693,46 @@ def build_mapped_terminals(root, materials, footprints):
         profile = terminal.get("roofProfile")
         roof_type = profile["type"] if profile else None
         roof_name, repeat = PATTERNED_ROOFS.get(roof_type, ("Terminal_Metal", None))
-        bands = [(0.0, "Terminal_White"), (height * 0.24, FACADE_GLASS),
-                 (height * 0.78, "Terminal_White"), (height, roof_name)]
+        if terminal.get("gateStations"):
+            bands = [(0.0, "Terminal_White"), (height - 14.6, FACADE_GLASS),
+                     (height - 1.6, "Terminal_White"), (height, roof_name)]
+        elif terminal.get("marketplaceHall"):
+            bands = [(0.0, "Terminal_White"), (3.2, FACADE_GLASS), (9.8, "Terminal_White"),
+                     (11.0, FACADE_GLASS), (22.0, "Terminal_White"), (height, roof_name)]
+        else:
+            bands = [(0.0, "Terminal_White"), (height * 0.24, FACADE_GLASS),
+                     (height * 0.78, "Terminal_White"), (height, roof_name)]
+        north = terminal.get("northSatellite")
+        if north:
+            # Partition the mapped footprint so both roof levels keep the original plan.
+            outline = outlines[0]
+            first, last = north["outlineCutIndices"]
+            satellite_outline = outline[first:last + 1]
+            outlines = [outline[:first + 1] + outline[last:]]
+            satellite_height = north["heightM"]
+            glass, eave = "Haneda_T1_Satellite_Glass", "Haneda_T1_Satellite_Eave"
+            materials[glass] = create_pbr_material(glass, (.085, .19, .255, 1), metallic=.24, roughness=.27)
+            materials[eave] = create_pbr_material(eave, (.42, .27, .16, 1), metallic=.04, roughness=.73)
+            satellite_bands = [(0.0, "Terminal_White"), (3.2, glass), (10.95, eave),
+                               (satellite_height - .48, "Terminal_White"), (satellite_height, roof_name)]
+            add_terminal_skin(mesh, [satellite_outline], satellite_bands)
+            add_terminal_skin(distant_mesh, [satellite_outline],
+                              [(0.0, glass), (satellite_height - .48, "Terminal_White"),
+                               (satellite_height, roof_name)])
         add_terminal_skin(mesh, outlines, bands, (terminal["osmWay"] % 19) / 19)
-        add_terminal_skin(distant_mesh, outlines, [(0.0, "Terminal_White"), (height, "Terminal_Metal")])
+        far_bands = [(0.0, "Terminal_White"), (height, "Terminal_Metal")]
+        if profile:
+            # Bisect only this building; nearby roofs share the final material batches.
+            shell = MeshBuilder()
+            add_terminal_skin(shell, outlines, far_bands)
+            curve_terminal_roof(shell, outlines[0], height, profile, distant=True)
+            vertices = {v: distant_mesh.bm.verts.new(v.co) for v in shell.bm.verts}
+            for face in shell.bm.faces:
+                material = shell.mat_order[face.material_index]
+                distant_mesh._safe_face([vertices[v] for v in face.verts], distant_mesh.mat_idx(material))
+            shell.bm.free()
+        else:
+            add_terminal_skin(distant_mesh, outlines, far_bands)
         if profile:
             curve_terminal_roof(mesh, outlines[0], height, profile)
         if repeat:
@@ -3219,7 +3752,33 @@ def build_mapped_terminals(root, materials, footprints):
         if terminal.get("holes"):
             building["footprintHoles"] = json.dumps(terminal["holes"], separators=(",", ":"))
         building["footprintHeightM"] = height
-    distant_mesh.to_object("Mapped_Terminals_Far", root, materials)
+        if north:
+            building["footprintSections"] = json.dumps([
+                {"heightM": height, "outline": [[x, -y] for x, y in outlines[0]]},
+                {"heightM": satellite_height, "outline": [[x, -y] for x, y in satellite_outline]},
+            ], separators=(",", ":"))
+            build_haneda_north_satellite(group, materials, north, satellite_outline)
+            build_haneda_north_jet_bridges(group, distant_mesh, materials, north)
+        if terminal.get("gateStations"):
+            build_taoyuan_north_concourse(building, terminal, materials)
+        if terminal.get("landsideFrontage"):
+            build_songshan_terminal_1(group, distant_mesh, materials, terminal)
+        if terminal.get("observationDeckCenterXZ"):
+            build_songshan_terminal_2(group, distant_mesh, materials, terminal)
+        if terminal.get("departureHall"):
+            build_haneda_terminal_3(group, distant_mesh, materials, terminal)
+        if terminal.get("internationalHall"):
+            build_haneda_terminal_2(group, distant_mesh, materials, terminal)
+        if terminal.get("marketplaceHall"):
+            build_haneda_terminal_1(group, distant_mesh, materials, terminal)
+    paint_distant_shell = any(terminal.get("landsideFrontage") or terminal.get("departureHall") or terminal.get("internationalHall")
+                              for terminal in footprints["terminals"])
+    if paint_distant_shell:
+        pack_distant_terminal_colors(distant_mesh, materials)
+    distant = distant_mesh.to_object("Mapped_Terminals_Far", root, materials)
+    if paint_distant_shell:
+        colors = distant.data.color_attributes
+        colors.render_color_index = colors.find("Color")
 
 
 def build_mapped_landmark(root, materials, landmark):
@@ -3321,6 +3880,7 @@ def build_and_export_airport(spec, out_dir):
         export_format="GLB",
         export_draco_mesh_compression_enable=False,
         export_extras=True,
+        export_vertex_color="ACTIVE" if code in ("RCSS", "RJTT") else "MATERIAL",
         export_yup=True,
     )
     return out_path, tris

@@ -25,6 +25,7 @@ function placeAirportTowerShell(item,x,z,height){
 function attachMappedTerminals(item,mapped,landmark){
   item.group.add(mapped);
   if(landmark)item.group.add(landmark);
+  item.mappedLandmark=landmark;
   item.mappedTerminals=mapped;
   const windowMaterials=new Set();
   mapped.traverse(node=>{
@@ -45,7 +46,13 @@ function attachMappedTerminals(item,mapped,landmark){
     return [point.x,point.z];
   };
   for(const building of buildings){
-    const {footprintXZ,footprintHoles,footprintHeightM}=building.userData;
+    const {footprintXZ,footprintHoles,footprintHeightM,footprintSections}=building.userData;
+    if(footprintSections){
+      for(const {outline,heightM} of JSON.parse(footprintSections)){
+        BuildingCollision.addPolygon(key,outline.map(([x,z])=>toWorld(x,z)),airport.elevation+heightM,airport.elevation,[]);
+      }
+      continue;
+    }
     if(!Array.isArray(footprintXZ)||!Number.isFinite(footprintHeightM))continue;
     const outline=[];
     for(let index=0;index<footprintXZ.length;index+=2){
@@ -61,11 +68,18 @@ function updateAirportModel(item,distance,quality,viewPosition,day=1){
   const range=quality==='ultra'?5500:quality==='high'?4200:2400;
   const preloadRange=Math.min(6200,range+900);
   if(!item.modelPending && !item.closeModel && distance<preloadRange && performance.now()>=(item.retryModelAt||0)){
-    item.modelPending=true;
+    const request=Symbol('airport model load');
+    item.modelPending=request;
     getSkyboundGlbManifest().then(manifest=>{
-      if(!manifest.airports?.includes(item.airport.code))return;
-      const path='models/airports/'+item.airport.code+'.glb?airfield=121&tower=166';
+      if(item.modelPending!==request || !manifest.airports?.includes(item.airport.code))return;
+      const curvedRoofAirports = ['RJBB','EGLL','KSFO','KJFK','KLAX','ZBAA','ZGSZ'];
+      const terminalRevision={RCTP:'&terminal=2',RCSS:'&terminal=1',RJTT:'&terminal=5'}[item.airport.code] || (curvedRoofAirports.includes(item.airport.code) ? '&roof=1' : '');
+      const path='models/airports/'+item.airport.code+'.glb?airfield=121&tower=166'+terminalRevision;
       return new THREE.GLTFLoader().loadAsync(path).then(({scene})=>{
+        if(item.modelPending!==request){
+          disposeAirportObject(scene);
+          return;
+        }
         const terminal=scene.getObjectByName('Terminal_Main');
         if(!terminal)throw new Error('Missing terminal in '+path);
         const finish = new Set();
@@ -141,8 +155,13 @@ function updateAirportModel(item,distance,quality,viewPosition,day=1){
         item.group.add(closeModel);
         item.closeModel=closeModel;
       });
-    }).catch(()=>{item.retryModelAt=performance.now()+15000;})
-      .finally(()=>{item.modelPending=false;if(!item.closeModel&&!item.retryModelAt)item.retryModelAt=Infinity;});
+    }).catch(()=>{
+      if(item.modelPending===request)item.retryModelAt=performance.now()+15000;
+    }).finally(()=>{
+      if(item.modelPending!==request)return;
+      item.modelPending=false;
+      if(!item.closeModel&&!item.retryModelAt)item.retryModelAt=Infinity;
+    });
   }
   const terminalDistance=viewPosition&&item.mappedTerminalBounds
     ? item.mappedTerminalBounds.distanceToPoint(viewPosition) : distance;
@@ -167,26 +186,28 @@ function updateAirportModel(item,distance,quality,viewPosition,day=1){
     item.surroundings.towerDetails.visible=!close&&!item.towerReferenced;
   }
 }
-function releaseAirportModel(item){
-  if(!item||(!item.closeModel&&!item.mappedTerminals&&!item.mappedTerminalsFar))return;
-  const disposeObj=obj=>{
-    if(!obj)return;
-    obj.removeFromParent?.();
-    obj.traverse?.(o=>{
-      o.geometry?.dispose?.();
-      if(o.material){
-        for(const m of Array.isArray(o.material)?o.material:[o.material]){
-          for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'])m[k]?.dispose?.();
-          m.dispose?.();
-        }
+function disposeAirportObject(obj){
+  if(!obj)return;
+  obj.removeFromParent?.();
+  obj.traverse?.(o=>{
+    o.geometry?.dispose?.();
+    if(o.material){
+      for(const m of Array.isArray(o.material)?o.material:[o.material]){
+        for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'])m[k]?.dispose?.();
+        m.dispose?.();
       }
-    });
-  };
-  disposeObj(item.closeModel);item.closeModel=null;
-  disposeObj(item.mappedTerminals);item.mappedTerminals=null;
-  disposeObj(item.mappedTerminalsFar);item.mappedTerminalsFar=null;
+    }
+  });
+}
+function releaseAirportModel(item){
+  if(!item||(!item.modelPending&&!item.closeModel&&!item.mappedTerminals&&!item.mappedTerminalsFar))return;
+  disposeAirportObject(item.closeModel);item.closeModel=null;
+  disposeAirportObject(item.mappedTerminals);item.mappedTerminals=null;
+  disposeAirportObject(item.mappedTerminalsFar);item.mappedTerminalsFar=null;
+  disposeAirportObject(item.mappedLandmark);item.mappedLandmark=null;
   item.mappedTerminalBounds=null;
   item.terminalWindowMaterials=null;
+  item.windowLightLevel=null;
   item.modelPending=false;
   item.towerReferenced=false;
   item.shell.visible=true;

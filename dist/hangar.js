@@ -2,12 +2,14 @@
 function createHangar(box,material){
   const room=new THREE.Group();
   room.name='SKYBOUND Hangar 01';
-  const floor=material(0x5c6870),joint=material(0x414c54);
-  const wall=material(0x3b4b58), lowerWall=material(0x243541);
-  const steel=new THREE.MeshStandardMaterial({color:0x80919d,roughness:.54,metalness:.27});
+  const floor=new THREE.MeshStandardMaterial({color:0x4b5660,roughness:.44,metalness:.14});
+  const joint=material(0x36414a);
+  const wall=new THREE.MeshStandardMaterial({color:0x273442,roughness:.76,metalness:.16});
+  const lowerWall=new THREE.MeshStandardMaterial({color:0x1b2632,roughness:.68,metalness:.22});
+  const steel=new THREE.MeshStandardMaterial({color:0x80919d,roughness:.46,metalness:.42});
   const yellow=material(0xe6b742),white=material(0xdde1d4);
   const lamp=new THREE.MeshBasicMaterial({color:0xe9f6ff});
-  const glass=material(0x678598);
+  const glass=new THREE.MeshStandardMaterial({color:0x54748a,roughness:.18,metalness:.25});
   box(room,floor,222,.44,246,0,-.10,0);
   box(room,wall,222,1.4,246,0,31,0);
   for(const side of [-1,1]){
@@ -64,6 +66,34 @@ function createHangar(box,material){
   const plaque=new THREE.Mesh(new THREE.PlaneGeometry(35,8.2),new THREE.MeshBasicMaterial({map:texture}));
   plaque.position.set(0,24,-122.25);
   room.add(plaque);
+
+  // Soft radial ground contact shadow pad under inspection turntable center
+  try {
+    const padCanvas=document.createElement('canvas');
+    padCanvas.width=256;padCanvas.height=256;
+    const pctx=padCanvas.getContext('2d');
+    const grad=pctx.createRadialGradient(128,128,16,128,128,122);
+    grad.addColorStop(0,'rgba(6,10,16,0.52)');
+    grad.addColorStop(0.58,'rgba(6,10,16,0.22)');
+    grad.addColorStop(1,'rgba(6,10,16,0)');
+    pctx.fillStyle=grad;pctx.fillRect(0,0,256,256);
+    const padTex=new THREE.CanvasTexture(padCanvas);
+    const contactPad=new THREE.Mesh(
+      new THREE.PlaneGeometry(46,46),
+      new THREE.MeshBasicMaterial({map:padTex,transparent:true,depthWrite:false,opacity:0.9})
+    );
+    contactPad.rotation.x=-Math.PI/2;
+    contactPad.position.set(0,0.145,0);
+    contactPad.name='hangarContactShadowPad';
+    room.add(contactPad);
+
+    // Lightweight 2-light aviation studio rig (hemi sky/ground + directional key, fast on mobile & low-end GPUs)
+    const studioHemi=new THREE.HemisphereLight(0xd8eeff, 0x263240, 0.95);
+    const studioKey=new THREE.DirectionalLight(0xfff4e4, 1.35);
+    studioKey.position.set(18, 28, 22);
+    room.add(studioHemi, studioKey);
+  } catch(_) {}
+
   room.visible=false;
   return room;
 }

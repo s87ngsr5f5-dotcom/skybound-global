@@ -26,10 +26,12 @@ const rendererOptions=[
   {antialias:false,powerPreference:'low-power',precision:'mediump'}
 ];
 const requestedInstruments=new URLSearchParams(location.search).get('mode')==='2d';
-for(const options of requestedInstruments?[]:rendererOptions){
+const forceNoWebglTest=new URLSearchParams(location.search).get('qaForceNoWebgl')==='1';
+for(const options of (requestedInstruments||forceNoWebglTest)?[]:rendererOptions){
   // Three creates a new canvas for each attempt, including after context failure.
   try{renderer=new THREE.WebGLRenderer(options);break;}catch{}
 }
+let autoStart2DRunway=false;
 if(!renderer){
   const start2D=byId('start2D');
   const launch2DFallback=()=>{
@@ -40,28 +42,41 @@ if(!renderer){
     }
     if(start2D) start2D.hidden=true;
     document.body.classList.add('instrument-flight');
+    if(typeof window!=='undefined'){
+      window.SkyboundPerf?.setRenderOverride?.({
+        activeRenderPath:'2D Canvas 儀表相容路徑',
+        effectiveQuality:'2d',
+        fallbackReason:requestedInstruments?'網址指定 2D 儀表相容模式':'裝置或瀏覽器無法建立 WebGL，已回退 2D 儀表模式',
+        errorCode:requestedInstruments?'':'WEBGL_UNAVAILABLE'
+      });
+    }
     const notice=byId('startupNotice');
     if(notice){notice.style.display='none';notice.hidden=true;}
+    autoStart2DRunway=true;
     initialize();
   };
-  if(start2D){
-    start2D.hidden=false;
-    start2D.onclick=launch2DFallback;
+  if(requestedInstruments){
+    launch2DFallback();
+  }else{
+    if(start2D){
+      start2D.hidden=false;
+      start2D.onclick=launch2DFallback;
+    }
+    if(typeof window!=='undefined'&&window.SkyboundBoot){
+      window.SkyboundBoot.init?.({
+        onStart2D:launch2DFallback,
+        onSafeMode:()=>{
+          try{localStorage.setItem('skybound-quality','low');}catch{}
+          location.reload();
+        }
+      });
+      window.SkyboundBoot.markFailed?.('無法建立 3D WebGL 渲染器，按一下「進入 2D 儀表飛行」即可直接進入跑道遊玩。',{stage:'core',code:'WEBGL_UNAVAILABLE'});
+    }
+    byId('startupMessage').textContent = '無法建立 WebGL 3D · 按一下「進入 2D 儀表飛行」可直接進跑道起飛。';
+    byId('retryStartup').hidden=false;
   }
-  if(typeof window!=='undefined'&&window.SkyboundBoot){
-    window.SkyboundBoot.init?.({
-      onStart2D:launch2DFallback,
-      onSafeMode:()=>{
-        try{localStorage.setItem('skybound-quality','low');}catch{}
-        location.reload();
-      }
-    });
-    window.SkyboundBoot.markFailed?.('無法建立 3D WebGL 渲染器，可使用 2D 座艙儀表或低畫質安全模式。',{stage:'core',code:'WEBGL_UNAVAILABLE'});
-  }
-  byId('startupMessage').textContent = '可使用 2D 座艙練習起降與導航。';
-  byId('retryStartup').hidden=false;
 }
-if(renderer) initialize();
+if(renderer&&!autoStart2DRunway) initialize();
 function initialize(){
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#85bfe6');
@@ -72,14 +87,24 @@ function initialize(){
   parkingBeacon.add(parkingRing,parkingArrow);parkingBeacon.visible=false;scene.add(parkingBeacon);
   scene.fog = new THREE.FogExp2('#85bfe6',0.000026);
   const camera = new THREE.PerspectiveCamera(64,1,.6,155000);
-  let taiwanOverview, overviewActive=false;
+  let taiwanOverview, overviewTerrain, distantOverviewTerrain, pendingOverviewView, overviewActive=false;
   const overviewToggle=byId('taiwanOverview'),overviewScale=byId('overviewScale');
   const mapButton=byId('flightBar').querySelector('[data-panel="nav"]');
   const ovModeBtn=byId('ovViewModeBtn'), ovZoomIn=byId('ovZoomInBtn'), ovZoomOut=byId('ovZoomOutBtn'), ovReset=byId('ovResetBtn');
   function syncOverviewScale(scalePx){
     if(typeof scalePx==='number'&&isFinite(scalePx)) byId('scaleBar').style.width=Math.max(24,Math.round(scalePx))+'px';
   }
+  function updateOverviewView(update){
+    if(taiwanOverview) update(taiwanOverview);
+    else pendingOverviewView=update;
+  }
   function setOverview(active){
+    if(active&&!taiwanOverview){
+      overviewTerrain??=createTaiwanOverviewTerrain();
+      taiwanOverview=createTaiwanOverview(overviewTerrain);
+      pendingOverviewView?.(taiwanOverview);
+      pendingOverviewView=null;
+    }
     overviewActive=active;
     overviewToggle.setAttribute('aria-pressed',String(active));
     overviewToggle.textContent=active?'回飛行視角':'全台俯瞰';
@@ -89,7 +114,7 @@ function initialize(){
     if(active&&taiwanOverview) resizeOverview();
   }
   overviewToggle.onclick=()=>{
-    if(!overviewToggle.hidden&&taiwanOverview){
+    if(!overviewToggle.hidden){
       setOverview(!overviewActive);
       setMobilePanel('');
     }
@@ -135,12 +160,13 @@ function initialize(){
     const visible=!renderer.instrumentOnly&&Boolean(f)&&!f.tactical&&!replay;
     const farView=!renderer.instrumentOnly&&f?.y>2200&&
       f.x>-300000&&f.x<100000&&f.z>-90000&&f.z<450000;
-    if((farView||visible)&&!taiwanOverview){
-      taiwanOverview=createTaiwanOverview();
-      scene.add(taiwanOverview.distantTerrain);
-      resizeOverview();
+    if(farView&&!distantOverviewTerrain){
+      overviewTerrain??=createTaiwanOverviewTerrain();
+      distantOverviewTerrain=overviewTerrain.clone();
+      distantOverviewTerrain.position.y=-40;
+      scene.add(distantOverviewTerrain);
     }
-    if(taiwanOverview) taiwanOverview.distantTerrain.visible=Boolean(farView);
+    if(distantOverviewTerrain) distantOverviewTerrain.visible=Boolean(farView);
     overviewToggle.hidden=!visible;
     if(!visible&&overviewActive) setOverview(false);
     if(overviewActive) byId('overviewAltitude').textContent=Math.round(f.y).toLocaleString();
@@ -295,6 +321,7 @@ function initialize(){
   const detailImage={value:landTexture}, detailImageReady={value:0}, detailBounds={value:new THREE.Vector4(0,0,1000,1000)};
   const midDetailImage={value:landTexture}, midDetailReady={value:0}, midDetailBounds={value:new THREE.Vector4(0,0,4800,4800)};
   const terrainMicroTextures=(typeof TerrainMicroDetail!=='undefined'&&!renderer.instrumentOnly)?TerrainMicroDetail.createTextures(THREE,renderer):null;
+  const atmosphericSky=createAtmosphericSky(scene);
   const seaRayUniforms={rtEnabled:{value:1},sunDir:{value:new THREE.Vector3(0,1,0)},dayRatio:{value:1},skyTime:{value:0}};
   const terrainHorizonUniforms={
     camXZ:{value:new THREE.Vector2(0,0)},
@@ -303,7 +330,7 @@ function initialize(){
   };
   // Continuous 440 km infinite Physical Ocean horizon skirt below terrainChunks (eliminates white horizon voids & flat canvas look)
   const horizonSkirtMat=new THREE.MeshBasicMaterial({color:0x0e3b62,fog:true});
-  horizonSkirtMat.customProgramCacheKey=()=>'horizonOceanV2';
+  horizonSkirtMat.customProgramCacheKey=()=>'horizonOceanV3';
   horizonSkirtMat.onBeforeCompile=shader=>{
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
@@ -311,23 +338,25 @@ function initialize(){
     shader.uniforms.uSeaTime=seaRayUniforms.skyTime;
     shader.uniforms.uSeaSunDir=seaRayUniforms.sunDir;
     shader.uniforms.uSeaDay=seaRayUniforms.dayRatio;
+    Object.assign(shader.uniforms,atmosphericSky.oceanCloudUniforms);
     shader.vertexShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n skirtWP=(modelMatrix*vec4(transformed,1.0)).xyz;\n skirtXZ=skirtWP.xz;');
-    shader.fragmentShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\nuniform vec2 uCamXZ,uHorizonFade;\nuniform vec3 uHorizonColor,uSeaSunDir;\nuniform float uSeaTime,uSeaDay;\n'+
+    shader.fragmentShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\nuniform vec2 uCamXZ,uHorizonFade;\nuniform vec3 uHorizonColor,uSeaSunDir;\nuniform float uSeaTime,uSeaDay;\n'+atmosphericSky.oceanCloudReflection+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         {
           vec2 sw=skirtXZ*0.0018;
           float s1=sin(sw.x*1.7+sw.y*1.2+uSeaTime*0.36)*cos(sw.y*1.5-sw.x*0.9-uSeaTime*0.28);
           float s2=sin(sw.x*4.3-sw.y*3.6+uSeaTime*0.62)*0.5+0.5;
-          vec3 abyss=vec3(0.014,0.085,0.22);
-          vec3 pelagic=vec3(0.032,0.22,0.40);
+          vec3 abyss=vec3(0.009,0.026,0.058);
+          vec3 pelagic=vec3(0.019,0.061,0.120);
           vec3 baseCol=mix(abyss,pelagic,clamp(s1*0.35+0.55,0.0,1.0))*max(0.12,uSeaDay);
           vec3 vVec=normalize(cameraPosition-skirtWP);
           vec3 wN=normalize(vec3(cos(sw.x*1.7+uSeaTime*0.4)*0.045,1.0,sin(sw.y*1.5-uSeaTime*0.35)*0.045));
           float fres=0.02+0.98*pow(1.0-max(0.0,dot(wN,vVec)),5.0);
-          vec3 skyRef=mix(vec3(0.92,0.58,0.38),vec3(0.48,0.78,0.96),smoothstep(0.14,0.55,uSeaDay))*max(0.14,uSeaDay);
-          baseCol=mix(baseCol,skyRef,clamp(fres*0.82+0.08,0.0,0.88));
           vec3 rDir=reflect(-vVec,wN);
+          vec3 skyRef=mix(vec3(.07,.12,.24),vec3(.18,.25,.38),1.-clamp(rDir.y*1.4,0.,1.));
+          skyRef+=vec3(.24,.25,.27)*cloudReflection(skirtWP,rDir)*uSeaDay;
+          baseCol=mix(baseCol,skyRef*max(0.025,uSeaDay),clamp(fres*.82+.10,0.,.88));
           float gDot=max(0.0,dot(rDir,normalize(uSeaSunDir)));
           baseCol+=vec3(1.0,0.92,0.72)*(pow(gDot,26.0)*0.55+pow(gDot,120.0)*1.5)*uSeaDay;
           diffuseColor.rgb=mix(baseCol,diffuseColor.rgb,0.18*s2);
@@ -369,6 +398,7 @@ function initialize(){
     shader.uniforms.seaSunDir=seaRayUniforms.sunDir;
     shader.uniforms.seaDayRatio=seaRayUniforms.dayRatio;
     shader.uniforms.seaSkyTime=seaRayUniforms.skyTime;
+    Object.assign(shader.uniforms,atmosphericSky.oceanCloudUniforms);
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
     shader.uniforms.uHorizonColor=terrainHorizonUniforms.color;
@@ -394,8 +424,9 @@ function initialize(){
        terrainWorldPos=(modelMatrix * vec4(transformed,1.0)).xyz;
        terrainXZ=terrainWorldPos.xz;`);
     shader.fragmentShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nuniform sampler2D taipeiImage,regionalImage,midDetailImage,detailImage,atlasImage;\n'+
-      'uniform float taipeiImageReady,regionalImageReady,midDetailReady,detailImageReady,atlasReady,seaRtEnabled,seaDayRatio,seaSkyTime;\nuniform vec2 regionalImageOrigin,uCamXZ,uHorizonFade;\nuniform vec3 seaSunDir,uHorizonColor;\nuniform vec4 atlasBounds,midDetailBounds,detailBounds;\n'+
+      'uniform float taipeiImageReady,regionalImageReady,midDetailReady,detailImageReady,atlasReady,seaRtEnabled,seaDayRatio,seaSkyTime;\nuniform vec2 regionalImageOrigin,uCamXZ,uHorizonFade;\nuniform vec3 seaSunDir,uHorizonColor;\nuniform vec4 atlasBounds,midDetailBounds,detailBounds;\n'+atmosphericSky.oceanCloudReflection+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 waterRadiance=vec3(-1.);
         vec2 atlasUV=(terrainXZ-atlasBounds.xy)/atlasBounds.zw;
         if(atlasReady>0.5&&all(greaterThanEqual(atlasUV,vec2(0.0)))&&all(lessThanEqual(atlasUV,vec2(1.0)))){
           vec4 atlas=texture2D(atlasImage,vec2(atlasUV.x,1.0-atlasUV.y));
@@ -469,58 +500,71 @@ function initialize(){
         }
         if((diffuseColor.b>diffuseColor.r*1.40&&diffuseColor.b>0.30)||(terrainWorldPos.y<0.24&&diffuseColor.b>diffuseColor.r*1.12)){
           float camDistW=length(cameraPosition-terrainWorldPos);
-          float microFade=1.0-smoothstep(400.0,14000.0,camDistW);
-          float midFade=1.0-smoothstep(3000.0,55000.0,camDistW);
+          float microFade=1.0-smoothstep(340.0,2800.0,camDistW);
+          float rippleFade=1.0-smoothstep(180.0,2200.0,camDistW);
+          float midFade=1.0-smoothstep(900.0,7500.0,camDistW);
           vec2 pW=terrainXZ;
+          vec2 swellWarp=vec2(sin(pW.y*.0073+pW.x*.0017),cos(pW.x*.0089-pW.y*.0027));
+          vec2 crossWarp=vec2(cos(pW.y*.029-pW.x*.019),sin(pW.x*.034+pW.y*.022));
+          vec2 waves=pW+swellWarp*32.+crossWarp*9.;
           // 6-octave directional Gerstner swells + cross-sea + wind chop + capillary ripples
-          float ph1=dot(pW,vec2(0.022,0.015))+seaSkyTime*1.15;
-          float ph2=dot(pW,vec2(-0.031,0.026))-seaSkyTime*0.92;
-          float ph3=dot(pW,vec2(0.068,-0.052))+seaSkyTime*1.65;
-          float ph4=dot(pW,vec2(-0.145,0.118))-seaSkyTime*2.15;
-          float ph5=dot(pW,vec2(0.34,0.27))+seaSkyTime*2.95;
-          float ph6=dot(pW,vec2(-0.62,0.48))-seaSkyTime*3.60;
+          float ph1=dot(waves,vec2(0.022,0.015))+seaSkyTime*1.15;
+          float ph2=dot(waves,vec2(-0.031,0.026))-seaSkyTime*0.92;
+          float ph3=dot(waves,vec2(0.068,-0.052))+seaSkyTime*1.65;
+          float ph4=dot(waves,vec2(-0.145,0.118))-seaSkyTime*2.15;
+          float ph5=dot(waves,vec2(0.34,0.27))+seaSkyTime*2.95;
+          float ph6=dot(waves,vec2(-0.62,0.48))-seaSkyTime*3.60;
           float swell=sin(ph1)*0.52+sin(ph2)*0.34+sin(ph3)*0.14;
           float chop=(sin(ph4)*0.55+sin(ph5)*0.45)*0.5+0.5;
           float cap=(sin(ph6)*cos(ph5*1.3))*0.5+0.5;
           // Beer-Lambert depth absorption: abyssal indigo -> pelagic cobalt -> turquoise coastal shelf
-          vec3 abyssSea=vec3(0.012,0.075,0.20);
-          vec3 deepSea=vec3(0.020,0.21,0.39);
-          vec3 shallowSea=vec3(0.055,0.48,0.58);
+          vec3 abyssSea=vec3(0.009,0.026,0.058);
+          vec3 deepSea=vec3(0.019,0.061,0.12);
+          vec3 shallowSea=vec3(0.046,0.29,0.33);
           float nearCoast=clamp(1.0-smoothstep(-0.35,0.25,abs(terrainWorldPos.y))*0.45,0.0,1.0)*smoothstep(-0.4,0.22,terrainWorldPos.y);
           float shelfPattern=clamp(0.45+0.35*sin(pW.x*0.00024+cos(pW.y*0.00021)*1.5),0.0,1.0);
           vec3 waterBase=mix(abyssSea,deepSea,clamp(swell*0.30+0.55,0.0,1.0));
-          waterBase=mix(waterBase,shallowSea,clamp(nearCoast*0.58+shelfPattern*0.18+chop*0.08,0.0,0.82));
+          waterBase=mix(waterBase,shallowSea,nearCoast*clamp(.36+shelfPattern*.15+chop*.06,0.,.60));
           vec3 viewVec=normalize(cameraPosition-terrainWorldPos);
           vec3 sunN=normalize(seaSunDir);
           // Analytical 3D perturbed ocean normal (anti-aliased with distance)
-          float nx=(cos(ph1)*0.088-cos(ph2)*0.068+cos(ph3)*0.052*midFade-cos(ph4)*0.042*microFade+cos(ph5)*0.028*microFade-cos(ph6)*0.018*microFade);
-          float nz=(cos(ph1)*0.060+cos(ph2)*0.058-cos(ph3)*0.040*midFade+cos(ph4)*0.035*microFade+cos(ph5)*0.024*microFade+cos(ph6)*0.015*microFade);
+          vec2 rippleUV=(waves*.22+seaSkyTime*vec2(.20,-.13))/128.;
+          float rippleX=texture2D(skyCloudMap,rippleUV).r-.5;
+          float rippleZ=texture2D(skyCloudMap,rippleUV+vec2(.32,.61)).r-.5;
+          float nx=(cos(ph1)*.023-cos(ph2)*.019)*midFade+cos(ph3)*.018*microFade
+            +(rippleX*.16+cos(ph4)*.013)*rippleFade;
+          float nz=(cos(ph1)*.016+cos(ph2)*.017)*midFade-cos(ph3)*.016*microFade
+            +(rippleZ*.16+cos(ph5)*.010)*rippleFade;
           vec3 waveN=normalize(vec3(nx,1.0,nz));
           // Subsurface Scattering (emerald-turquoise glow through backlit wave crests)
           float sssFactor=pow(clamp(dot(viewVec,-sunN+waveN*0.52),0.0,1.0),3.2)*clamp(vWaveCrest*0.85+swell*0.4+0.35,0.0,1.0);
-          waterBase+=vec3(0.04,0.42,0.46)*sssFactor*seaDayRatio*0.62;
+          waterBase+=vec3(.025,.10,.145)*sssFactor*seaDayRatio*.23;
           // True Schlick Fresnel reflection (F0=0.02)
           float ndotv=max(0.0,dot(waveN,viewVec));
           float fresnel=0.02+0.98*pow(1.0-ndotv,5.0);
-          vec3 zenithSky=mix(vec3(0.06,0.10,0.22),vec3(0.24,0.56,0.88),smoothstep(0.10,0.55,seaDayRatio));
-          vec3 horizSky=mix(vec3(0.95,0.54,0.34),vec3(0.62,0.84,0.98),smoothstep(0.14,0.58,seaDayRatio));
+          vec3 zenithSky=vec3(.047,.092,.186);
+          vec3 horizSky=vec3(.15,.21,.32);
           vec3 reflDir=reflect(-viewVec,waveN);
           vec3 skyRefl=mix(horizSky,zenithSky,clamp(reflDir.y*1.4,0.0,1.0));
-          float cloudRefl=smoothstep(0.52,0.88,sin(pW.x*0.00042+seaSkyTime*0.07)*cos(pW.y*0.00038-seaSkyTime*0.05)*0.5+0.5)*0.30*seaDayRatio;
-          diffuseColor.rgb=mix(waterBase,(skyRefl+vec3(cloudRefl))*max(0.16,seaDayRatio),clamp(fresnel*0.86+0.06,0.0,0.92));
+          float cloudRefl=cloudReflection(terrainWorldPos,reflDir)*seaDayRatio;
+          skyRefl+=vec3(.24,.25,.27)*cloudRefl;
+          diffuseColor.rgb=mix(waterBase,skyRefl*max(.025,seaDayRatio),clamp(fresnel*.82+.10,0.,.88));
           // Dynamic wind whitecaps on Gerstner wave crests + breaking coastal foam
-          float whitecap=smoothstep(0.70,0.95,swell*0.42+chop*0.36+cap*0.24+vWaveCrest*0.32);
+          float whitecap=smoothstep(.80,1.02,swell*.42+chop*.36+cap*.24+vWaveCrest*.32);
           float coastFoam=nearCoast*smoothstep(0.50,0.90,sin(pW.x*0.045+pW.y*0.040-seaSkyTime*2.0)*0.5+0.5)*0.55;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.97,1.0)*max(0.22,seaDayRatio),clamp(whitecap*0.36+coastFoam,0.0,0.75));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.97,1.0)*seaDayRatio,clamp(whitecap*.055*rippleFade+coastFoam*microFade,0.0,0.60));
           if(seaRtEnabled>0.5){
             // GGX-inspired dual-lobe solar glitter path + silver moonpath
             float glintDot=max(0.0,dot(reflDir,sunN));
-            float sunTrail=pow(glintDot,32.0)*0.78+pow(glintDot,220.0)*3.10;
+            float glintBreakup=.72+.28*clamp(.5+.5*(crossWarp.x+crossWarp.y),0.,1.)*rippleFade;
+            float stillGlint=max(0.,dot(reflect(-viewVec,vec3(0.,1.,0.)),sunN));
+            float sunTrail=pow(glintDot,62.0)*.36+pow(glintDot,310.0)*2.14*glintBreakup+pow(stillGlint,540.)*.48;
             diffuseColor.rgb+=vec3(1.0,0.94,0.78)*sunTrail*seaDayRatio;
             vec3 moonDir=normalize(vec3(-sunN.x,abs(sunN.y)+0.35,sunN.z));
             float moonTrail=pow(max(0.0,dot(reflDir,moonDir)),36.0)*0.68+pow(max(0.0,dot(reflDir,moonDir)),160.0)*1.35;
             diffuseColor.rgb+=vec3(0.46,0.60,0.84)*moonTrail*(1.0-seaDayRatio);
           }
+          waterRadiance=diffuseColor.rgb;
         }
       `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
         float nightRatio=clamp(1.0-seaDayRatio*1.12,0.0,1.0);
@@ -539,6 +583,9 @@ function initialize(){
             totalEmissiveRadiance+=cityCol*urbanWeight*nightRatio*0.82;
           }
         }
+      `).replace('#include <opaque_fragment>',`
+        if(waterRadiance.r>=0.) outgoingLight=waterRadiance;
+        #include <opaque_fragment>
       `).replace('#include <fog_fragment>',`#include <fog_fragment>
         {
           float hDist=length(terrainXZ-uCamXZ);
@@ -554,7 +601,7 @@ function initialize(){
       TerrainMicroDetail.inject(shader,terrainMicroTextures,seaRayUniforms.sunDir);
     }
   }
-  terrainMaterial.customProgramCacheKey=()=>'terrainPhotoV6';
+  terrainMaterial.customProgramCacheKey=()=>'terrainPhotoV7';
   terrainMaterial.onBeforeCompile=shader=>terrainPhoto(shader);
   const satelliteCredit=byId('satelliteCredit');
   if(!renderer.instrumentOnly) loadTaiwanAtlas().then(texture=>{
@@ -564,7 +611,7 @@ function initialize(){
   }).catch(()=>{});
   const taiwanSatellite=renderer.instrumentOnly?null:createTaiwanSatellite(tile=>{
     const material=terrainMaterial.clone();
-    material.customProgramCacheKey=()=>'terrainPhotoV6';
+    material.customProgramCacheKey=()=>'terrainPhotoV7';
     tile.image.value=landTexture;
     material.onBeforeCompile=shader=>terrainPhoto(shader,tile);
     return material;
@@ -850,20 +897,38 @@ function initialize(){
   function pavementTexture(concreteSurface){
     const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle=concreteSurface?'#93968f':'#51565a';ctx.fillRect(0,0,512,512);
+    ctx.fillStyle=concreteSurface?'#93968f':'#5a5955';ctx.fillRect(0,0,512,512);
     for(let i=0;i<17000;i++){
       const v=concreteSurface?130+Math.floor(random()*40):65+Math.floor(random()*29);
       ctx.fillStyle='rgba('+v+','+v+','+v+',.36)';ctx.fillRect(random()*512,random()*512,1+random()*2,1);
     }
-    ctx.strokeStyle=concreteSurface?'#5d635d55':'#343b3e66';ctx.lineWidth=1;
-    for(let x=0;x<=512;x+=128){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}
-    for(let y=0;y<=512;y+=128){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(512,y);ctx.stroke();}
+    if(concreteSurface){
+      ctx.strokeStyle='#5d635d55';ctx.lineWidth=1;
+      for(let x=0;x<=512;x+=128){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}
+      for(let y=0;y<=512;y+=128){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(512,y);ctx.stroke();}
+    }else{
+      // Irregular sealed repairs, painted into the existing mipmapped surface.
+      ctx.fillStyle='#34353725';ctx.fillRect(55,155,106,37);ctx.fillRect(296,348,81,29);
+      ctx.strokeStyle='#30323182';ctx.lineWidth=1.8;
+      for(const points of [
+        [[26,100],[57,108],[85,111],[74,130],[106,132],[121,155]],
+        [[146,192],[162,208],[192,211],[184,225],[210,240]],
+        [[305,348],[302,322],[288,310],[306,295],[296,268]],
+        [[376,363],[403,375],[419,366],[441,386],[470,391]]
+      ]){
+        ctx.beginPath();ctx.moveTo(...points[0]);
+        for(const point of points.slice(1))ctx.lineTo(...point);
+        ctx.stroke();
+      }
+    }
     ctx.fillStyle='#20282c16';for(let i=0;i<16;i++)ctx.fillRect(170+random()*160,random()*512,2,25+random()*70);
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
     texture.repeat.set(concreteSurface?3:2,concreteSurface?3:30);
     texture.anisotropy=renderer.capabilities.getMaxAnisotropy();return texture;
   }
   asphalt.map=pavementTexture(false);concrete.map=pavementTexture(true);
+  asphalt.bumpMap=asphalt.map;asphalt.bumpScale=.019;
+  concrete.bumpMap=concrete.map;concrete.bumpScale=.014;
   asphalt.color.set('#d3d7d7');concrete.color.set('#d4d6d1');
   asphalt.polygonOffset=true;asphalt.polygonOffsetFactor=-1;asphalt.polygonOffsetUnits=-2;
   concrete.polygonOffset=true;concrete.polygonOffsetFactor=-1;concrete.polygonOffsetUnits=-1;
@@ -1166,9 +1231,10 @@ function initialize(){
   if(typeof SkyboundInteractiveLandmarks!=='undefined'&&SkyboundInteractiveLandmarks.ensureCoords){
     SkyboundInteractiveLandmarks.ensureCoords((lon,lat)=>geoPoint(lat,lon));
   }
-  const taipeiCity=typeof createTaipeiCity==='function'?createTaipeiCity(scene,renderedGround,airports):
+  const prepareCityTile=object=>prepareSceneShaders?.(object,15000);
+  const taipeiCity=typeof createTaipeiCity==='function'?createTaipeiCity(scene,renderedGround,airports,prepareCityTile):
     {root:new THREE.Group(),inside:()=>false,update(){}};
-  const taiwanCity=typeof createTaiwanCity==='function'?createTaiwanCity(scene,renderedGround,airports):
+  const taiwanCity=typeof createTaiwanCity==='function'?createTaiwanCity(scene,renderedGround,airports,prepareCityTile):
     {root:new THREE.Group(),inside:()=>false,blocked:()=>false,stats:{ready:false,maskRevision:0},update(){}};
   const worldCity=typeof createWorldCity==='function'?createWorldCity(scene,renderedGround,airports):
     {root:new THREE.Group(),inside:()=>false,blocked:()=>false,stats:{ready:false,maskRevision:0},update(){}};
@@ -1297,7 +1363,6 @@ function initialize(){
   }
   touchControls.mode.addEventListener('change',syncSceneryMode);
 
-  const atmosphericSky=createAtmosphericSky(scene);
   if(typeof window!=='undefined'&&window.SkyboundGTA6Visuals?.init){
     window.SkyboundGTA6Visuals.init({
       THREE,renderer,scene,sunlight,ambient,
@@ -2325,14 +2390,43 @@ function initialize(){
   if(regionFilterEl&&typeof AIRPORT_REGIONS!=='undefined'){
     for(const reg of AIRPORT_REGIONS) regionFilterEl.add(new Option(reg.label,reg.id));
   }
+  const airportAliasMap={
+    RCSS:'tsa taipei songshan 台北松山 松山機場',
+    RCTP:'tpe taoyuan taipei cks 桃園國際 台北桃園',
+    RCKH:'khh kaohsiung siaogang 高雄小港',
+    RCYU:'hun hualien 花蓮機場',
+    RCBS:'knh kinmen shangyi 金門尚義',
+    RCQC:'mzg penghu makung magong 澎湖馬公',
+    RCFN:'ttt taitung fengnian 台東豐年 臺東',
+    RCGI:'gni green island lyudao ludao 綠島',
+    RCLY:'kyd orchid island lanyu 蘭嶼',
+    RCMQ:'rmq taichung chingchuankang 台中清泉崗 臺中',
+    RCNN:'tnn tainan 台南機場 臺南',
+    RJAA:'nrt tokyo narita 東京成田 日本',
+    RJTT:'hnd tokyo haneda 東京羽田 日本',
+    RJBB:'kix osaka kansai 大阪關西 日本',
+    VHHH:'hkg hong kong chek lap kok 香港赤鱲角',
+    ROAH:'oka okinawa naha 沖繩那霸',
+    RKSI:'icn seoul incheon 首爾仁川 韓國',
+    WSSS:'sin singapore changi 新加坡樟宜',
+    RPLL:'mnl manila ninoy aquino 馬尼拉 菲律賓',
+    VTBS:'bkk bangkok suvarnabhumi 曼谷 泰國',
+    EGLL:'lhr london heathrow 倫敦希斯洛 英國',
+    KJFK:'jfk new york kennedy 紐約甘迺迪 美國',
+    KLAX:'lax los angeles 洛杉磯 美國',
+    KSFO:'sfo san francisco 舊金山 美國',
+    OMDB:'dxb dubai 杜拜 阿聯'
+  };
+  const normSearchText=s=>String(s||'').toLowerCase().replace(/臺/g,'台');
   function populateAirportSelects(preserveDep='RCSS',preserveDst='RCYU'){
     const regVal=regionFilterEl?.value||'all';
-    const q=(searchFilterEl?.value||'').trim().toLowerCase();
+    const q=normSearchText((searchFilterEl?.value||'').trim());
     const depVal=byId('departure').value||preserveDep;
     const dstVal=byId('destination').value||preserveDst;
     const matches=airports.filter(r=>{
       const okReg=regVal==='all'||(r.region||'tw')===regVal;
-      const okQ=!q||r.code.toLowerCase().includes(q)||r.name.toLowerCase().includes(q)||(regionTag[r.region]||'').includes(q);
+      const alias=normSearchText((airportAliasMap[r.code]||'')+' '+(r.en||'')+' '+(r.city||''));
+      const okQ=!q||r.code.toLowerCase().includes(q)||normSearchText(r.name).includes(q)||normSearchText(regionTag[r.region]||'').includes(q)||alias.includes(q);
       return okReg&&okQ;
     });
     const build=(selVal)=>{
@@ -2432,7 +2526,26 @@ function initialize(){
       quote.condition<minimumDispatchCondition?' · 需維修後才能接定期航班':' · 可執飛定期航班');
   }
   const liveryThemeSelect=byId('liveryThemeSelect'), hangarLiverySelect=byId('hangarLiverySelect');
+  let pendingHangarLivery=null;
+  function previewHangarLiveryUI(themeId){
+    pendingHangarLivery=themeId||null;
+    if(typeof FleetCommerce!=='undefined'&&FleetCommerce.preview){
+      FleetCommerce.preview(displayedAircraft()?.id,pendingHangarLivery);
+    }
+    const targetProfile=hangarMode?displayedAircraft():selectedAircraft();
+    if(targetProfile&&models.has(targetProfile.id)&&typeof aircraftSkins!=='undefined'&&aircraftSkins.reapplyLivery){
+      aircraftSkins.reapplyLivery(models.get(targetProfile.id),targetProfile,THREE,themeId||'default');
+    }
+    const infoEl=byId('hangarInfo');
+    if(infoEl&&themeId){
+      const owned=typeof FleetCommerce==='undefined'||FleetCommerce.paintOwned(themeId);
+      infoEl.dataset.liveryPreview=themeId;
+      if(!infoEl.textContent.includes('預覽塗裝')) infoEl.textContent+=' · 預覽塗裝中（點「確認套用塗裝」後才儲存'+(owned?'':'，商店塗裝需先購買')+'）';
+    }
+  }
   function syncLiveryThemeUI(themeId){
+    pendingHangarLivery=null;
+    if(typeof FleetCommerce!=='undefined'&&FleetCommerce.clearPreview) FleetCommerce.clearPreview();
     if(typeof aircraftSkins!=='undefined'&&aircraftSkins.setSelectedTheme&&themeId){
       aircraftSkins.setSelectedTheme(themeId);
     }
@@ -2448,7 +2561,19 @@ function initialize(){
     liveryThemeSelect.addEventListener('change',()=>syncLiveryThemeUI(liveryThemeSelect.value));
   }
   if(hangarLiverySelect){
-    hangarLiverySelect.addEventListener('change',()=>syncLiveryThemeUI(hangarLiverySelect.value));
+    hangarLiverySelect.addEventListener('change',()=>previewHangarLiveryUI(hangarLiverySelect.value));
+  }
+  const hangarApplyLiveryBtn=byId('hangarApplyLivery');
+  if(hangarApplyLiveryBtn){
+    hangarApplyLiveryBtn.addEventListener('click',()=>{
+      const chosen=hangarLiverySelect?.value||'default';
+      if(typeof FleetCommerce!=='undefined'&&!FleetCommerce.paintOwned(chosen)){
+        const r=FleetCommerce.purchase('paint',chosen);
+        if(!r.ok){if(byId('hangarInfo')) byId('hangarInfo').textContent=r.message;return;}
+      }
+      syncLiveryThemeUI(chosen);
+      if(byId('hangarInfo')) byId('hangarInfo').textContent='已確認套用並儲存塗裝。';
+    });
   }
   syncLiveryThemeUI();
   for(const [id,item] of [['buyLivery','livery'],['buyPlane','plane']]){
@@ -3795,6 +3920,17 @@ function initialize(){
       }
       flight.missionLoaner=loaner;
       beginFlight();
+      if(typeof window!=='undefined'&&window.SkyboundSaveMigration?.recordLastSession){
+        try{
+          window.SkyboundSaveMigration.recordLastSession({
+            mode:savesMission?'mission':'flight',
+            vehicleId:flight.aircraft?.id||'a223',
+            vehicleName:flight.aircraft?.name||'A220-300',
+            locationId:flight.departure?.code||'RCSS',
+            locationLabel:(flight.departure?.code||'RCSS')+' '+(flight.departure?.name||'')
+          });
+        }catch{}
+      }
       if(savesMission){
         flight.checkpointId=(typeof crypto!=='undefined'&&crypto.randomUUID)?crypto.randomUUID():'m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
         saveCurrentMission(flight,replacedId);
@@ -3844,6 +3980,7 @@ function initialize(){
     document.body.classList.remove('flight-ui');
     byId('plan').hidden=byId('edition').hidden=false;
     showLog();drawPlan();changeView();
+    render.menuWarmDone=0;
     if(typeof window!=='undefined'){
       window.SkyboundOW20UI?.syncFromLegacy?.();
     }
@@ -5748,13 +5885,13 @@ function initialize(){
         if(val==='auto'){
           radarCustomRange=0;radarPanX=0;radarPanZ=0;radarZoomIdx=0;
           rebuildRadarDirectOptions('all');
-          taiwanOverview?.resetView?.();
+          updateOverviewView(overview=>overview.resetView());
           return;
         }
         if(val==='WORLD'){
           radarCustomRange=4200000;radarPanX=0;radarPanZ=0;
           rebuildRadarDirectOptions('all');
-          taiwanOverview?.centerOnCoords?.(0,0,0.58);
+          updateOverviewView(overview=>overview.centerOnCoords(0,0,0.58));
           return;
         }
         if(val.startsWith('REGION_')){
@@ -5768,7 +5905,7 @@ function initialize(){
             const fX=flight?.x||0,fZ=flight?.z||0;
             radarCustomRange=clamp(Math.round(span*0.62),85000,4500000);
             radarPanX=cx-fX;radarPanZ=cz-fZ;
-            taiwanOverview?.centerOnCoords?.(cx,cz,0.95);
+            updateOverviewView(overview=>overview.centerOnCoords(cx,cz,0.95));
           }
           return;
         }
@@ -5778,7 +5915,7 @@ function initialize(){
           radarCustomRange=Math.round((reg.bounds?.[2]||95000)*0.52);
           radarPanX=reg.center.x-fX;
           radarPanZ=reg.center.z-fZ;
-          taiwanOverview?.centerOnCoords?.(reg.center.x,reg.center.z,1.35);
+          updateOverviewView(overview=>overview.centerOnCoords(reg.center.x,reg.center.z,1.35));
         }
       };
     }
@@ -6433,7 +6570,7 @@ function initialize(){
       label=f.service?'返回飛行計畫':'重飛';
       run=f.service?menu:()=>action('KeyR');
     }
-    else if(!replay&&!f.finished&&!f.ended&&!f.tow&&byId('gateGuide').hidden){
+    else if(!replay&&!f.finished&&!f.ended&&!f.tow&&byId('gateGuide').hidden&&!(typeof window!=='undefined'&&window.SkyboundTutorial?.getState?.()?.active)){
       if(f.aircraft.helicopter){
         if(!f.battery){label='開電瓶';run=()=>setBattery(f,true);}
         else if(!f.engines.some(Boolean)){label='啟動引擎';run=()=>startEngine(f,0);}
@@ -7112,6 +7249,34 @@ function initialize(){
   }
   const _rVecA=new THREE.Vector3(),_rVecB=new THREE.Vector3(),_rVecC=new THREE.Vector3();
   const _rColorA=new THREE.Color();
+  const prepareSceneShaders=renderer.extensions?.has('KHR_parallel_shader_compile')&&typeof renderer.compile==='function'
+    ? async (object,timeout=2000)=>{
+      const context=renderer.getContext();
+      const extension=renderer.extensions.get('KHR_parallel_shader_compile');
+      const materials=renderer.compile(object,camera,scene);
+      const programs=new Set();
+      for(const material of materials){
+        for(const compiled of renderer.properties.get(material).programs?.values()??[]) programs.add(compiled);
+      }
+      await new Promise(resolve=>{
+        const deadline=performance.now()+timeout;
+        function checkPrograms(now){
+          if(webglContextLost||context.isContextLost()||now>=deadline){
+            resolve();
+            return;
+          }
+          for(const compiled of programs){
+            if(compiled.program&&!context.getProgramParameter(compiled.program,extension.COMPLETION_STATUS_KHR)){
+              requestAnimationFrame(checkPrograms);
+              return;
+            }
+          }
+          resolve();
+        }
+        requestAnimationFrame(checkPrograms);
+      });
+    }
+    : null;
   let nextNearRefreshAt=0,lastNearRefreshX=1e12,lastNearRefreshZ=1e12;
   function render(now){
     requestAnimationFrame(render);
@@ -7119,12 +7284,17 @@ function initialize(){
     const noticeEl=byId('startupNotice');
     if(noticeEl&&!noticeEl.hidden){last=now;return;}
     const geActiveInit=typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
+    if(typeof window!=='undefined'&&(window.SkyboundStudioGarage?.isOpen?.()||window.SkyboundPhotoMode?.isBlockingMainLoop?.())){
+      last=now;return;
+    }
     const inMenuIdle=!flight&&!hangarMode&&!inspectionMode&&!geActiveInit;
     if(inMenuIdle){
       const menuShell=byId('ow20MenuShell');
       const planEl=byId('plan');
-      if((menuShell||(planEl&&!planEl.hidden))&&(render.menuWarmDone||0)>=3&&(now-(render.lastMenuDraw||0))<45){
-        last=now;return;
+      const isMobileOrReduced=touchControls.mode.value==='mobile'||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if(menuShell||(planEl&&!planEl.hidden)){
+        if(isMobileOrReduced&&(render.menuWarmDone||0)>=1){last=now;return;}
+        if((render.menuWarmDone||0)>=2&&(now-(render.lastMenuDraw||0))<220){last=now;return;}
       }
       render.lastMenuDraw=now;
       render.menuWarmDone=(render.menuWarmDone||0)+1;
@@ -7145,7 +7315,7 @@ function initialize(){
       const closeRange=Math.max(100,profile.geometry[2]*18);
       const showCloseExterior=!flight || (cameraMode===0 && !flight.cabinView &&
         camera.position.distanceToSquared(model.position)<closeRange*closeRange);
-      updateDownloadedAircraft(model,profile,flight,livery,renderer.capabilities.getMaxAnisotropy(),previewInspection,showCloseExterior,dt,paused||Boolean(replay));
+      updateDownloadedAircraft(model,profile,flight,livery,renderer.capabilities.getMaxAnisotropy(),previewInspection,showCloseExterior,dt,paused||Boolean(replay),prepareSceneShaders);
     }
     model.userData.setLivery?.(livery);
     for(const other of models.values()){
@@ -7678,7 +7848,8 @@ function initialize(){
           window.SkyboundOW20UI.updateFlightTelemetry?.(f,speeds);
         }
         const statusBox=byId('status');
-        statusBox.hidden=Boolean(f.tactical&&!paused)||!byId('gateGuide').hidden&&!paused&&!f.towMessage;
+        const tutActiveNow=Boolean(typeof window!=='undefined'&&window.SkyboundTutorial?.getState?.()?.active&&!paused);
+        statusBox.hidden=tutActiveNow||Boolean(f.tactical&&!paused)||!byId('gateGuide').hidden&&!paused&&!f.towMessage;
         const hint=status(f,knots,target);
         const statusText=!paused&&approachGates.visible&&gateProgress.flashUntil>f.elapsed?
           hint+' · +100 分 ×'+gateProgress.combo:hint;
@@ -8123,7 +8294,7 @@ function initialize(){
           lastNearRefreshZ=camera.position.z;
         }
         if(typeof SkyboundTaiwanN1Freeway!=='undefined'&&camera.position.y<2600){
-          if(doNearRefresh)SkyboundTaiwanN1Freeway.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround);
+          if(doNearRefresh)SkyboundTaiwanN1Freeway.refreshNear(scene,camera.position.x,camera.position.z,twLonLat,renderedGround,prepareCityTile);
           if(!geActive)SkyboundTaiwanN1Freeway.updateTraffic(dt,camera.position.x,camera.position.z);
         }
         if(doNearRefresh&&typeof SkyboundTaiwanRoads!=='undefined'){
@@ -8253,14 +8424,46 @@ function initialize(){
       }
     });
     window.SkyboundTutorial?.addListener?.((ev,tutState)=>{
-      if(ev==='stage_started'&&!flight){
+      if(ev==='stage_started'){
         if(byId('lesson')) byId('lesson').value='free';
+        const acEl=byId('aircraft');
+        if(acEl&&(!acEl.value||selectedAircraft()?.role==='fighter'||!aircraftUnlocked(selectedAircraft()))){
+          if([...acEl.options].some(o=>o.value==='c172s')) acEl.value='c172s';
+        }
         if(byId('startType')) byId('startType').value=tutState?.recommendedStart||'runway';
         if(byId('departure')&&!byId('departure').value) byId('departure').value='RCSS';
         if(byId('destination')&&!byId('destination').value) byId('destination').value='RCTP';
         start(false);
       }
     });
+    const recoverViewportNoBlackScreen=()=>{
+      render.menuWarmDone=0;
+      scheduleOrientationResize();
+      const geOpen=window.SkyboundGroundExplorer?.getMode?.()&&window.SkyboundGroundExplorer.getMode()!=='flight';
+      if(!flight&&!hangarMode&&!inspectionMode&&!geOpen&&byId('plan')&&byId('plan').hidden){
+        byId('plan').hidden=false;
+      }
+    };
+    addEventListener('fullscreenchange',recoverViewportNoBlackScreen);
+    addEventListener('webkitfullscreenchange',recoverViewportNoBlackScreen);
+    addEventListener('popstate',()=>{
+      if(window.SkyboundPhotoMode?.isActive?.()){window.SkyboundPhotoMode.close();return;}
+      if(window.SkyboundStudioGarage?.isOpen?.()){window.SkyboundStudioGarage.close();return;}
+      if(hangarMode||inspectionMode){closeInspection();recoverViewportNoBlackScreen();return;}
+      if(window.SkyboundOW20UI?.getState?.()?.drawerTab){window.SkyboundOW20UI.closeDrawer();return;}
+      recoverViewportNoBlackScreen();
+    });
+    window.__skyboundSceneContext={
+      get scene(){return scene;},
+      get camera(){return camera;},
+      get renderer(){return renderer;},
+      get flight(){return flight;},
+      isPaused:()=>paused,
+      setPaused:v=>{paused=Boolean(v);showTouchPause(paused);},
+      setEnvironment:()=>{activeDay=setEnvironment();return activeDay;},
+      openHangar:()=>openInspection(true),
+      closeInspection
+    };
     window.__skyboundGlassReadouts=glassReadouts;
     const syncOw20Ui=()=>{
       window.SkyboundOW20UI?.init?.({glassReadouts});
@@ -8286,6 +8489,14 @@ function initialize(){
     byId('startupNotice').hidden=true;
   }
   syncSceneryMode();
+  if(autoStart2DRunway&&!flight){
+    if(byId('lesson')) byId('lesson').value='free';
+    if(byId('startType')) byId('startType').value='runway';
+    start(false);
+  }
+  if(typeof window!=='undefined'&&window.SkyboundQAPresets?.checkUrlAutoRun){
+    setTimeout(()=>window.SkyboundQAPresets.checkUrlAutoRun(),120);
+  }
 }
 
 

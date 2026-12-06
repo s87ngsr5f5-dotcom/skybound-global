@@ -144,7 +144,8 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(overviewJs, sandbox);
 
-const ov = sandbox.createTaiwanOverview();
+const overviewTerrain = sandbox.createTaiwanOverviewTerrain();
+const ov = sandbox.createTaiwanOverview(overviewTerrain);
 assert.strictEqual(ov.viewState.mode, '3d', 'Overview should default to 3d oblique relief mode');
 assert.strictEqual(ov.setViewMode('top'), 'top', 'setViewMode("top") must switch to flat ortho mode');
 assert.strictEqual(ov.setViewMode('3d'), '3d', 'setViewMode("3d") must switch back to 3D tilt');
@@ -155,7 +156,10 @@ assert(zoomRes.zoom > 1.7 && zoomRes.scalePx > 100, 'zoomBy must zoom frustum an
 assert.strictEqual(ov.resetView().zoom, 1, 'resetView must restore zoom = 1');
 
 let renderedCount = 0;
-ov.draw({ render() { renderedCount++; } }, {
+ov.draw({ render(scene) {
+  renderedCount++;
+  assert(scene.children.includes(overviewTerrain), 'The map must reuse the already built terrain mesh');
+} }, {
   x: geoPoint(25.07, 121.23).x,
   y: 10500,
   z: geoPoint(25.07, 121.23).z,
