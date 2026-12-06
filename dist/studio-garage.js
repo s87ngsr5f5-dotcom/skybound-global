@@ -400,6 +400,14 @@
       state.carGroup = null;
     }
     state.carGroup = buildProceduralCarMesh(root.THREE, car, hex);
+    if (!state.carGroup.userData) state.carGroup.userData = {};
+    state.carGroup.userData.livePaintColor = hex;
+    if (root.SkyboundVehicles && typeof root.SkyboundVehicles.attachGlbSupercarUpgrade === 'function') {
+      root.SkyboundVehicles.attachGlbSupercarUpgrade(root.THREE, state.carGroup, {
+        ...car,
+        color: hex
+      });
+    }
     state.scene.add(state.carGroup);
   }
 
@@ -491,6 +499,14 @@
     state.previewPaintId = paintId;
     const car = getCurrentCar();
     const hex = resolvePaintHex(car, paintId);
+    if (state.carGroup && state.carGroup.userData) {
+      state.carGroup.userData.livePaintColor = hex;
+      if (Array.isArray(state.carGroup.userData.glbPaintMats)) {
+        state.carGroup.userData.glbPaintMats.forEach((m) => {
+          if (m && m.color) m.color.set(hex);
+        });
+      }
+    }
     if (state.bodyMat && root.THREE) {
       state.bodyMat.color.set(hex);
     } else if (state.use2DFallback) {

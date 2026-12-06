@@ -45,7 +45,7 @@ def run_generator(filename):
 
 
 def write_manifest():
-    manifest = {"airports": [], "landmarks": [], "aircraft": []}
+    manifest = {"airports": [], "landmarks": [], "aircraft": [], "vehicles": []}
     for key in manifest:
         folder = os.path.join(DIST_MODELS_DIR, key)
         if os.path.isdir(folder):
@@ -62,7 +62,8 @@ def write_manifest():
     print(
         f"  Airports: {len(manifest['airports'])}, "
         f"Landmarks: {len(manifest['landmarks'])}, "
-        f"Aircraft: {len(manifest['aircraft'])}"
+        f"Aircraft: {len(manifest['aircraft'])}, "
+        f"Vehicles: {len(manifest['vehicles'])}"
     )
 
 
@@ -75,13 +76,15 @@ def main():
         sys.exit(1)
 
     t_start = time.time()
-    targets = os.environ.get("SKYBOUND_TARGETS", "airports,landmarks,aircraft").lower()
+    targets = os.environ.get("SKYBOUND_TARGETS", "airports,landmarks,aircraft,vehicles").lower()
     if "airports" in targets:
         run_generator("build_all_airports_glb.py")
     if "landmarks" in targets:
         run_generator("build_all_landmarks_glb.py")
     if "aircraft" in targets:
         run_generator("build_all_aircraft_glb.py")
+    if "vehicles" in targets:
+        run_generator("build_all_vehicles_glb.py")
 
     write_manifest()
     print(f"\n[SKYBOUND] All exports complete in {time.time() - t_start:.1f}s!")

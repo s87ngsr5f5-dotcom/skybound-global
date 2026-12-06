@@ -2143,8 +2143,18 @@
     return g;
   }
 
-  // Multi-Class Open-Source PBR GLB Vehicle Resource Pack Upgrader (CC0 / CC BY 4.0 / MIT GLB + Draco)
-  // Maps all 43 street, luxury, EV, SUV, off-road, pickup, van & scooter vehicles onto sleek real 3D GLBs.
+  // Dedicated 1:1 Blender PBR GLB Models for All 44 SKYBOUND Vehicles (`blender-pipeline/build_all_vehicles_glb.py`)
+  const BLENDER_44_VEHICLE_IDS = new Set([
+    'altis', 'civic_typer', 'supra', 'model3p', 'm4comp', 'amg_g63', 'gtr_r35', 'gt3rs',
+    'mclaren750s', 'sf90', 'revuelto', 'chiron', 'rx7_fd', 'nsx_na2', 'skyline_r34', 'lexus_lfa',
+    'aston_vantage', 'audi_r8_v10', 'corvette_z06', 'amg_gt_bs', 'ferrari_f40', 'ferrari_296',
+    'huracan_sto', 'taycan_turbo_gt', 'pagani_utopia', 'koenigsegg_jesko',
+    'corolla_cross', 'rav4', 'camry', 'yaris', 'crv', 'mazda3', 'focus_stline', 'alphard',
+    'tw_taxi', 'tw_police', 'veryca', 'delica_4x4', 'taipei_bus', 'gogoro_moto',
+    'jimny', 'wrangler_392', 'defender_110', 'ranger_raptor'
+  ]);
+
+  // Fallback Multi-Class Open-Source PBR GLB Vehicle Resource Pack
   const GLB_VEHICLE_PACK = {
     ferrari: { path: 'models/vehicles/ferrari.glb', rotY: 0, tint: /body|paint/i, tail: /taillight/i, wheel: /wheel/i },
     hypercar: { path: 'models/vehicles/hypercar.glb', rotY: Math.PI, tint: /paint/i, tail: /light_red/i, wheel: /_wheel_/i },
@@ -2179,8 +2189,8 @@
   };
   const glbPackPromises = new Map();
   let sharedDracoLoader = null;
-  function loadGlbPackTemplate(T, packKey) {
-    const cfg = GLB_VEHICLE_PACK[packKey];
+  function loadGlbPackTemplate(T, packKey, overridePath) {
+    const cfg = overridePath ? { path: overridePath } : GLB_VEHICLE_PACK[packKey];
     if (!cfg || typeof window === 'undefined' || !T || typeof T.GLTFLoader !== 'function') return null;
     if (glbPackPromises.has(packKey)) return glbPackPromises.get(packKey);
     const p = new Promise((resolve) => {
@@ -2208,19 +2218,32 @@
   }
 
   function attachGlbSupercarUpgrade(T, group, safeSpec) {
-    const packKey = VEHICLE_TO_GLB_KEY[safeSpec.id];
-    const cfg = packKey ? GLB_VEHICLE_PACK[packKey] : null;
+    const isDedicatedBlender = !!(safeSpec && BLENDER_44_VEHICLE_IDS.has(safeSpec.id));
+    const packKey = isDedicatedBlender ? ('blender_' + safeSpec.id) : VEHICLE_TO_GLB_KEY[safeSpec.id];
+    const cfg = isDedicatedBlender
+      ? {
+          path: 'models/vehicles/' + safeSpec.id + '.glb',
+          rotY: 0,
+          tint: /body_paint|body|paint/i,
+          tail: /taillight/i,
+          wheel: /^wheel_(fl|fr|rl|rr|f|r)$/i,
+          isDedicatedBlender: true
+        }
+      : (packKey ? GLB_VEHICLE_PACK[packKey] : null);
     if (!cfg) return;
-    const p = loadGlbPackTemplate(T, packKey);
+    const p = loadGlbPackTemplate(T, packKey, isDedicatedBlender ? cfg.path : null);
     if (!p) return;
     p.then((template) => {
       if (!template || !group) return;
       try {
         const model = template.clone(true);
-        const targetColor = new T.Color(safeSpec.color || 0xd50000);
+        const liveHex = (group.userData && group.userData.livePaintColor) || safeSpec.color || 0xd50000;
+        const targetColor = new T.Color(liveHex);
         const accentColor = new T.Color(safeSpec.accent || 0x181c22);
         const glbWheels = [];
         const glbTailMats = [];
+        const glbPaintMats = [];
+        const glbPoliceMats = {};
         const clonedMatMap = new Map();
         const flipWheels = Math.abs(cfg.rotY || 0) > 1.0;
 
@@ -2246,17 +2269,22 @@
               const mat = srcMat.clone();
               clonedMatMap.set(srcMat, mat);
               const mName = String(mat.name || '').toLowerCase();
-              if (cfg.tint && cfg.tint.test(mName)) {
+              if (cfg.tint && cfg.tint.test(mName) && !mName.includes('accent') && !mName.includes('stripe')) {
                 mat.color.copy(targetColor);
                 mat.metalness = Math.max(mat.metalness || 0, 0.58);
-                mat.roughness = Math.min(mat.roughness ?? 0.35, 0.22);
+                mat.roughness = Math.min(mat.roughness ?? 0.35, 0.20);
                 if ('envMapIntensity' in mat) mat.envMapIntensity = 1.45;
                 if ('clearcoat' in mat) {
                   mat.clearcoat = 0.92;
                   mat.clearcoatRoughness = 0.08;
                 }
-              } else if (mName.includes('trim') || mName.includes('carbon')) {
-                mat.color.copy(accentColor);
+                glbPaintMats.push(mat);
+              } else if (mName.includes('police_red')) {
+                glbPoliceMats.redMat = mat;
+              } else if (mName.includes('police_blue')) {
+                glbPoliceMats.blueMat = mat;
+              } else if (mName.includes('trim') || mName.includes('carbon') || mName.includes('body_accent')) {
+                if (!mName.includes('chrome')) mat.color.copy(accentColor);
               } else if (mName.includes('glass') || mName.includes('vidro')) {
                 mat.transparent = true;
                 mat.opacity = 0.68;
@@ -2266,9 +2294,10 @@
                 if (mat.emissive) mat.emissive.setHex(0xff1424);
                 mat.emissiveIntensity = 1.25;
                 glbTailMats.push(mat);
-              } else if (mName.includes('farol') || mName.includes('light_white')) {
+              } else if (mName.includes('farol') || mName.includes('light_white') || mName.includes('headlight')) {
                 if (mat.emissive) mat.emissive.setHex(0xfff6dc);
                 mat.emissiveIntensity = 1.4;
+                if (safeSpec.id === 'tw_police' && !glbPoliceMats.centerMat) glbPoliceMats.centerMat = mat;
               }
               return mat;
             };
@@ -2284,7 +2313,7 @@
         const box = new T.Box3().setFromObject(rotHolder);
         const sz = new T.Vector3();
         box.getSize(sz);
-        if (sz.x > 0.3 && sz.y > 0.3 && sz.z > 0.3) {
+        if (!cfg.isDedicatedBlender && sz.x > 0.3 && sz.y > 0.3 && sz.z > 0.3) {
           const sZ = (safeSpec.length || sz.z) / sz.z;
           const clampAsp = (sTarget) => Math.max(sZ * 0.84, Math.min(sZ * 1.16, sTarget));
           rotHolder.scale.set(
@@ -2293,13 +2322,13 @@
             sZ
           );
           rotHolder.updateMatrixWorld(true);
-          const box2 = new T.Box3().setFromObject(rotHolder);
-          const center2 = new T.Vector3();
-          box2.getCenter(center2);
-          rotHolder.position.y -= box2.min.y;
-          rotHolder.position.x -= center2.x;
-          rotHolder.position.z -= center2.z;
         }
+        const box2 = new T.Box3().setFromObject(rotHolder);
+        const center2 = new T.Vector3();
+        box2.getCenter(center2);
+        rotHolder.position.y -= box2.min.y;
+        rotHolder.position.x -= center2.x;
+        rotHolder.position.z -= center2.z;
 
         for (const ch of group.children) {
           if (ch && ch !== group.userData?.beam && ch !== group.userData?.beam?.target && ch !== group.userData?.contactShadow) {
@@ -2314,16 +2343,24 @@
         const roofTopY = roofBox.max.y;
         const bodyW = safeSpec.width || 1.85;
         if (safeSpec.id === 'tw_police') {
-          const redMat = new T.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff1744, emissiveIntensity: 3.2, roughness: 0.12 });
-          const blueMat = new T.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 0.6, roughness: 0.12 });
-          const centerMat = new T.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.12 });
-          const baseMat = new T.MeshStandardMaterial({ color: 0x181b20, roughness: 0.5 });
-          addBox(T, wrap, bodyW * 0.60, 0.032, 0.22, baseMat, 0, roofTopY + 0.015, 0.08);
-          addBox(T, wrap, bodyW * 0.24, 0.085, 0.20, redMat, -bodyW * 0.19, roofTopY + 0.06, 0.08);
-          addBox(T, wrap, bodyW * 0.24, 0.085, 0.20, blueMat, bodyW * 0.19, roofTopY + 0.06, 0.08);
-          addBox(T, wrap, bodyW * 0.12, 0.08, 0.18, centerMat, 0, roofTopY + 0.06, 0.08);
-          group.userData.policeLights = { redMat, blueMat, centerMat };
-        } else if (safeSpec.id === 'tw_taxi') {
+          if (cfg.isDedicatedBlender && glbPoliceMats.redMat && glbPoliceMats.blueMat) {
+            group.userData.policeLights = {
+              redMat: glbPoliceMats.redMat,
+              blueMat: glbPoliceMats.blueMat,
+              centerMat: glbPoliceMats.centerMat || glbPoliceMats.redMat
+            };
+          } else {
+            const redMat = new T.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff1744, emissiveIntensity: 3.2, roughness: 0.12 });
+            const blueMat = new T.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 0.6, roughness: 0.12 });
+            const centerMat = new T.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.12 });
+            const baseMat = new T.MeshStandardMaterial({ color: 0x181b20, roughness: 0.5 });
+            addBox(T, wrap, bodyW * 0.60, 0.032, 0.22, baseMat, 0, roofTopY + 0.015, 0.08);
+            addBox(T, wrap, bodyW * 0.24, 0.085, 0.20, redMat, -bodyW * 0.19, roofTopY + 0.06, 0.08);
+            addBox(T, wrap, bodyW * 0.24, 0.085, 0.20, blueMat, bodyW * 0.19, roofTopY + 0.06, 0.08);
+            addBox(T, wrap, bodyW * 0.12, 0.08, 0.18, centerMat, 0, roofTopY + 0.06, 0.08);
+            group.userData.policeLights = { redMat, blueMat, centerMat };
+          }
+        } else if (safeSpec.id === 'tw_taxi' && !cfg.isDedicatedBlender) {
           const taxiMat = new T.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfbbf24, emissiveIntensity: 1.8, roughness: 0.2 });
           addBox(T, wrap, 0.48, 0.14, 0.22, taxiMat, 0, roofTopY + 0.06, -0.05);
         }
@@ -2331,8 +2368,9 @@
         group.add(wrap);
         group.userData.glbLoaded = true;
         group.userData.glbPack = packKey;
+        group.userData.glbPaintMats = glbPaintMats;
         group.userData.suspensionBody = wrap;
-    group.userData.suspensionIncludesWheels = true;
+        group.userData.suspensionIncludesWheels = true;
         if (glbWheels.length) group.userData.wheelSpinners = glbWheels;
         if (glbTailMats.length) group.userData.glbTailMats = glbTailMats;
       } catch (_) {}
@@ -2619,7 +2657,9 @@
 
   const api = {
     EXTRA_TAIWAN_VEHICLES,
+    BLENDER_44_VEHICLE_IDS,
     buildDetailedVehicle,
+    attachGlbSupercarUpgrade,
     updateVehicleEffects,
     buildTrafficVariant
   };
