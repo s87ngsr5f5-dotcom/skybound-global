@@ -229,3 +229,7 @@ Each column is one 12-second sample after a 4.5-second warmup with C152, satelli
 The same shader preparation now covers the N1 elevated freeway and Taipei landmark group. A replacement freeway group waits for its shader programs while the previous group remains visible. The latest viewer location prevents a superseded group from replacing the active one. Landmark collision is installed at the visible model elevation when the group is shown.
 
 The C152 satellite-quality Songshan check loaded the close model, Taipei landmarks, and a 17-mesh N1 group on both runs. The longest main-thread task following launch was 1.62 s and 2.06 s, compared with 3.06 s in the prior build. Neither trace showed a long first-draw wait on the N1 and landmark materials. The remaining longest tasks include a first-draw wait for the general Taiwan road network. Warmed frame medians were 66.6 ms in both repeats against 49.9 ms in the prior run, so the samples show a reduction in the startup hitch and a higher warmed frame interval on these trials. Verify on other routes and devices.
+
+### Cessna 152 inboard flaps
+
+The inboard flap span was traced from Cessna Model 152 POH Figure 1-1. The neutral model measured 85.99% side, 93.14% plan and 78.67% front silhouette overlap. The Edge isolated model rendered in 18 draw calls with 4,406 triangles. The simulator maps its two deployed detents to 10° and 30°.

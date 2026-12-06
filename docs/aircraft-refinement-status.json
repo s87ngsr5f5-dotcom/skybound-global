@@ -12,7 +12,7 @@
     },
     "model": "Blender Cessna 172S 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "Cessna POH Figure 1-1 projected outline IoU: 84.76% side, 95.28% top, 68.81% front. Export measured 8.2804 m length, 10.9982 m wingspan, 2.7178 m height, 3.4544 m horizontal tail, 1.651 m wheelbase, and 1.9304 m propeller sweep. Edge tested GLB near, procedural distance fallback, fixed gear, and engine-driven propeller rotation.",
+    "verification": "Cessna POH Figure 1-1 projected outline IoU: 85.05% side, 95.61% top, 78.59% front. Export measured 8.2804 m length, 10.9982 m wingspan, 2.7178 m height, 3.4544 m horizontal tail, 1.651 m wheelbase, and 1.9304 m propeller sweep. The revised wing root and forward cabin preserve export dimensions. Local Edge verified planform=5 near GLB, procedural distance fallback, propeller start/stop, and both 30-degree flaps with visible fixed gear in landing practice.",
     "pending": [
       "remaining front-view wing/strut and body contour differences",
       "close inspection of glazing, cowling, paint and propeller blade profile",
@@ -342,7 +342,7 @@
     },
     "model": "程序模型 · 待逐型精修",
     "cockpit": "共用通用座艙",
-    "verification": "model builds and hangar renders; not a completed fidelity acceptance",
+    "verification": "model builds and hangar renders; not a completed fidelity acceptance GLB propeller-axis separation adjusted from 3.21524 m to 3.20000 m, compared with Tecnam AFM Fig. 1 (https://c3p.pf/wp-content/uploads/2023/11/P2006T-AFM-4ed-Rev9.pdf#page=16).",
     "pending": [
       "reference silhouette review",
       "dedicated cockpit review",
@@ -363,7 +363,7 @@
     },
     "model": "Blender Cessna 152 外形校正",
     "cockpit": "共用通用座艙",
-    "verification": "Cessna Model 152 POH Figure 1-1 outline IoU: 85.98% side, 93.03% top, 78.46% front. Verified 7.3406 m length, 10.16 m strobe wingspan, 2.5908 m height, 3.048 m tailplane, 1.4732 m wheelbase, 2.31833 m measured main track, and 1.7526 m propeller sweep. Edge verified near GLB and far fallback, propeller rotation, and all three tires visible in a desktop flight.",
+    "verification": "Cessna Model 152 POH Figure 1-1 outline IoU: 85.99% side, 93.14% top, 78.67% front. Verified 7.3406 m length, 10.16 m strobe wingspan, 2.5908 m height, 3.048 m tailplane, 1.4732 m wheelbase, 2.31833 m measured main track, and 1.7526 m propeller sweep. Edge verified near GLB and far fallback, propeller rotation, and all three tires visible in a desktop flight. Local planform=3 landing practice retained the detailed model and fixed gear with both flaps at 30 degrees.",
     "pending": [
       "remaining cabin, wingtips and landing gear silhouette differences",
       "close inspection of glazing, cowling, paint and blade shape",

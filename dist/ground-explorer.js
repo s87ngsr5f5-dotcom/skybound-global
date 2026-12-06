@@ -661,9 +661,27 @@ window.SkyboundGroundExplorer = (() => {
     return g;
   }
 
-  // Unified road/terrain surface query (中山高 + 台灣省道/林道/NLSC路網 + 開放山野地形)
+  // Unified road/terrain surface query (大園試車場 + 中山高 + 台灣省道/林道/NLSC路網 + 實景地標 + 開放山野地形)
   function getSurfaceInfo(x, z) {
     const baseG = ctx ? ctx.renderedGround(x, z) : 0;
+    const pgHit = (typeof window !== 'undefined' && window.SkyboundProvingGround?.sampleSurface?.(x, z)) || null;
+    if (pgHit && pgHit.onRoad) {
+      const deckY = Math.max(baseG, pgHit.deckY);
+      return {
+        onRoad: true,
+        deckY,
+        groundY: baseG,
+        elevatedH: Math.max(0, deckY - baseG),
+        halfW: pgHit.halfW || 7.25,
+        lateral: pgHit.lateral || 0,
+        seg: null,
+        surfaceType: 'asphalt',
+        gripMul: pgHit.gripMul || 1.06,
+        roadName: pgHit.roadName || '桃園大園封閉試車場',
+        isN1: false,
+        isProvingGround: true
+      };
+    }
     const n1Hit = (typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.sampleRoadSurface?.(x, z)) || null;
     const twHit = (typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.sampleRoadSurface?.(x, z)) || null;
 
@@ -736,6 +754,69 @@ window.SkyboundGroundExplorer = (() => {
       roadName: '',
       isN1: false,
     };
+  }
+
+  // Real 3D Raycast Ground Floor Guard: prevents tires from ever sinking beneath visible road/track/terrain meshes
+  let groundRaycaster = null;
+  let groundRayOrigin = null;
+  let groundRayDown = null;
+  let lastRaySampleX = NaN;
+  let lastRaySampleZ = NaN;
+  let lastRayFloorY = -Infinity;
+
+  function sampleRenderedMeshFloorY(x, z, approxY) {
+    if (!ctx?.scene || typeof THREE === 'undefined' || typeof THREE.Raycaster !== 'function') return approxY;
+    if (Math.hypot(x - lastRaySampleX, z - lastRaySampleZ) < 0.35 && Number.isFinite(lastRayFloorY)) {
+      return lastRayFloorY;
+    }
+    try {
+      if (!groundRaycaster) {
+        groundRaycaster = new THREE.Raycaster();
+        groundRayOrigin = new THREE.Vector3();
+        groundRayDown = new THREE.Vector3(0, -1, 0);
+      }
+      const startY = approxY + 2.4;
+      groundRayOrigin.set(x, startY, z);
+      groundRaycaster.set(groundRayOrigin, groundRayDown);
+      groundRaycaster.near = 0.05;
+      groundRaycaster.far = 4.6;
+
+      const targets = [];
+      const sceneChildren = ctx.scene.children || [];
+      for (let i = 0; i < sceneChildren.length; i++) {
+        const obj = sceneChildren[i];
+        if (!obj || !obj.visible || obj === carMesh || obj === walkerMesh) continue;
+        const nm = String(obj.name || '');
+        if (/car|vehicle|traffic|tree|cloud|sky|plane|aircraft|fx|smoke/i.test(nm)) continue;
+        if (obj.userData?.isRoadSurface || /ProvingGround|Freeway|Road|Terrain|Ground|Pavement|City|Airport|Landmark/i.test(nm) || obj.isMesh) {
+          targets.push(obj);
+        }
+      }
+      let bestY = approxY;
+      if (targets.length > 0) {
+        const hits = groundRaycaster.intersectObjects(targets, true);
+        for (let i = 0; i < hits.length; i++) {
+          const h = hits[i];
+          if (!h || !h.point) continue;
+          // Ignore vertical walls / steep sides (require upward-facing road/ground normal)
+          if (h.face && h.face.normal && h.object?.matrixWorld) {
+            const worldNy = h.face.normal.y;
+            if (Math.abs(worldNy) < 0.45 && !h.object.userData?.isRoadSurface) continue;
+          }
+          const hy = h.point.y;
+          // Only accept surfaces within reasonable road/curb band [-0.6m, +1.4m] around approxY
+          if (hy >= approxY - 0.6 && hy <= approxY + 1.4 && hy > bestY) {
+            bestY = hy;
+          }
+        }
+      }
+      lastRaySampleX = x;
+      lastRaySampleZ = z;
+      lastRayFloorY = bestY;
+      return bestY;
+    } catch (_) {
+      return approxY;
+    }
   }
 
   function getSurfaceY(x, z) {
@@ -909,6 +990,7 @@ window.SkyboundGroundExplorer = (() => {
         originX: snapped.x,
         originY: getSurfaceInfo(snapped.x, snapped.z).deckY,
         originZ: snapped.z,
+        sampleGround: (gx, gz) => (ctx ? ctx.renderedGround(gx, gz) : 0),
         carId,
         onRetry: () => teleportToSpot('dayuan_proving_ground')
       });
@@ -924,9 +1006,11 @@ window.SkyboundGroundExplorer = (() => {
 
     // Refresh road deck centered on snapped lane position so elevations & ribbons match 1:1
     refreshLocalHighwayDeck(car.x, car.z);
+    lastRaySampleX = NaN;
     const postSurf = getSurfaceInfo(car.x, car.z);
-    car.y = postSurf.deckY + 0.05;
-    resetSuspension(postSurf.deckY);
+    const safeFloorY = sampleRenderedMeshFloorY(car.x, car.z, postSurf.deckY);
+    car.y = Math.max(postSurf.deckY, safeFloorY) + 0.04;
+    resetSuspension(car.y);
     walker.x = spot.isLandmark ? car.x : (car.x + 3.2);
     walker.z = car.z;
     walker.y = getWalkFloorY(walker.x, walker.z);
@@ -986,10 +1070,34 @@ window.SkyboundGroundExplorer = (() => {
     termBtn.hidden = Math.hypot(x - ap.x, z - ap.z) > 2500;
   }
 
+  function dismissConflictingFlightOverlays() {
+    if (typeof document === 'undefined') return;
+    // Close 3D Hangar panel if still open when transitioning directly into Driving / Walking
+    const exitInsp = document.getElementById('exitInspection');
+    const hc = document.getElementById('hangarControls');
+    if ((exitInsp && !exitInsp.hidden) || (hc && !hc.hidden) || document.body?.classList?.contains('hangar-active')) {
+      exitInsp?.click?.();
+      document.body?.classList?.remove('hangar-active');
+    }
+    for (const id of ['hangar', 'hangarControls', 'exitInspection', 'hangarTopDock', 'hangarPanel', 'ow20HangarPanel', 'skyboundTutorialCard', 'skyboundTutorialOverlay', 'tutPanel', 'tutorialPanel']) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden) el.hidden = true;
+    }
+    // Pause/stop active flight tutorial so Stage 1 card never covers driving HUD / proving ground HUD
+    try {
+      if (window.SkyboundTutorial?.isActive?.() || document.getElementById('skyboundTutorialCard')) {
+        window.SkyboundTutorial?.stop?.();
+      }
+    } catch (_) {}
+  }
+
   function setMode(nextMode) {
     if (!ctx) return;
     const prev = mode;
     mode = nextMode;
+    if (mode === 'drive' || mode === 'walk') {
+      dismissConflictingFlightOverlays();
+    }
     const ap = ctx.getCurrentAirport?.();
     if (ap && window.SkyboundAirportInterior) {
       window.SkyboundAirportInterior.ensureForAirport(ctx.scene, ap, ctx.renderedGround);
@@ -1610,8 +1718,9 @@ window.SkyboundGroundExplorer = (() => {
     const postRearR = getSurfaceY(car.x - fx2 * halfWB - fz2 * halfTR, car.z - fz2 * halfWB + fx2 * halfTR);
     const postFront = (postFrontL + postFrontR) * 0.5;
     const postRight = (postFrontR + postRearR) * 0.5;
-    const wheelMaxFloor = Math.max(postCenter, postFrontL - 0.12, postFrontR - 0.12, postRearL - 0.12, postRearR - 0.12);
-    car.y = wheelMaxFloor + 0.05;
+    const wheelMaxFloor = Math.max(postCenter, postFrontL, postFrontR, postRearL, postRearR);
+    const meshFloorY = sampleRenderedMeshFloorY(car.x, car.z, wheelMaxFloor);
+    car.y = Math.max(wheelMaxFloor, meshFloorY) + 0.03;
 
     const roughAmp = postSurf.surfaceType === 'offroad' ? 0.105
       : postSurf.surfaceType === 'gravel_offroad' ? 0.062
@@ -1676,7 +1785,7 @@ window.SkyboundGroundExplorer = (() => {
     // Update 3D car mesh + detailed vehicle effects (police strobes, brake glow, rotor heat, suspension bounce)
     car.wheelSpin += (car.speed / 0.35) * dt;
     if (carMesh) {
-      const fallbackBounce = carMesh.userData?.suspensionBody ? 0 : car.bounceY * 0.5;
+      const fallbackBounce = carMesh.userData?.suspensionBody ? 0 : Math.max(0, car.bounceY * 0.45);
       carMesh.position.set(car.x, car.y + fallbackBounce, car.z);
       carMesh.rotation.order = 'YXZ';
       carMesh.rotation.y = car.heading;
@@ -1737,24 +1846,28 @@ window.SkyboundGroundExplorer = (() => {
       // View 2: Hood / Cockpit racing view
       cam.position.set(car.x + fx2 * 0.35 + vibeX, car.y + spec.height * 0.86 + vibeY, car.z + fz2 * 0.35);
       cam.lookAt(car.x + fx2 * 35, car.y + spec.height * 0.78 + Math.sin(car.pitch) * 35, car.z + fz2 * 35);
+    } else if (car.camView === 3) {
+      // View 3: Low front bumper road-level speed view
+      cam.position.set(car.x + fx2 * (spec.length * 0.48) + vibeX, car.y + 0.62 + vibeY, car.z + fz2 * (spec.length * 0.48));
+      cam.lookAt(car.x + fx2 * 40, car.y + 0.58 + Math.sin(car.pitch) * 40, car.z + fz2 * 40);
     } else {
-      // View 0 = GTA Low Chase (hero cinematic angle), View 1 = Classic Chase (wider freeway view)
+      // View 0 = Balanced Hero Chase (full car + all 4 tires on road visible), View 1 = Wide Classic Chase
       const isLowChase = car.camView === 0;
       if (!input.dragLook) input.orbitYaw *= Math.exp(-dt * 4.5);
       const camYaw = car.heading + input.orbitYaw + car.camLagYaw;
       const cfx = -Math.sin(camYaw), cfz = -Math.cos(camYaw);
-      const baseDist = (spec.style === 'bus' ? 12.6 : (isLowChase ? 6.1 : 7.8)) + Math.min(isLowChase ? 2.0 : 2.6, speedAbs * 0.036);
+      const baseDist = (spec.style === 'bus' ? 13.4 : (isLowChase ? 7.4 : 9.4)) + Math.min(isLowChase ? 1.8 : 2.4, speedAbs * 0.032);
       const backGroundY = ctx.renderedGround(car.x - cfx * baseDist, car.z - cfz * baseDist);
-      const dist = backGroundY > car.y + 2.8 ? baseDist * 0.72 : baseDist;
+      const dist = backGroundY > car.y + 2.8 ? baseDist * 0.78 : baseDist;
       const nearBackGroundY = dist === baseDist ? backGroundY : ctx.renderedGround(car.x - cfx * dist, car.z - cfz * dist);
-      const baseHeight = spec.style === 'bus' ? 3.5 : (isLowChase ? 1.55 : 2.25);
-      const idealCamY = car.y + baseHeight + Math.sin(input.orbitPitch) * dist * (isLowChase ? 0.38 : 0.56);
-      const camY = Math.min(car.y + 4.8, Math.max(nearBackGroundY + 0.95, idealCamY)) + vibeY;
+      const baseHeight = spec.style === 'bus' ? 3.8 : (isLowChase ? 2.15 : 2.75);
+      const idealCamY = car.y + baseHeight + Math.sin(input.orbitPitch) * dist * (isLowChase ? 0.38 : 0.52);
+      const camY = Math.min(car.y + 5.2, Math.max(nearBackGroundY + 1.15, idealCamY)) + vibeY;
       // Apex look-ahead into the corner
       const rxCam = Math.cos(car.heading), rzCam = -Math.sin(car.heading);
-      const apexShift = -car.latG * (isLowChase ? 1.05 : 0.65);
+      const apexShift = -car.latG * (isLowChase ? 0.85 : 0.55);
       cam.position.set(car.x - cfx * dist + vibeX, camY, car.z - cfz * dist);
-      cam.lookAt(car.x + fx2 * 5.2 + rxCam * apexShift, car.y + (isLowChase ? 0.62 : 0.48), car.z + fz2 * 5.2 + rzCam * apexShift);
+      cam.lookAt(car.x + fx2 * 5.6 + rxCam * apexShift, car.y + (isLowChase ? 0.88 : 0.72), car.z + fz2 * 5.6 + rzCam * apexShift);
     }
 
     // Update real multi-cylinder Web Audio engine sound (RPM, gear-shift pop/BOV, tire squeal)

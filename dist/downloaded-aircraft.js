@@ -71,8 +71,8 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
       data.checkedBlenderAsset=true;
       getSkyboundGlbManifest().then(manifest=>{
         if(manifest.aircraft?.includes(profile.id)){
-          const profileRevision=profile.id==='c182'?'&planform=4':['c172s','c152'].includes(profile.id)?'&planform=2':
-            ['f35a','pc12','c208'].includes(profile.id)?'&planform=1':'';
+          const profileRevision=profile.id==='c172s'?'&planform=5':profile.id==='c182'?'&planform=4':profile.id==='c152'?'&planform=3':
+            ['f35a','pc12','c208','p2006t'].includes(profile.id)?'&planform=1':'';
           data.blenderAsset={file:'aircraft/'+profile.id+'.glb?materials=123&widebody=124&neo=128&cfm56=129&cf6=130&a340=132&footprint=145&a330=149&bcf=150&pf=152&rb211=153&e2=156&trent800=168&n1=169&nacelle=173&a223=174&cargo=175'+profileRevision,generated:true,integratedGear:true};
         }
       });
@@ -126,6 +126,7 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
       data.downloaded=object;
       data.downloadGear=[];
       data.downloadRotors=[];
+      data.downloadFlaps=[airframe.getObjectByName("Flap_L"),airframe.getObjectByName("Flap_R")].filter(Boolean);
       if(asset.generated&&(data.f14HighDef||data.fa18HighDef)){
         const left=airframe.getObjectByName('Wing_Fold_Outer_L');
         const right=airframe.getObjectByName('Wing_Fold_Outer_R');
@@ -238,7 +239,7 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
     }
     // The traffic models have no moving flaps or boarding door geometry.
     const exteriorView=!['cockpit','panel','night','cabin','cargoDoor','mechanism'].includes(inspection);
-    const movingSurfaces=flight&&(flight.flaps||flight.airBrake||flight.spoilers||flight.noseOpen||flight.sideOpen||flight.service);
+    const movingSurfaces=flight&&((flight.flaps&&data.downloadFlaps.length!==2)||flight.airBrake||flight.spoilers||flight.noseOpen||flight.sideOpen||flight.service);
     let useExternal=asset.generated
       ? showCloseExterior && exteriorView && !livery && !movingSurfaces
       : asset.integratedGear||(!livery&&!flight?.flaps&&!(flight?.ground&&flight.service));
@@ -252,6 +253,9 @@ function updateDownloadedAircraft(model,profile,flight,livery,anisotropy,inspect
     }
     data.downloaded.visible=useExternal;
     data.downloadLegacy.visible=!useExternal;
+    // The simulator exposes two deployed settings for these trainers.
+    const flapAngle=flight?.flaps>=2?Math.PI/6:flight?.flaps?Math.PI/18:0;
+    for(const flap of data.downloadFlaps)flap.rotation.x=flapAngle;
     for(const part of data.downloadGear)part.visible=!flight||profile.retract===false||flight.gear!==false;
     if(asset.generated&&useExternal&&flight&&!rotorsPaused){
       for(const {part,axis,engine} of data.downloadRotors){

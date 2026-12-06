@@ -165,9 +165,41 @@
     scene: null,
     hudEl: null,
     settlementEl: null,
+    segments: [],
     onRetryCallback: null,
     onExitCallback: null
   };
+
+  function sampleSurface(worldX, worldZ) {
+    if (!runtime.tracker || !runtime.tracker.active || !runtime.segments.length) return null;
+    const halfW = TRACK_CONFIG.trackWidthM * 0.5 + 1.4;
+    let best = null;
+    let bestDistSq = Infinity;
+    for (const seg of runtime.segments) {
+      const vx = seg.bx - seg.ax;
+      const vz = seg.bz - seg.az;
+      const lenSq = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((worldX - seg.ax) * vx + (worldZ - seg.az) * vz) / lenSq));
+      const px = seg.ax + vx * t;
+      const pz = seg.az + vz * t;
+      const dx = worldX - px;
+      const dz = worldZ - pz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq <= halfW * halfW && dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = {
+          onRoad: true,
+          deckY: seg.topY,
+          lateral: Math.sqrt(dSq),
+          halfW: TRACK_CONFIG.trackWidthM * 0.5,
+          surfaceType: 'asphalt',
+          gripMul: 1.06,
+          roadName: TRACK_CONFIG.name
+        };
+      }
+    }
+    return best;
+  }
 
   function formatMs(ms) {
     if (!Number.isFinite(ms)) return '--:--.--';
@@ -177,15 +209,47 @@
     return `${String(mins).padStart(2, '0')}:${secs}`;
   }
 
-  function mountTrack3D(THREE, scene, originX, originY, originZ) {
+  function mountTrack3D(THREE, scene, originX, originY, originZ, sampleGroundFn) {
     unmountTrack3D();
     if (!THREE || !scene) return null;
 
     const group = new THREE.Group();
     group.name = 'DayuanProvingGround3D';
-    group.position.set(originX, originY + 0.08, originZ);
+    group.userData = { isRoadSurface: true };
 
-    const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.78, metalness: 0.05 });
+    // Crisp textured asphalt canvas with subtle grain and centerline/edge lines
+    let asphaltMap = null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx2d = c.getContext('2d');
+      ctx2d.fillStyle = '#262d36';
+      ctx2d.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 1800; i++) {
+        const g = 34 + ((i * 37) % 24);
+        ctx2d.fillStyle = `rgb(${g},${g + 3},${g + 7})`;
+        ctx2d.fillRect((i * 73) % 256, (i * 139) % 256, 2, 2);
+      }
+      // Crisp white shoulder lines + dashed yellow centerline
+      ctx2d.fillStyle = '#e5edf7';
+      ctx2d.fillRect(10, 0, 6, 256);
+      ctx2d.fillRect(240, 0, 6, 256);
+      ctx2d.fillStyle = '#f2b658';
+      ctx2d.fillRect(125, 18, 6, 92);
+      ctx2d.fillRect(125, 146, 6, 92);
+      asphaltMap = new THREE.CanvasTexture(c);
+      asphaltMap.wrapS = THREE.RepeatWrapping;
+      asphaltMap.wrapT = THREE.RepeatWrapping;
+      asphaltMap.repeat.set(1, 10);
+      if (THREE.SRGBColorSpace) asphaltMap.colorSpace = THREE.SRGBColorSpace;
+    } catch (_) {}
+
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: asphaltMap,
+      roughness: 0.72,
+      metalness: 0.06
+    });
     const kerbRed = new THREE.MeshStandardMaterial({ color: 0xd33b3b, roughness: 0.72, metalness: 0.05 });
     const kerbWhite = new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.72, metalness: 0.05 });
     const gantryMat = new THREE.MeshStandardMaterial({ color: 0x1c2c3e, roughness: 0.45, metalness: 0.55 });
@@ -193,22 +257,41 @@
 
     const pts = TRACK_CONFIG.waypoints;
     const width = TRACK_CONFIG.trackWidthM;
+    const deckThickness = 0.36;
+    runtime.segments = [];
+
+    // Compute a safe uniform elevated slab baseline >= max terrain height around the loop so track never clips terrain
+    let maxLoopGround = originY;
+    if (typeof sampleGroundFn === 'function') {
+      for (const p of pts) {
+        const gy = sampleGroundFn(originX + p.x, originZ + p.z);
+        if (Number.isFinite(gy) && gy > maxLoopGround) maxLoopGround = gy;
+      }
+    }
+    const trackTopY = maxLoopGround + 0.32;
 
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const len = Math.hypot(dx, dz) + 2.5;
-      const mx = (a.x + b.x) * 0.5;
-      const mz = (a.z + b.z) * 0.5;
+      const ax = originX + a.x;
+      const az = originZ + a.z;
+      const bx = originX + b.x;
+      const bz = originZ + b.z;
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz) + 3.2;
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
       const angle = Math.atan2(dx, dz);
 
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, len), asphaltMat);
-      seg.position.set(mx, 0, mz);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(width, deckThickness, len), asphaltMat);
+      seg.position.set(mx, trackTopY - deckThickness * 0.5, mz);
       seg.rotation.y = angle;
       seg.receiveShadow = true;
+      seg.userData = { isRoadSurface: true };
       group.add(seg);
+
+      runtime.segments.push({ ax, az, bx, bz, topY: trackTopY });
 
       // Corner kerbs along both shoulders
       const kerbLen = Math.min(28, len * 0.45);
@@ -219,7 +302,7 @@
           new THREE.BoxGeometry(0.9, 0.22, kerbLen),
           (i + (side > 0 ? 1 : 0)) % 2 === 0 ? kerbRed : kerbWhite
         );
-        kerb.position.set(mx + perpX, 0.04, mz + perpZ);
+        kerb.position.set(mx + perpX, trackTopY - 0.04, mz + perpZ);
         kerb.rotation.y = angle;
         group.add(kerb);
       }
@@ -229,14 +312,14 @@
     const startCp = TRACK_CONFIG.checkpoints[0];
     for (const sx of [-width * 0.56, width * 0.56]) {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.5, 0.8), gantryMat);
-      pillar.position.set(startCp.x + sx, 3.75, startCp.z);
+      pillar.position.set(originX + startCp.x + sx, trackTopY + 3.75, originZ + startCp.z);
       group.add(pillar);
     }
     const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(width + 2.4, 1.3, 0.9), gantryMat);
-    crossBeam.position.set(startCp.x, 7.2, startCp.z);
+    crossBeam.position.set(originX + startCp.x, trackTopY + 7.2, originZ + startCp.z);
     group.add(crossBeam);
     const strip = new THREE.Mesh(new THREE.BoxGeometry(width + 1.6, 0.35, 0.96), bannerMat);
-    strip.position.set(startCp.x, 7.2, startCp.z);
+    strip.position.set(originX + startCp.x, trackTopY + 7.2, originZ + startCp.z);
     group.add(strip);
 
     // Checkpoint pylons (CP1..CP3)
@@ -244,7 +327,7 @@
     for (let i = 1; i < TRACK_CONFIG.checkpoints.length; i++) {
       const cp = TRACK_CONFIG.checkpoints[i];
       const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 5.2, 10), cpMat);
-      pylon.position.set(cp.x + 8.5, 2.6, cp.z);
+      pylon.position.set(originX + cp.x + 8.5, trackTopY + 2.6, originZ + cp.z);
       group.add(pylon);
     }
 
@@ -260,6 +343,7 @@
     }
     runtime.meshGroup = null;
     runtime.scene = null;
+    runtime.segments = [];
     if (runtime.hudEl) runtime.hudEl.hidden = true;
     if (runtime.settlementEl) runtime.settlementEl.hidden = true;
   }
@@ -343,7 +427,7 @@
       carId: opts.carId || 'gt3rs'
     });
     if (opts.THREE && opts.scene) {
-      mountTrack3D(opts.THREE, opts.scene, opts.originX || 0, opts.originY || 0, opts.originZ || 0);
+      mountTrack3D(opts.THREE, opts.scene, opts.originX || 0, opts.originY || 0, opts.originZ || 0, opts.sampleGround);
     }
     renderHud();
     return runtime.tracker;
@@ -386,6 +470,7 @@
     stopSession,
     mountTrack3D,
     unmountTrack3D,
+    sampleSurface,
     getBestLap: (storage) => readPB(storage),
     getState: () => (runtime.tracker ? { ...runtime.tracker } : null)
   };

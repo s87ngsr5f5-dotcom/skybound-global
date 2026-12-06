@@ -3797,6 +3797,31 @@ def build_cessna_cabin_glass(mats, stations, prop_height, windscreen, panes):
     finalize_mesh_object("Windshield_Glass", glass, [mats.glass], smooth=False)
 
 
+def separate_inboard_flaps(wing, material, *, hinge_y, hinge_z, inner, outer):
+    # Split the trailing edge of the inboard wing without changing its neutral silhouette.
+    for axis, cut in [(0, x) for x in (-outer, -inner, inner, outer)] + [(1, hinge_y)]:
+        point, normal = Vector((0, 0, 0)), Vector((0, 0, 0))
+        point[axis], normal[axis] = cut, 1
+        bmesh.ops.bisect_plane(wing, geom=[*wing.verts, *wing.edges, *wing.faces],
+                              dist=1e-6, plane_co=point, plane_no=normal)
+    for side, suffix in ((-1, "L"), (1, "R")):
+        flap = bmesh.new()
+        faces = []
+        vertices = {}
+        for face in wing.faces:
+            center = face.calc_center_median()
+            if inner < side * center.x < outer and center.y < hinge_y:
+                faces.append(face)
+                for v in face.verts:
+                    if v not in vertices:
+                        vertices[v] = flap.verts.new((v.co.x, v.co.y - hinge_y, v.co.z - hinge_z))
+                flap.faces.new([vertices[v] for v in face.verts])
+        bmesh.ops.delete(wing, geom=faces, context="FACES")
+        bmesh.ops.holes_fill(flap, edges=[edge for edge in flap.edges if edge.is_boundary])
+        finalize_mesh_object("Flap_" + suffix, flap, [material], location=(0, hinge_y, hinge_z))
+    bmesh.ops.holes_fill(wing, edges=[edge for edge in wing.edges if edge.is_boundary])
+
+
 def build_c172s(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
     # Cessna 172S POH Fig. 1-1, normal ground attitude. Intermediate sections
     # are traced estimates; the dimensions called out in the POH are explicit.
@@ -3809,8 +3834,8 @@ def build_c172s(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         (3.80, .29, .42, .47, prop_height, "superellipse", 0),
         (3.52, .41, .48, .54, prop_height, "superellipse", 0),
         (2.58, .54, .55, .62, prop_height, "superellipse", 0),
-        (1.95, .59, .76, .68, prop_height, "superellipse", 0),
-        (1.32, .60, .69, .68, prop_height, "superellipse", 0),
+        (1.95, .59, .76, .79, prop_height, "superellipse", 0),
+        (1.32, .60, .69, .80, prop_height, "superellipse", 0),
         (.54, .55, .61, .68, prop_height, "superellipse", 0),
         (-.21, .44, .31, .65, prop_height, "superellipse", 0),
         (-1.42, .33, .33, .60, prop_height, "ellipse", 0),
@@ -3847,14 +3872,16 @@ def build_c172s(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             (half_span-.17, 1.17, 2.04, 1.81, .104, -.7),
             (half_span-.037, 1.06, 2.00, 1.81, .086, -.7),
         ], side=side, naca_camber=.021)
-        bm_add_cylinder(wing, (side*.49, 1.99, .665), (side*2.52, 1.20, 1.662),
+    separate_inboard_flaps(wing, mats.primary, hinge_y=.96, hinge_z=1.70, inner=.72, outer=2.54)
+    for side in (-1, 1):
+        bm_add_cylinder(wing, (side*.47, 1.99, .59), (side*2.52, 1.20, 1.662),
                         .047, .035, segments=10, mat_idx=1)
         add_nav_light(wing, (side*(half_span-.029), 1.78, 1.81), .029, 3 if side < 0 else 4)
         build_airfoil_wing(tail, [
-            (.015, 1.25, -2.30, 1.29, .09, 0),
-            (.26, 1.13, -2.44, 1.29, .085, 0),
-            (1.62, .85, -2.71, 1.29, .077, 0),
-            (GA_TAIL_SPANS["c172s"]*.5, .66, -2.82, 1.29, .051, 0),
+            (.015, 1.25, -2.30, 1.32, .09, 0),
+            (.26, 1.13, -2.44, 1.32, .085, 0),
+            (1.62, .85, -2.71, 1.32, .077, 0),
+            (GA_TAIL_SPANS["c172s"]*.5, .66, -2.82, 1.32, .051, 0),
         ], side=side, naca_camber=0)
     finalize_mesh_object("Wings", wing, [mats.primary, mats.secondary, mats.accent, mats.nav_red, mats.nav_green], smooth=True)
     finalize_mesh_object("Horizontal_Stabilizer", tail, [mats.secondary], smooth=True)
@@ -3934,6 +3961,9 @@ def build_c152(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
             (half_span-.14, 1.15, 1.93, 1.73, .097, -.7),
             (half_span-.035, 1.03, 1.88, 1.74, .084, -.7),
         ], side=side, naca_camber=.021)
+    # Inboard flap span follows the split visible in POH Figure 1-1.
+    separate_inboard_flaps(wing, mats.primary, hinge_y=.88, hinge_z=1.69, inner=.55, outer=2.17)
+    for side in (-1, 1):
         bm_add_cylinder(wing, (side*.40, 1.86, .72), (side*2.10, 1.24, 1.62),
                         .043, .032, segments=10, mat_idx=1)
         add_nav_light(wing, (side*(half_span-.026), 1.67, 1.74), .026, 3 if side < 0 else 4)
@@ -4225,6 +4255,10 @@ def build_ga_trainer(spec: Dict[str, Any], mats: MaterialLibrary) -> None:
         )
     else:
         nac_x = half_s * 0.28
+        if ac_id == "p2006t":
+            # Tecnam AFM Figure 1 places the propeller axes 3.20 m apart.
+            fit_x = spec.get("turbofan_radial_fit", (1.0, 1.0))[0]
+            nac_x = 1.60 / fit_x
         nac_r = fus_r * 0.42
         nac_len = L * 0.24
         prop_r = min(1.35, span * 0.085)
@@ -4583,7 +4617,7 @@ def build_and_export_aircraft(spec: Dict[str, Any], out_dir: Path) -> Path:
         # Helicopter span denotes a swept rotor diameter, independent of blade azimuth.
         fit_x, fit_y, fit_z = spec["span"] / dim_w, spec["length"] / dim_l, spec["height"] / dim_h
         calibrated_turbofan = spec["id"] in TURBOFAN_REFERENCES
-        if calibrated_turbofan or spec["id"] in GEAR_FOOTPRINTS:
+        if calibrated_turbofan or spec["id"] in GEAR_FOOTPRINTS or spec["id"] == "p2006t":
             # First-pass wing and tail extents set the scale independently of the engines.
             ground_z = -bpy.data.objects["Tires"].location.z
             clear_scene()

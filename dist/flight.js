@@ -4793,8 +4793,8 @@ function initialize(){
     basePixelRatio=perfProf?Math.min(devicePixelRatio,perfProf.effectivePixelRatioCap,ultra?Math.sqrt(6500000/(w*h)):4):
       (ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?1.5:1.75,Math.sqrt(6500000/(w*h))):
       Math.min(devicePixelRatio,scale,mobile?1.5:1.75));
-    if(hangarMode) basePixelRatio=Math.max(basePixelRatio,Math.min(devicePixelRatio,1.25));
-    basePixelRatio=Math.min(basePixelRatio,mobile?1.5:1.75);
+    if(hangarMode) basePixelRatio=Math.max(basePixelRatio,Math.min(devicePixelRatio,1.5));
+    basePixelRatio=Math.min(basePixelRatio,mobile?1.5:2.0);
     resolutionScale=1;
     window.SkyboundPerf?.setResolutionScale?.(resolutionScale);
     measuredFrameTime=measuredFrames=0;

@@ -2332,6 +2332,7 @@
         group.userData.glbLoaded = true;
         group.userData.glbPack = packKey;
         group.userData.suspensionBody = wrap;
+    group.userData.suspensionIncludesWheels = true;
         if (glbWheels.length) group.userData.wheelSpinners = glbWheels;
         if (glbTailMats.length) group.userData.glbTailMats = glbTailMats;
       } catch (_) {}
@@ -2422,11 +2423,12 @@
       }
     }
 
-    // 3. Suspension Body Pitch & Vertical Bounce
+    // 3. Suspension Body Pitch & Vertical Bounce (never push whole-vehicle GLB wheels below road deck)
     if (ud.suspensionBody) {
-      const clampedBounce = Math.max(-0.28, Math.min(0.28, bounceY || 0));
+      const minBounce = ud.suspensionIncludesWheels ? 0 : -0.045;
+      const clampedBounce = Math.max(minBounce, Math.min(0.22, bounceY || 0));
       ud.suspensionBody.position.y += (clampedBounce - ud.suspensionBody.position.y) * Math.min(1, safeDt * 14);
-      const targetPitch = (isBraking && absSpeed > 1.2) ? -0.032 : (absSpeed > 4 ? Math.min(0.012, absSpeed * 0.00035) : 0);
+      const targetPitch = (isBraking && absSpeed > 1.2) ? -0.022 : (absSpeed > 4 ? Math.min(0.010, absSpeed * 0.0003) : 0);
       ud.suspensionBody.rotation.x += (targetPitch - ud.suspensionBody.rotation.x) * Math.min(1, safeDt * 10);
     }
   }

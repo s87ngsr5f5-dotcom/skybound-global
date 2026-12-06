@@ -1566,6 +1566,7 @@
             <span class="ow20-career-pill" id="ow20CareerChip">Open World Flight</span>
             <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnSettings">${ICONS.sliders} 設定</button>
             <button type="button" class="ow20-btn ow20-btn-ghost" id="hqTopLegacyBtn">舊版介面</button>
+            <button type="button" class="ow20-btn ow20-btn-accent" id="hqDownloadDesktopBtn">⬇ 下載電腦版</button>
           </div>
         </div>
         <div class="hq-body">
@@ -1644,6 +1645,7 @@
 
       byId('ow20BtnSettings')?.addEventListener('click', () => openDrawer('settings'));
       byId('hqTopLegacyBtn')?.addEventListener('click', () => setLegacyUi(true));
+      byId('hqDownloadDesktopBtn')?.addEventListener('click', () => root.SkyboundDesktopApp?.openModal?.());
     }
 
     setLegacyUi(isLegacyUiRequested());

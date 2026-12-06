@@ -1330,6 +1330,10 @@ body.ow20-active:not(.flight-ui):not(.ow20-legacy-mode) #quickControls {
   display: none !important;
 }
 
+body.ow20-active.flight-ui #headerDownloadDesktopBtn {
+  display: none !important;
+}
+
 #ow20LegacySwitchBar {
   display: flex;
   align-items: center;
