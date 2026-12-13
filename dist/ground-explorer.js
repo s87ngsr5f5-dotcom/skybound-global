@@ -163,8 +163,10 @@ window.SkyboundGroundExplorer = (() => {
     { id: 'tw_n5_yilan', label: '🛣️ 國道5號 · 頭城/宜蘭平原段', lat: 24.8325, lon: 121.7920, hdg: 185, highway: '國道5號 蔣渭水高速公路' },
     { id: 'city_taipei101', label: '🏙️ 台北市 · 信義區 (台北101)', lat: 25.0339, lon: 121.5645, hdg: 90, highway: '台北市信義路五段' },
     { id: 'city_tokyo', label: '🏙️ 東京 · 澀谷 / 銀座大道', lat: 35.6712, lon: 139.7649, hdg: 35, highway: '東京都中央通' },
+    { id: 'city_london_centre', label: '🏙️ 倫敦 · 市中心', lat: 51.5074, lon: -0.1278, hdg: 0, highway: 'Central London' },
+    { id: 'city_paris_centre', label: '🏙️ 巴黎 · 西堤島周邊', lat: 48.8566, lon: 2.3522, hdg: 0, highway: 'Paris Centre' },
     { id: 'city_paris', label: '🏙️ 巴黎 · 香榭麗舍大道', lat: 48.8698, lon: 2.3075, hdg: 295, highway: 'Champs-Élysées' },
-    { id: 'city_nyc', label: '🏙️ 紐約 · 曼哈頓第五大道', lat: 40.7580, lon: -73.9855, hdg: 29, highway: 'Manhattan 5th Ave' },
+    { id: 'city_nyc', label: '🏙️ 紐約 · 曼哈頓第五大道', lat: 40.75822, lon: -73.97744, hdg: 29, highway: 'Manhattan 5th Ave' },
   ];
 
   const CAR_GROUPS = ['台灣日常街車', '台灣特色車輛', '中央山脈越野 4x4', '經典跑車與超跑'];
@@ -214,6 +216,16 @@ window.SkyboundGroundExplorer = (() => {
   let carMesh = null;
   let walkerMesh = null;
   let hudEl = null;
+  // 电影拍摄导演模式状态（默认关闭，对普通玩家零影响）
+  const cinemaState = {
+    mode: 'off', // 'off' | 'front34' | 'low_wheel' | 'orbit_drive' | 'flyby'
+    t: 0,
+    cruiseSpeedKmh: 0,
+    laneKeep: false,
+    cleanHud: false,
+    flybyPos: null,
+    sideSign: 1
+  };
   let modeBarEl = null;
   let roadPillEl = null;
   let touchPadEl = null;
@@ -460,6 +472,8 @@ window.SkyboundGroundExplorer = (() => {
     bobPhase: 0,
     thirdPerson: false,
   };
+
+  let pendingRoadSpawn = null;
 
   // Input state
   const input = {
@@ -741,6 +755,15 @@ window.SkyboundGroundExplorer = (() => {
         isLandmark: true,
       };
     }
+    const worldRoad = (typeof window !== 'undefined' && window.__SKYBOUND_WORLD_CITY?.findLoadedRoad?.(x, z));
+    if (worldRoad) {
+      const deckY = Math.max(baseG, worldRoad.deckY);
+      return {
+        ...worldRoad, onRoad: true, deckY, groundY: baseG,
+        elevatedH: deckY-baseG, seg: null, surfaceType: 'asphalt', gripMul: 1,
+        roadName: '城市道路', isN1: false
+      };
+    }
     return {
       onRoad: false,
       deckY: baseG,
@@ -942,13 +965,25 @@ window.SkyboundGroundExplorer = (() => {
         };
       }
     }
+    const worldRoad = (typeof window !== 'undefined' && window.__SKYBOUND_WORLD_CITY?.findLoadedRoad?.(tx, tz, searchRadiusM));
+    if (worldRoad) {
+      const diff = Math.atan2(Math.sin(worldRoad.hdg-thdg),Math.cos(worldRoad.hdg-thdg));
+      const hdg = Math.abs(diff) > Math.PI/2 ? worldRoad.hdg+Math.PI : worldRoad.hdg;
+      return {x:worldRoad.x,z:worldRoad.z,hdg};
+    }
     return { x: tx, z: tz, hdg: thdg };
   }
 
   function teleportToSpot(spotId) {
+    pendingRoadSpawn = null;
     syncExternalCatalogs();
     const spot = DRIVE_SPOTS.find((s) => s.id === spotId);
     if (!spot || !ctx) return;
+    if (mode === 'drive' && !spot.dynamic && !spot.isLandmark && !spot.provingGround &&
+        window.__SKYBOUND_WORLD_CITY?.inside?.(spot.lat, spot.lon)) {
+      window.SkyboundProvingGround?.stopSession?.();
+      return teleportToCoords({ ...spot, label: spot.highway || spot.label }, 90);
+    }
     let tx, tz, thdg;
     if (spot.dynamic) {
       const ap = ctx.getCurrentAirport?.();
@@ -1095,6 +1130,7 @@ window.SkyboundGroundExplorer = (() => {
     if (!ctx) return;
     const prev = mode;
     mode = nextMode;
+    if (mode !== 'drive') pendingRoadSpawn = null;
     if (mode === 'drive' || mode === 'walk') {
       dismissConflictingFlightOverlays();
     }
@@ -1554,6 +1590,23 @@ window.SkyboundGroundExplorer = (() => {
       if (hit && (!impact || hit.t < impact.t)) impact = { ...hit, otherDx, otherDz };
     }
 
+    const collision=window.BuildingCollision;
+    if(collision?.sweep && Number.isFinite(surf.deckY)){
+      const r=body.halfWidth;
+      const reach=Math.max(0,body.halfLength-r);
+      const count=Math.max(1,Math.ceil(2*reach/Math.max(.3,r)));
+      for(let i=0;i<=count;i++){
+        const along=reach*(2*i/count-1);
+        const x=car.x+along*body.fx, z=car.z+along*body.fz;
+        const hit=collision.sweep(x,surf.deckY+r,z,dx,0,dz,r);
+        if(!hit || (impact && impact.t<=hit.t))continue;
+        // Permit backing away if a building streamed in over the vehicle.
+        if(hit.t===0 && !collision.test(x+dx,surf.deckY+r,z+dz,r))continue;
+        const travel=Math.max(0,hit.t-r/Math.max(.01,Math.hypot(dx,dz)));
+        car.x+=dx*travel;car.z+=dz*travel;car.speed=0;
+        return getSurfaceInfo(car.x,car.z);
+      }
+    }
     if (!impact) {
       car.x += dx;
       car.z += dz;
@@ -1706,6 +1759,30 @@ window.SkyboundGroundExplorer = (() => {
       car.speed -= Math.sign(car.speed) * slipRatio * (isUnpaved ? 5.6 : 3.8) * dt;
     }
 
+    // 电影拍摄高速巡航与车道居中辅助（仅在 cinemaState 启用时生效）
+    if (cinemaState.cruiseSpeedKmh > 0) {
+      const targetMs = cinemaState.cruiseSpeedKmh / 3.6;
+      car.speed += (targetMs - car.speed) * Math.min(1, dt * 4.5);
+      if (cinemaState.laneKeep) {
+        const segHit = window.SkyboundTaiwanN1Freeway?.findNearestSegment?.(car.x, car.z, 80)
+          || window.SkyboundTaiwanRoads?.findNearestScenicSegment?.(car.x, car.z, 80);
+        if (segHit && Number.isFinite(segHit.heading)) {
+          let hDiff = segHit.heading - car.heading;
+          while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+          while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+          // 若方向与道路切线相反则对齐反向切线
+          if (Math.abs(hDiff) > Math.PI * 0.5) {
+            hDiff = hDiff > 0 ? hDiff - Math.PI : hDiff + Math.PI;
+          }
+          car.heading += hDiff * Math.min(1, dt * 4.8);
+          if (Number.isFinite(segHit.x) && Number.isFinite(segHit.z)) {
+            car.x += (segHit.x - car.x) * Math.min(0.35, dt * 2.4);
+            car.z += (segHit.z - car.z) * Math.min(0.35, dt * 2.4);
+          }
+        }
+      }
+    }
+
     // Move car in world XZ with subtle slip-angle feel at the limit (heading 0 = -Z forward)
     const slipAngle = Math.max(-0.14, Math.min(0.14, -Math.sign(turnRate) * slipRatio * (isUnpaved ? 0.13 : 0.065)));
     const travelHeading = car.heading + slipAngle;
@@ -1783,7 +1860,7 @@ window.SkyboundGroundExplorer = (() => {
     car.lonG += (Math.max(-2.0, Math.min(2.0, rawLonG)) - car.lonG) * Math.min(1, dt * 10);
 
     // Update 3D car mesh + detailed vehicle effects (police strobes, brake glow, rotor heat, suspension bounce)
-    car.wheelSpin += (car.speed / 0.35) * dt;
+    car.wheelSpin += (car.speed / (carMesh?.userData?.tyreRadius || 0.35)) * dt;
     if (carMesh) {
       const fallbackBounce = carMesh.userData?.suspensionBody ? 0 : Math.max(0, car.bounceY * 0.45);
       carMesh.position.set(car.x, car.y + fallbackBounce, car.z);
@@ -1842,7 +1919,55 @@ window.SkyboundGroundExplorer = (() => {
     const targetLagYaw = Math.max(-0.22, Math.min(0.22, -car.latG * 0.095));
     car.camLagYaw += (targetLagYaw - car.camLagYaw) * Math.min(1, dt * 5.2);
 
-    if (car.camView === 2) {
+    if (cinemaState.mode !== 'off') {
+      // 电影导演多机位外部运镜（front34 / low_wheel / orbit_drive / flyby）
+      cinemaState.t += dt;
+      const rxCam = Math.cos(car.heading), rzCam = -Math.sin(car.heading);
+      const s = cinemaState.sideSign || 1;
+      if (cinemaState.mode === 'front34') {
+        // 车头 45° 低机位逆向跟拍，背景高速倒退
+        const sway = Math.sin(cinemaState.t * 0.85) * 0.55;
+        const fwdD = 5.45;
+        const sideD = (2.65 + sway) * s;
+        const cx = car.x + fx2 * fwdD + rxCam * sideD;
+        const cz = car.z + fz2 * fwdD + rzCam * sideD;
+        const gY = Math.max(car.y, ctx.renderedGround(cx, cz));
+        cam.position.set(cx, gY + 1.12 + vibeY, cz);
+        cam.lookAt(car.x - fx2 * 0.6, car.y + 0.68, car.z - fz2 * 0.6);
+      } else if (cinemaState.mode === 'low_wheel') {
+        // 贴地轮拱侧面超低机位，拉满贴地速度感
+        const fwdD = 1.9 + Math.sin(cinemaState.t * 0.9) * 0.8;
+        const sideD = 2.55 * s;
+        const cx = car.x + fx2 * fwdD + rxCam * sideD;
+        const cz = car.z + fz2 * fwdD + rzCam * sideD;
+        const gY = Math.max(car.y, ctx.renderedGround(cx, cz));
+        cam.position.set(cx, gY + 0.68 + vibeY * 1.4, cz);
+        cam.lookAt(car.x - fx2 * 1.1, car.y + 0.52, car.z - fz2 * 1.1);
+      } else if (cinemaState.mode === 'orbit_drive') {
+        // 电影动态环绕大景跟拍（从斜前平滑绕至斜后高广角）
+        const ang = -0.85 * s + cinemaState.t * 0.42 * s;
+        const dist = 6.8 + Math.sin(cinemaState.t * 0.6) * 0.8;
+        const orbitYaw = car.heading + Math.PI + ang;
+        const ox = -Math.sin(orbitYaw), oz = -Math.cos(orbitYaw);
+        const cx = car.x - ox * dist;
+        const cz = car.z - oz * dist;
+        const gY = Math.max(car.y, ctx.renderedGround(cx, cz));
+        const h = 1.65 + Math.min(1.6, cinemaState.t * 0.25);
+        cam.position.set(cx, Math.max(car.y + h, gY + 1.1), cz);
+        cam.lookAt(car.x + fx2 * 1.6, car.y + 0.72, car.z + fz2 * 1.6);
+      } else if (cinemaState.mode === 'flyby') {
+        // 路边固定低机位高速呼啸而过 + 摇拍追踪
+        if (!cinemaState.flybyPos) {
+          const lead = Math.max(26, Math.min(62, speedAbs * 1.15));
+          const fxPos = car.x + fx2 * lead + rxCam * (3.6 * s);
+          const fzPos = car.z + fz2 * lead + rzCam * (3.6 * s);
+          const fgY = Math.max(car.y, ctx.renderedGround(fxPos, fzPos));
+          cinemaState.flybyPos = { x: fxPos, y: fgY + 1.18, z: fzPos };
+        }
+        cam.position.set(cinemaState.flybyPos.x, cinemaState.flybyPos.y, cinemaState.flybyPos.z);
+        cam.lookAt(car.x, car.y + 0.72, car.z);
+      }
+    } else if (car.camView === 2) {
       // View 2: Hood / Cockpit racing view
       cam.position.set(car.x + fx2 * 0.35 + vibeX, car.y + spec.height * 0.86 + vibeY, car.z + fz2 * 0.35);
       cam.lookAt(car.x + fx2 * 35, car.y + spec.height * 0.78 + Math.sin(car.pitch) * 35, car.z + fz2 * 35);
@@ -2064,7 +2189,8 @@ window.SkyboundGroundExplorer = (() => {
     }
   }
 
-  function teleportToCoords(target) {
+  function teleportToCoords(target, roadRadius = 45) {
+    pendingRoadSpawn = null;
     if (!ctx || !ctx.lonLatToWorld || !target) return false;
     const lat = Number(target.lat), lon = Number(target.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
@@ -2078,13 +2204,17 @@ window.SkyboundGroundExplorer = (() => {
 
     // Snap cleanly onto top continuous road deck if within 45m of N1 or scenic highway (unless targeting a landmark plaza)
     const inLandmarkPlaza = Boolean(target.isLandmark || (typeof window !== 'undefined' && window.SkyboundInteractiveLandmarks?.isInsideLandmark?.(tx, tz, 15)));
-    const snapped = inLandmarkPlaza ? { x: tx, z: tz, hdg: thdg } : snapSpawnToTopRoadDeck(tx, tz, thdg, false, 45);
+    const snapped = inLandmarkPlaza ? { x: tx, z: tz, hdg: thdg } : snapSpawnToTopRoadDeck(tx, tz, thdg, false, roadRadius);
     tx = snapped.x;
     tz = snapped.z;
     thdg = snapped.hdg;
     refreshLocalHighwayDeck(tx, tz);
 
     const postSurf = getSurfaceInfo(tx, tz);
+    if (!postSurf.onRoad && !inLandmarkPlaza && mode === 'drive' &&
+        window.__SKYBOUND_WORLD_CITY?.inside?.(lat, lon)) {
+      pendingRoadSpawn = { target: { ...target }, x: tx, z: tz, remaining: 20, roadRadius };
+    }
     car.x = tx;
     car.z = tz;
     car.y = postSurf.deckY + (postSurf.onRoad ? 0.05 : 0.18);
@@ -2297,6 +2427,16 @@ window.SkyboundGroundExplorer = (() => {
     if (drivePaused && mode === 'drive') return true;
     const clampedDt = Math.min(0.1, Math.max(0.001, dt || 0.016));
     if (mode === 'drive') {
+      if (pendingRoadSpawn) {
+        const spawn = pendingRoadSpawn;
+        spawn.remaining -= clampedDt;
+        if (spawn.remaining <= 0 || input.fwd || input.back || input.left || input.right ||
+            Math.hypot(car.x-spawn.x, car.z-spawn.z) > 1) {
+          pendingRoadSpawn = null;
+        } else if (window.__SKYBOUND_WORLD_CITY?.findLoadedRoad?.(spawn.x, spawn.z, spawn.roadRadius)) {
+          teleportToCoords(spawn.target, spawn.roadRadius);
+        }
+      }
       physicsAccum = Math.min(0.1, physicsAccum + clampedDt);
       let steps = 0;
       while (physicsAccum >= FIXED_DT && steps < 8) {
@@ -2333,6 +2473,33 @@ window.SkyboundGroundExplorer = (() => {
     getDrivingAssists: () => ({ ...drivingAssists }),
     setDrivingAssists: (patch) => Object.assign(drivingAssists, patch || {}),
     getInputSnapshot: () => ({ ...input }),
+    setCinemaCamera: (cfg = {}) => {
+      cinemaState.mode = cfg.mode || 'off';
+      cinemaState.t = 0;
+      cinemaState.flybyPos = null;
+      if (cfg.sideSign === -1 || cfg.sideSign === 1) cinemaState.sideSign = cfg.sideSign;
+    },
+    setCinemaCruise: (opts = {}) => {
+      cinemaState.cruiseSpeedKmh = Number(opts.speedKmh || 0);
+      cinemaState.laneKeep = Boolean(opts.laneKeep);
+      if (cinemaState.cruiseSpeedKmh > 0 && opts.instant) {
+        car.speed = cinemaState.cruiseSpeedKmh / 3.6;
+      }
+    },
+    setCleanHud: (hide) => {
+      cinemaState.cleanHud = Boolean(hide);
+      const disp = cinemaState.cleanHud ? 'none' : '';
+      if (hudEl) hudEl.style.display = disp;
+      document.querySelectorAll('#geHud, #pgHud, .pg-hud, #ow20Hud, #flightHud, .hud-panel, #provingGroundHud').forEach((el) => {
+        el.style.display = disp;
+      });
+    },
+    getCarTelemetry: () => ({
+      x: car.x, y: car.y, z: car.z,
+      speedKmh: Math.round(Math.abs(car.speed) * 3.6),
+      heading: car.heading,
+      roadLabel: car.roadLabel || ''
+    }),
     stepBrakeBeforeReverseRule,
     update,
   };

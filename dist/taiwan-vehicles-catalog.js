@@ -413,11 +413,11 @@
   function bodyPaintFinish(spec) {
     const utility = spec.offroad || spec.style === 'bus';
     return {
-      roughness: utility ? 0.32 : 0.14,
+      roughness: utility ? 0.36 : 0.21,
       metalness: utility ? 0.24 : 0.46,
       clearcoat: utility ? 0.62 : 1.0,
-      clearcoatRoughness: utility ? 0.18 : 0.04,
-      envMapIntensity: utility ? 1.15 : 1.75
+      clearcoatRoughness: utility ? 0.22 : 0.12,
+      envMapIntensity: utility ? 1.02 : 1.28
     };
   }
 
@@ -792,11 +792,13 @@
 
   function addTaillightPair(THREE, parent, xPos, yPos, zRear, wBox, hBox, mats, mode) {
     if (mode === '911_strip') {
-      addBox(THREE, parent, xPos * 1.55, 0.046, 0.030, mats.matteTrim, 0, yPos, zRear - 0.013);
-      addBox(THREE, parent, xPos * 1.53, 0.018, 0.024, mats.tail, 0, yPos + 0.006, zRear);
+      // 911 GT3 RS 立体熏黑贯通灯槽 + 双层发光 LED 灯带
+      addBox(THREE, parent, xPos * 1.68, 0.072, 0.046, mats.matteTrim, 0, yPos, zRear - 0.012);
+      addBox(THREE, parent, xPos * 1.62, 0.022, 0.032, mats.tail, 0, yPos + 0.008, zRear + 0.008);
+      addBox(THREE, parent, xPos * 1.24, 0.010, 0.028, mats.tail, 0, yPos - 0.014, zRear + 0.006);
       for (const sx of [-1, 1]) {
-        addBox(THREE, parent, wBox * 0.70, 0.060, 0.047, mats.matteTrim, sx * xPos * 0.98, yPos + 0.006, zRear - 0.061, 0, sx * 0.26);
-        addBox(THREE, parent, wBox * 0.68, 0.026, 0.03, mats.tail, sx * xPos * 0.98, yPos + 0.014, zRear - 0.034, 0, sx * 0.26);
+        addBox(THREE, parent, wBox * 0.78, 0.074, 0.056, mats.matteTrim, sx * xPos * 0.98, yPos + 0.004, zRear - 0.056, 0, sx * 0.24);
+        addBox(THREE, parent, wBox * 0.74, 0.030, 0.036, mats.tail, sx * xPos * 0.98, yPos + 0.012, zRear - 0.026, 0, sx * 0.24);
       }
       return;
     }
@@ -2209,7 +2211,7 @@
           loader.setDRACOLoader(sharedDracoLoader);
         }
         loader.load(
-          overridePath ? cfg.path + "?wheel=2" : cfg.path,
+          overridePath ? cfg.path + "?wheel=4" : cfg.path,
           (gltf) => resolve(gltf && gltf.scene ? gltf.scene : null),
           undefined,
           () => resolve(null)
@@ -2219,6 +2221,11 @@
       }
     });
     glbPackPromises.set(packKey, p);
+    p.then(template=>{
+      if(!template && glbPackPromises.get(packKey)===p)glbPackPromises.delete(packKey);
+      // Evict template references only. Active clones still share the geometry.
+      while(glbPackPromises.size>8)glbPackPromises.delete(glbPackPromises.keys().next().value);
+    });
     return p;
   }
 
@@ -2239,7 +2246,7 @@
     const p = loadGlbPackTemplate(T, packKey, isDedicatedBlender ? cfg.path : null);
     if (!p) return;
     p.then((template) => {
-      if (!template || !group) return;
+      if (!template || !group || group.userData?.retiredStudioCar) return;
       try {
         const model = template.clone(true);
         const liveHex = (group.userData && group.userData.livePaintColor) || safeSpec.color || 0xd50000;
@@ -2287,7 +2294,7 @@
                 glbPoliceMats.blueMat = mat;
               } else if (mName.includes('trim') || mName.includes('carbon') || mName.includes('body_accent')) {
                 if (!mName.includes('chrome')) mat.color.copy(accentColor);
-              } else if (mName.includes('glass') || mName.includes('vidro')) {
+              } else if ((mName.includes('glass') || mName.includes('vidro')) && !(cfg.tail && cfg.tail.test(mName))) {
                 mat.transparent = true;
                 mat.opacity = 0.68;
                 mat.roughness = 0.05;

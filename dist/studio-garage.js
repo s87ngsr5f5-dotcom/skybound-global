@@ -40,7 +40,7 @@
     carGroup: null,
     bodyMat: null,
     rafId: 0,
-    orbit: { yaw: 0.62, pitch: 0.24, distance: 6.2, targetY: 0.72 },
+    orbit: { yaw: 2.52, pitch: 0.18, distance: 6.35, targetY: 0.66 },
     dragging: false,
     lastX: 0,
     lastY: 0,
@@ -168,6 +168,12 @@
       }
       .sg-btn-primary { background: #F2B658; border-color: #F2B658; color: #080E18; font-weight: 700; }
       .sg-btn-accent { background: rgba(115,204,242,0.16); border-color: #73CCF2; color: #EDF3FA; }
+      @media (max-width: 540px) {
+        .sg-top {flex-wrap:wrap;gap:8px;padding:9px 12px;}
+        .sg-top-title {font-size:14px;}
+        .sg-top .sg-btn,.sg-bottom .sg-btn {font-size:12px;padding:0 9px;white-space:nowrap;}
+        .sg-viewport-hint {font-size:10px;}
+      }
       @media (max-width: 820px) {
         .sg-main { grid-template-columns: 1fr; grid-template-rows: 260px minmax(0, 1fr); }
         .sg-sidebar { border-left: 0; border-top: 1px solid #263549; }
@@ -343,7 +349,9 @@
           sideCool.rotation.y = Math.PI / 2;
           envScene.add(sideCool);
           const pmrem = new THREE.PMREMGenerator(renderer);
-          scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+          state.studioEnv = pmrem.fromScene(envScene, 0.04);
+          scene.environment = state.studioEnv.texture;
+          envScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
           pmrem.dispose();
         } catch (_) {}
       }
@@ -355,40 +363,43 @@
         120
       );
 
-      // 高级反光环氧影棚地板 + 展台光环
-      const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(18, 64),
-        new THREE.MeshStandardMaterial({ color: 0x1a2638, roughness: 0.28, metalness: 0.35, envMapIntensity: 1.25 })
-      );
-      floor.rotation.x = -Math.PI / 2;
+      // Seamless curved sweep with a broad rear pool of reflected light.
+      const profile=[new THREE.Vector2(.001,0),new THREE.Vector2(6,0)];
+      for(let n=1;n<=24;n++){
+        const a=n*Math.PI/48;
+        profile.push(new THREE.Vector2(6+3*Math.sin(a),3-3*Math.cos(a)));
+      }
+      profile.push(new THREE.Vector2(9,19));
+      const floor=new THREE.Mesh(new THREE.LatheGeometry(profile,96),
+        new THREE.MeshStandardMaterial({color:0x515964,roughness:.56,metalness:.08,side:THREE.DoubleSide,envMapIntensity:.48}));
       scene.add(floor);
-
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(3.15, 3.24, 72),
-        new THREE.MeshBasicMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.005;
-      scene.add(ring);
-
-      // 顶部柔光灯箱
-      const softbox = new THREE.Mesh(
-        new THREE.PlaneGeometry(7.8, 2.6),
-        new THREE.MeshBasicMaterial({ color: 0xf8fbff })
-      );
-      softbox.rotation.x = Math.PI / 2;
-      softbox.position.set(0, 5.4, 0);
-      scene.add(softbox);
-
+      const pool=new THREE.SpotLight(0xffead4,65,20,.89,.94,1.6);
+      pool.position.set(-2,5,0);pool.target.position.set(0,1,7);
+      scene.add(pool,pool.target);
+      state.contact=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
+        transparent:true,depthWrite:false,
+        vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:`varying vec2 st;
+        void main(){
+          vec2 p=abs(st*2.-1.);
+          float d=length(p*p);
+          float soft=1.-smoothstep(.18,.97,d);
+          float tire=1.-smoothstep(.01,.16,length((p-vec2(.61,.435))*vec2(1.,1.7)));
+          gl_FragColor=vec4(.006,.009,.015,min(.97,soft*.79+tire*.46));
+        }`
+      }));
+      state.contact.rotation.x=-Math.PI/2;
+      state.contact.position.y=.009;
+      scene.add(state.contact);
       // 商业汽车展厅三点布光
-      scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x263244, 1.15));
+      scene.add(new THREE.HemisphereLight(0xe4edff, 0x493e38, .85));
       const keyLight = new THREE.DirectionalLight(0xfff7ec, 2.25);
       keyLight.position.set(5.5, 8.2, 6.0);
       scene.add(keyLight);
-      const fillLight = new THREE.DirectionalLight(0x9bd2ff, 1.25);
+      const fillLight = new THREE.DirectionalLight(0xbad8ff, .64);
       fillLight.position.set(-6.5, 4.5, 4.0);
       scene.add(fillLight);
-      const rimLight = new THREE.DirectionalLight(0xffcf88, 1.15);
+      const rimLight = new THREE.DirectionalLight(0xffdfb5, 1.65);
       rimLight.position.set(0, 4.2, -7.5);
       scene.add(rimLight);
 
@@ -396,7 +407,7 @@
       viewportEl.appendChild(renderer.domElement);
       const hint = document.createElement('div');
       hint.className = 'sg-viewport-hint';
-      hint.textContent = '拖曳旋轉 · 滾輪／雙指縮放 · 攝影棚光柵預覽';
+      hint.textContent = '拖曳旋轉 · 雙指縮放 · 全螢幕時雙擊返回';
       viewportEl.appendChild(hint);
 
       state.renderer = renderer;
@@ -405,6 +416,14 @@
       state.use2DFallback = false;
 
       rebuildCar3D();
+      if(root.ResizeObserver){
+        state.resizeObserver=new ResizeObserver(()=>{
+          const w=viewportEl.clientWidth,h=viewportEl.clientHeight;
+          if(!w||!h||state.renderer!==renderer)return;
+          renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+        });
+        state.resizeObserver.observe(viewportEl);
+      }
       startStudioLoop();
     } catch (_) {
       state.use2DFallback = true;
@@ -435,7 +454,7 @@
       return;
     }
     if (state.carGroup) {
-      state.scene.remove(state.carGroup);
+      releaseStudioCar();
       state.carGroup = null;
     }
     state.carGroup = buildProceduralCarMesh(root.THREE, car, hex);
@@ -448,14 +467,18 @@
       });
     }
     state.scene.add(state.carGroup);
+    state.fitDone=false;
+    const size=new root.THREE.Box3().setFromObject(state.carGroup).getSize(new root.THREE.Vector3());
+    state.contact.scale.set(Math.max(1,size.x)*1.43,Math.max(2,size.z)*1.38,1);
   }
 
   function updateStudioCamera() {
     if (!state.camera) return;
     const { yaw, pitch, distance, targetY } = state.orbit;
-    const x = Math.sin(yaw) * Math.cos(pitch) * distance;
-    const y = targetY + Math.sin(pitch) * distance;
-    const z = Math.cos(yaw) * Math.cos(pitch) * distance;
+    const framing=Math.max(1,1.51/state.camera.aspect);
+    const x = Math.sin(yaw) * Math.cos(pitch) * distance*framing;
+    const y = targetY + Math.sin(pitch) * distance*framing;
+    const z = Math.cos(yaw) * Math.cos(pitch) * distance*framing;
     state.camera.position.set(x, Math.max(0.55, y), z);
     state.camera.lookAt(0, targetY, 0);
   }
@@ -464,6 +487,11 @@
     if (state.rafId) cancelAnimationFrame(state.rafId);
     const tick = () => {
       if (!state.open || !state.renderer || !state.scene || !state.camera) return;
+      if(!state.fitDone&&state.carGroup?.userData.glbLoaded){
+        const size=new root.THREE.Box3().setFromObject(state.carGroup.userData.suspensionBody,true).getSize(new root.THREE.Vector3());
+        state.contact.scale.set(size.x*1.41,size.z*1.35,1);
+        state.fitDone=true;
+      }
       if (!state.dragging) {
         state.orbit.yaw += 0.0022;
       }
@@ -474,11 +502,37 @@
     state.rafId = requestAnimationFrame(tick);
   }
 
+  function releaseStudioCar(){
+    if(!state.carGroup)return;
+    const group=state.carGroup;
+    group.userData.retiredStudioCar=true;
+    const resources=new Set();
+    for(const child of group.children){
+      const shared=child.name.startsWith('GLB_Vehicle_');
+      child.traverse(o=>{
+        if(!shared&&o.geometry)resources.add(o.geometry);
+        if(o.material)for(const m of [].concat(o.material))resources.add(m);
+      });
+    }
+    group.removeFromParent();
+    for(const resource of resources)resource.dispose?.();
+    state.carGroup=null;
+  }
   function disposeStudio3D() {
+    releaseStudioCar();
+    state.resizeObserver?.disconnect();
+    state.resizeObserver=null;
     if (state.rafId) {
       cancelAnimationFrame(state.rafId);
       state.rafId = 0;
     }
+    state.studioEnv?.dispose();
+    state.studioEnv=null;
+    state.scene?.traverse(o=>{
+      if(!o.isMesh||o.parent!==state.scene)return;
+      o.geometry?.dispose();o.material?.dispose?.();
+    });
+    state.contact=null;
     if (state.renderer) {
       try { state.renderer.dispose(); } catch (_) {}
       state.renderer = null;
@@ -573,8 +627,58 @@
   }
 
   function resetCamera() {
-    state.orbit = { yaw: 0.62, pitch: 0.24, distance: 6.2, targetY: 0.72 };
+    state.orbit = { yaw: 2.52, pitch: 0.18, distance: 6.35, targetY: 0.66 };
     updateStudioCamera();
+  }
+
+  function setCinemaStage(enabled) {
+    const modal = document.getElementById('skyboundStudioGarage');
+    const vp = document.getElementById('sgViewport');
+    if (!modal || !vp) return false;
+    const hide = Boolean(enabled);
+    state.cinema=hide;
+    vp.style.height=hide?'100vh':'';
+    modal.querySelector('.sg-shell').style.gridTemplateRows=hide?'1fr':'';
+    modal.querySelectorAll('.sg-top, .sg-sidebar, .sg-viewport-hint, .sg-bottom').forEach((el) => {
+      el.style.display = hide ? 'none' : '';
+    });
+    const shell = modal.querySelector('.sg-shell');
+    const body = modal.querySelector('.sg-main');
+    if (shell) {
+      shell.style.width = hide ? '100vw' : '';
+      shell.style.height = hide ? '100vh' : '';
+      shell.style.maxWidth = hide ? '100vw' : '';
+      shell.style.maxHeight = hide ? '100vh' : '';
+      shell.style.borderRadius = hide ? '0' : '';
+      shell.style.border = hide ? 'none' : '';
+    }
+    if (body) {
+      body.style.gridTemplateRows=hide?'1fr':'';
+      body.style.gridTemplateColumns = hide ? '1fr' : '';
+      body.style.height = hide ? '100%' : '';
+    }
+    if (state.renderer && state.camera) {
+      const w = hide ? window.innerWidth : (vp.clientWidth || 640);
+      const h = hide ? window.innerHeight : (vp.clientHeight || 420);
+      state.renderer.setSize(w, h, false);
+      state.camera.aspect = w / Math.max(1, h);
+      state.camera.updateProjectionMatrix();
+      updateStudioCamera();
+      state.renderer.render(state.scene, state.camera);
+    }
+    return true;
+  }
+
+  function setOrbit(patch = {}) {
+    if (Number.isFinite(patch.yaw)) state.orbit.yaw = patch.yaw;
+    if (Number.isFinite(patch.pitch)) state.orbit.pitch = patch.pitch;
+    if (Number.isFinite(patch.distance)) state.orbit.distance = patch.distance;
+    if (Number.isFinite(patch.targetY)) state.orbit.targetY = patch.targetY;
+    if (typeof patch.autoSpin === 'boolean') state.dragging = !patch.autoSpin;
+    updateStudioCamera();
+    if (state.renderer && state.scene && state.camera) {
+      state.renderer.render(state.scene, state.camera);
+    }
   }
 
   function ensureModal() {
@@ -596,6 +700,7 @@
             <span class="sg-badge" id="sgCarCounter">1 / 5</span>
           </div>
           <div style="display:flex;gap:8px;">
+            <button type="button" class="sg-btn" id="sgFilmBtn" title="雙擊畫面或按 Esc 返回">全螢幕攝影</button>
             <button type="button" class="sg-btn" id="sgResetCamBtn">重設鏡頭</button>
             <button type="button" class="sg-btn" id="sgCloseBtn">返回總部</button>
           </div>
@@ -626,6 +731,14 @@
       </div>`;
     document.body.appendChild(el);
 
+    document.getElementById('sgFilmBtn').onclick=()=>setCinemaStage(true);
+    const stage=el.querySelector('#sgViewport');
+    stage.addEventListener('dblclick',()=>{if(state.cinema)setCinemaStage(false);});
+    let tap=0;
+    stage.addEventListener('touchend',()=>{const now=performance.now();if(state.cinema&&tap&&now-tap<320)setCinemaStage(false);tap=now;});
+    window.addEventListener('keydown',e=>{
+      if(state.open&&state.cinema&&e.key==='Escape'){e.stopImmediatePropagation();setCinemaStage(false);}
+    },true);
     document.getElementById('sgCloseBtn')?.addEventListener('click', close);
     document.getElementById('sgResetCamBtn')?.addEventListener('click', resetCamera);
     document.getElementById('sgPrevBtn')?.addEventListener('click', () => selectCarByIndex(state.index - 1));
@@ -685,6 +798,7 @@
   }
 
   function close() {
+    if(state.cinema)setCinemaStage(false);
     state.open = false;
     disposeStudio3D();
     const modal = document.getElementById('skyboundStudioGarage');
@@ -705,6 +819,9 @@
     commitPaint,
     confirmUseCar,
     resetCamera,
+    setCinemaStage,
+    setOrbit,
+    getCanvas: () => state.renderer?.domElement || null,
     getState: () => ({
       open: state.open,
       car: getCurrentCar(),

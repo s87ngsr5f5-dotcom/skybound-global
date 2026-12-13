@@ -2013,17 +2013,17 @@
     if (!g) return null;
 
     if (shieldType === 'wuling') {
-      // Iconic 合歡山武嶺 3275m Alpine Monument Sign
-      g.fillStyle = '#4a3520';
+      // Iconic 合歡山武嶺 3275m Alpine Monument Sign（压暗深胡桃木底板防止雪山强光过曝）
+      g.fillStyle = '#26190e';
       g.fillRect(0, 0, 512, 192);
-      g.strokeStyle = '#e5d3b3';
+      g.strokeStyle = '#c4a472';
       g.lineWidth = 8;
       g.strokeRect(8, 8, 496, 176);
-      g.fillStyle = '#fef3c7';
+      g.fillStyle = '#f5e6c8';
       g.textAlign = 'center';
       g.font = 'bold 54px system-ui,"Noto Sans TC",sans-serif';
       g.fillText('武嶺 3275m', 256, 78);
-      g.fillStyle = '#fde047';
+      g.fillStyle = '#eab308';
       g.font = 'bold 26px system-ui,"Noto Sans TC",sans-serif';
       g.fillText('合歡山 · 台灣公路最高點 (台14甲)', 256, 138);
     } else if (shieldType === 'freeway') {
