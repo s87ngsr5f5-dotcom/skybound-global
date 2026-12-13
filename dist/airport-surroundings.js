@@ -34,6 +34,19 @@ function registerAirportShell(item){
   BuildingCollision.clearGroup(key);
   BuildingCollision.addPolygon(key,outline,item.airport.elevation+item.shellHeight,item.airport.elevation);
 }
+function releaseAirportSurroundings(item,details){
+  const detail=item?.surroundings;
+  if(!detail)return;
+  if(Array.isArray(details)){
+    const index=details.indexOf(detail);
+    if(index>=0)details.splice(index,1);
+  }
+  airportEnvironmentBounds.delete(item.airport.code);
+  if(typeof BuildingCollision!=='undefined')BuildingCollision.clearGroup('airport-detail:'+item.airport.code);
+  if(typeof disposeAirportObject==='function')disposeAirportObject(detail.root);
+  item.surroundings=null;
+  item.surroundingsBuilt=false;
+}
 function attachMappedTerminals(item,mapped,landmark){
   item.group.add(mapped);
   if(landmark)item.group.add(landmark);

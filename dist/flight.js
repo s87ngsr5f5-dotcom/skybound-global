@@ -8123,7 +8123,7 @@ function initialize(){
       group.visible=vis;
       if(!vis){
         if(!hangarMode){
-          releaseAirportSurroundings(item,airportDetails);
+          if(typeof releaseAirportSurroundings==='function')releaseAirportSurroundings(item,airportDetails);
           releaseMappedPavement(item);
           if(typeof releaseAirportModel==='function')releaseAirportModel(item);
         }
@@ -8140,7 +8140,7 @@ function initialize(){
         fieldAxis.value.set(airport.x,airport.z,Math.cos(airport.heading),Math.sin(airport.heading));
         fieldSize.value.set(airport.width*.5,airport.length*.5);
       }
-      if(distance>surroundingsRange+1800)releaseAirportSurroundings(item,airportDetails);
+      if(distance>surroundingsRange+1800&&typeof releaseAirportSurroundings==='function')releaseAirportSurroundings(item,airportDetails);
       updateAirportModel(item,distance,airportQuality,camera.position,activeDay);
       updateMappedPavement(item,distance,airportQuality,camera.position,terrainHeight);
       if(!local && !item.surroundingsBuilt && distance<closestUnbuiltDistance){
