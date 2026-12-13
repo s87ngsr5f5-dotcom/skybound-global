@@ -22,6 +22,18 @@ function placeAirportTowerShell(item,x,z,height){
     BuildingCollision.addCircle(key,point.x,point.z,item.local?4.6:7.5,airport.elevation+height,airport.elevation);
   }
 }
+function registerAirportShell(item){
+  if(typeof BuildingCollision==='undefined'||!item||!item.shellHeight||!item.layout||!item.airport)return;
+  if(typeof airportPoint!=='function')return;
+  const {terminalX,terminalWidth,apronZ,buildingLength}=item.layout;
+  const key='airport:'+item.airport.code;
+  const outline=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z])=>{
+    const p=airportPoint(item.airport,-apronZ-z*buildingLength/2,terminalX+x*terminalWidth/2);
+    return [p.x,p.z];
+  });
+  BuildingCollision.clearGroup(key);
+  BuildingCollision.addPolygon(key,outline,item.airport.elevation+item.shellHeight,item.airport.elevation);
+}
 function attachMappedTerminals(item,mapped,landmark){
   item.group.add(mapped);
   if(landmark)item.group.add(landmark);

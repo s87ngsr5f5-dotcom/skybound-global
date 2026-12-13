@@ -80,6 +80,46 @@
     }
     return null;
   }
+  function sweep(x,y,z,dx,dy,dz,radius){
+    const distance=Math.hypot(dx,dy,dz);
+    if(!Number.isFinite(distance)||!(radius>0))return null;
+    const steps=Math.min(2048,Math.max(1,Math.ceil(distance/radius)));
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;
+      const hit=test(x+dx*t,y+dy*t,z+dz*t,radius);
+      if(hit)return {...hit,t};
+    }
+    return null;
+  }
+  function aircraftHit(f,dt,r){
+    if(!f)return null;
+    const dx=(f.vx||0)*dt,dy=(f.vy||0)*dt,dz=(f.vz||0)*dt;
+    const geometry=f.aircraft?.geometry;
+    const length=geometry?.[0]||r,span=f.aircraft?.helicopter?0:geometry?.[2]||0;
+    const bound=Math.max(length,span)+r+Math.hypot(dx,dy,dz);
+    if(!test(f.x,f.y,f.z,bound))return null;
+    const center=sweep(f.x,f.y,f.z,dx,dy,dz,r);
+    if(center)return center;
+    const sin=Math.sin(f.heading||0),cos=Math.cos(f.heading||0);
+    const pitch=f.pitch||0,bank=f.bank||0;
+    for(const side of [-1,1]){
+      const nose=side*Math.max(0,length-r);
+      const count=Math.ceil(Math.abs(nose)/(1.5*r));
+      for(let i=1;i<=count;i++){
+        const d=nose*i/count,flat=d*Math.cos(pitch);
+        const hit=sweep(f.x+flat*sin,f.y+d*Math.sin(pitch),f.z-flat*cos,dx,dy,dz,r);
+        if(hit)return hit;
+      }
+      const wingR=Math.min(r,1.2);
+      const samples=Math.ceil(Math.max(0,span-wingR)/(1.5*wingR));
+      for(let i=1;i<=samples;i++){
+        const d=side*(span-wingR)*i/samples,flat=d*Math.cos(bank);
+        const hit=sweep(f.x+flat*cos,f.y-d*Math.sin(bank),f.z+flat*sin,dx,dy,dz,wingR);
+        if(hit)return hit;
+      }
+    }
+    return null;
+  }
   function reset(){cells.clear();groups.clear();total=0;}
-  globalScope.BuildingCollision={add,addBox:add,addCircle,addPolygon,clearGroup,test,reset,get count(){return total;},get groups(){return groups.size;}};
+  globalScope.BuildingCollision={add,addBox:add,addCircle,addPolygon,clearGroup,test,sweep,aircraftHit,reset,get count(){return total;},get groups(){return groups.size;}};
 })(typeof window!=='undefined'?window:globalThis);

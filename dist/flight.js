@@ -1316,7 +1316,7 @@ function initialize(){
     terminalLabel.position.set(gateWall-sideOfApron*.15,height*.78,apronZ);
     shell.add(terminalLabel);
     airportGroup.shellHeight=height+.8;
-    registerAirportShell(airportGroup);
+    if(typeof registerAirportShell==='function') registerAirportShell(airportGroup);
     batchAirportBoxes(group);
     if(typeof addFixedBridges==='function') addFixedBridges(group,bridgeBatches);
 
@@ -7477,7 +7477,7 @@ function initialize(){
             let preBuildingHit=null;
             if(!f.ended&&!f.finished&&typeof BuildingCollision!=='undefined'){
               const hitRadius=Math.min(4.8,Math.max(1.8,(f.aircraft?.geometry?.[1]||1.6)*1.05));
-              preBuildingHit=BuildingCollision.aircraftHit(f,simTick,hitRadius);
+              preBuildingHit=typeof BuildingCollision.aircraftHit==='function'?BuildingCollision.aircraftHit(f,simTick,hitRadius):BuildingCollision.test?.(f.x,f.y,f.z,hitRadius);
               if(preBuildingHit){
                 f.crashedBuilding=preBuildingHit;
                 f.crashSpeed=Math.max(f.speed||0,Math.hypot(f.vx||0,f.vz||0),55);
