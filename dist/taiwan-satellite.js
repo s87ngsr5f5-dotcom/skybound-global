@@ -590,5 +590,10 @@ function createTaiwanSatellite(makeMaterial,renderer,onLoaded){
     queue.sort((a,b)=>tilePriority(a[0])-tilePriority(b[0]));
     process();
   }
-  return {update,updateDetailClipmap,updateMidDetailClipmap,detailUniforms,midDetailUniforms,material:(col,row)=>tiles.get(col+'_'+row)?.material};
+  const outerUniforms={
+    image:{value:null},
+    ready:{value:0},
+    bounds:{value:new THREE.Vector4(0,0,1,1)}
+  };
+  return {update,updateDetailClipmap,updateMidDetailClipmap,detailUniforms,midDetailUniforms,outerUniforms,material:(col,row)=>tiles.get(col+'_'+row)?.material};
 }

@@ -384,9 +384,9 @@ function initialize(){
     shader.uniforms.regionalImage=tile?.image??{value:landTexture};
     shader.uniforms.regionalImageReady=tile?.ready??{value:0};
     shader.uniforms.regionalImageOrigin=tile?.origin??{value:new THREE.Vector2()};
-    shader.uniforms.outerPhoto=taiwanSatellite.outerUniforms.image;
-    shader.uniforms.outerReady=taiwanSatellite.outerUniforms.ready;
-    shader.uniforms.outerBounds=taiwanSatellite.outerUniforms.bounds;
+    shader.uniforms.outerPhoto=taiwanSatellite?.outerUniforms?.image??{value:landTexture};
+    shader.uniforms.outerReady=taiwanSatellite?.outerUniforms?.ready??{value:0};
+    shader.uniforms.outerBounds=taiwanSatellite?.outerUniforms?.bounds??{value:new THREE.Vector4(0,0,1,1)};
     shader.uniforms.midDetailImage=midDetailImage;
     shader.uniforms.midDetailReady=midDetailReady;
     shader.uniforms.midDetailBounds=midDetailBounds;
