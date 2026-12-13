@@ -268,8 +268,10 @@ function initialize(){
   const atlasImage={value:landTexture},atlasReady={value:0};
   const atlasBounds={value:new THREE.Vector4(...taiwanSatelliteData.overview)};
   const isLowMemFlight=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')||(navigator.deviceMemory&&navigator.deviceMemory<=4));
-  let webglContextLost=false;
+  let webglContextLost=false,pausedBeforeLoss=false,recoveryProfile=false;
   function handleContextLost(){
+    if(webglContextLost)return;
+    pausedBeforeLoss=paused;
     webglContextLost=true;
     paused=true;
     releaseFlightInputs?.();
@@ -285,17 +287,13 @@ function initialize(){
   }
   function handleContextRestored(){
     webglContextLost=false;
-    paused=false;
-    if(landTexture) landTexture.needsUpdate=true;
-    if(environment) environment.needsUpdate=true;
-    if(taipeiImage?.value) taipeiImage.value.needsUpdate=true;
-    if(renderer?.shadowMap) renderer.shadowMap.needsUpdate=true;
-    scene.traverse(o=>{
-      if(o.material){
-        const mats=Array.isArray(o.material)?o.material:[o.material];
-        for(const m of mats){if(m) m.needsUpdate=true;}
-      }
-    });
+    paused=pausedBeforeLoss;
+    recoveryProfile=true;
+    qualitySelect.value=flightQuality.value='low';
+    // Three recreates GPU resources on first use. Avoid invalidating every
+    // off-screen material and rebuilding the reflection convolution on recovery.
+    scene.environment=null;
+    last=performance.now();
     if(!(typeof window!=='undefined'&&window.SkyboundPerf?.attachRenderer)){
       const notice=byId('startupNotice');
       if(notice&&!byId('startupMessage')?.dataset?.failedAsset){notice.style.display='none';notice.hidden=true;}
@@ -322,15 +320,16 @@ function initialize(){
   const midDetailImage={value:landTexture}, midDetailReady={value:0}, midDetailBounds={value:new THREE.Vector4(0,0,4800,4800)};
   const terrainMicroTextures=(typeof TerrainMicroDetail!=='undefined'&&!renderer.instrumentOnly)?TerrainMicroDetail.createTextures(THREE,renderer):null;
   const atmosphericSky=createAtmosphericSky(scene);
-  const seaRayUniforms={rtEnabled:{value:1},sunDir:{value:new THREE.Vector3(0,1,0)},dayRatio:{value:1},skyTime:{value:0}};
+  const seaRayUniforms={rtEnabled:{value:1},sunDir:{value:new THREE.Vector3(0,1,0)},dayRatio:{value:1},clearFill:{value:0},skyTime:{value:0}};
+  const fieldAxis={value:new THREE.Vector4()},fieldSize={value:new THREE.Vector2()};
   const terrainHorizonUniforms={
     camXZ:{value:new THREE.Vector2(0,0)},
     fade:{value:new THREE.Vector2(53200,85800)},
     color:{value:new THREE.Color('#85bfe6')}
   };
-  // Continuous 440 km infinite Physical Ocean horizon skirt below terrainChunks (eliminates white horizon voids & flat canvas look)
-  const horizonSkirtMat=new THREE.MeshBasicMaterial({color:0x0e3b62,fog:true});
-  horizonSkirtMat.customProgramCacheKey=()=>'horizonOceanV3';
+  // Continuous 440 km infinite Physical Ocean horizon skirt seamlessly matched to near-field ocean shader
+  const horizonSkirtMat=new THREE.MeshBasicMaterial({color:0x154470,fog:true});
+  horizonSkirtMat.customProgramCacheKey=()=>'horizonOceanV4';
   horizonSkirtMat.onBeforeCompile=shader=>{
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
@@ -344,22 +343,22 @@ function initialize(){
     shader.fragmentShader='varying vec2 skirtXZ;\nvarying vec3 skirtWP;\nuniform vec2 uCamXZ,uHorizonFade;\nuniform vec3 uHorizonColor,uSeaSunDir;\nuniform float uSeaTime,uSeaDay;\n'+atmosphericSky.oceanCloudReflection+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         {
-          vec2 sw=skirtXZ*0.0018;
-          float s1=sin(sw.x*1.7+sw.y*1.2+uSeaTime*0.36)*cos(sw.y*1.5-sw.x*0.9-uSeaTime*0.28);
-          float s2=sin(sw.x*4.3-sw.y*3.6+uSeaTime*0.62)*0.5+0.5;
-          vec3 abyss=vec3(0.009,0.026,0.058);
-          vec3 pelagic=vec3(0.019,0.061,0.120);
-          vec3 baseCol=mix(abyss,pelagic,clamp(s1*0.35+0.55,0.0,1.0))*max(0.12,uSeaDay);
+          vec2 sw=skirtXZ*0.0014;
+          float s1=sin(sw.x*1.4+sw.y*1.1+uSeaTime*0.32)*cos(sw.y*1.3-sw.x*0.8-uSeaTime*0.24);
+          vec3 abyss=vec3(0.015,0.048,0.105);
+          vec3 pelagic=vec3(0.028,0.088,0.168);
+          vec3 baseCol=mix(abyss,pelagic,clamp(s1*0.28+0.55,0.0,1.0))*max(0.14,uSeaDay);
           vec3 vVec=normalize(cameraPosition-skirtWP);
-          vec3 wN=normalize(vec3(cos(sw.x*1.7+uSeaTime*0.4)*0.045,1.0,sin(sw.y*1.5-uSeaTime*0.35)*0.045));
+          float dFade=1.0-smoothstep(4000.0,36000.0,length(cameraPosition.xz-skirtXZ));
+          vec3 wN=normalize(vec3(cos(sw.x*1.4+uSeaTime*0.35)*0.028*dFade,1.0,sin(sw.y*1.3-uSeaTime*0.30)*0.028*dFade));
           float fres=0.02+0.98*pow(1.0-max(0.0,dot(wN,vVec)),5.0);
           vec3 rDir=reflect(-vVec,wN);
-          vec3 skyRef=mix(vec3(.07,.12,.24),vec3(.18,.25,.38),1.-clamp(rDir.y*1.4,0.,1.));
-          skyRef+=vec3(.24,.25,.27)*cloudReflection(skirtWP,rDir)*uSeaDay;
-          baseCol=mix(baseCol,skyRef*max(0.025,uSeaDay),clamp(fres*.82+.10,0.,.88));
+          vec3 skyRef=mix(vec3(.09,.17,.32),vec3(.28,.40,.58),1.-clamp(rDir.y*1.35,0.,1.));
+          skyRef+=vec3(.22,.24,.27)*cloudReflection(skirtWP,rDir)*uSeaDay;
+          baseCol=mix(baseCol,skyRef*max(0.04,uSeaDay),clamp(fres*.78+.12,0.,.86));
           float gDot=max(0.0,dot(rDir,normalize(uSeaSunDir)));
-          baseCol+=vec3(1.0,0.92,0.72)*(pow(gDot,26.0)*0.55+pow(gDot,120.0)*1.5)*uSeaDay;
-          diffuseColor.rgb=mix(baseCol,diffuseColor.rgb,0.18*s2);
+          baseCol+=vec3(1.0,0.94,0.80)*(pow(gDot,42.0)*0.45+pow(gDot,220.0)*1.4)*uSeaDay;
+          diffuseColor.rgb=baseCol;
         }
       `).replace('#include <fog_fragment>',`#include <fog_fragment>
         {
@@ -375,7 +374,7 @@ function initialize(){
   };
   const horizonSkirt=new THREE.Mesh(new THREE.CircleGeometry(440000,64),horizonSkirtMat);
   horizonSkirt.rotation.x=-Math.PI/2;
-  horizonSkirt.position.y=-128;
+  horizonSkirt.position.y=-1.2;
   horizonSkirt.frustumCulled=false;
   horizonSkirt.renderOrder=-1;
   if(!renderer.instrumentOnly) scene.add(horizonSkirt);
@@ -385,6 +384,9 @@ function initialize(){
     shader.uniforms.regionalImage=tile?.image??{value:landTexture};
     shader.uniforms.regionalImageReady=tile?.ready??{value:0};
     shader.uniforms.regionalImageOrigin=tile?.origin??{value:new THREE.Vector2()};
+    shader.uniforms.outerPhoto=taiwanSatellite.outerUniforms.image;
+    shader.uniforms.outerReady=taiwanSatellite.outerUniforms.ready;
+    shader.uniforms.outerBounds=taiwanSatellite.outerUniforms.bounds;
     shader.uniforms.midDetailImage=midDetailImage;
     shader.uniforms.midDetailReady=midDetailReady;
     shader.uniforms.midDetailBounds=midDetailBounds;
@@ -397,78 +399,128 @@ function initialize(){
     shader.uniforms.seaRtEnabled=seaRayUniforms.rtEnabled;
     shader.uniforms.seaSunDir=seaRayUniforms.sunDir;
     shader.uniforms.seaDayRatio=seaRayUniforms.dayRatio;
+    shader.uniforms.clearFill=seaRayUniforms.clearFill;
+    shader.uniforms.fieldAxis=fieldAxis;
+    shader.uniforms.fieldSize=fieldSize;
     shader.uniforms.seaSkyTime=seaRayUniforms.skyTime;
     Object.assign(shader.uniforms,atmosphericSky.oceanCloudUniforms);
     shader.uniforms.uCamXZ=terrainHorizonUniforms.camXZ;
     shader.uniforms.uHorizonFade=terrainHorizonUniforms.fade;
     shader.uniforms.uHorizonColor=terrainHorizonUniforms.color;
-    shader.vertexShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nuniform float seaSkyTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    shader.vertexShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nvarying float vBaseY;\nuniform float seaSkyTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        vec3 _wp0=(modelMatrix * vec4(transformed,1.0)).xyz;
+       vBaseY=_wp0.y;
        vWaveCrest=0.0;
        if(_wp0.y<0.22){
          float _seaMask=1.0-smoothstep(-0.08,0.22,_wp0.y);
          float _camDist=length(cameraPosition.xz-_wp0.xz);
-         float _lodW=1.0-smoothstep(4500.0,32000.0,_camDist);
+         float _lodW=1.0-smoothstep(4500.0,26000.0,_camDist);
          vec2 _p=_wp0.xz;
          float _ph1=dot(_p,vec2(0.022,0.015))+seaSkyTime*1.15;
          float _ph2=dot(_p,vec2(-0.031,0.026))-seaSkyTime*0.92;
          float _ph3=dot(_p,vec2(0.058,-0.044))+seaSkyTime*1.65;
          float _ph4=dot(_p,vec2(-0.095,-0.072))-seaSkyTime*2.10;
-         float _dy=(sin(_ph1)*0.68+sin(_ph2)*0.44+sin(_ph3)*0.22+sin(_ph4)*0.11)*_seaMask*_lodW;
+         float _dy=(sin(_ph1)*0.55+sin(_ph2)*0.35+sin(_ph3)*0.16+sin(_ph4)*0.08)*_seaMask*_lodW;
          transformed.y+=_dy;
-         transformed.x+=(cos(_ph1)*0.28-cos(_ph2)*0.18)*_seaMask*_lodW;
-         transformed.z+=(cos(_ph1)*0.20+cos(_ph2)*0.16)*_seaMask*_lodW;
-         vWaveCrest=clamp((_dy+0.65)/1.45,0.0,1.0)*_seaMask;
+         transformed.x+=(cos(_ph1)*0.22-cos(_ph2)*0.14)*_seaMask*_lodW;
+         transformed.z+=(cos(_ph1)*0.16+cos(_ph2)*0.12)*_seaMask*_lodW;
+         vWaveCrest=clamp((_dy+0.55)/1.25,0.0,1.0)*_seaMask;
        }
        terrainWorldPos=(modelMatrix * vec4(transformed,1.0)).xyz;
        terrainXZ=terrainWorldPos.xz;`);
-    shader.fragmentShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nuniform sampler2D taipeiImage,regionalImage,midDetailImage,detailImage,atlasImage;\n'+
-      'uniform float taipeiImageReady,regionalImageReady,midDetailReady,detailImageReady,atlasReady,seaRtEnabled,seaDayRatio,seaSkyTime;\nuniform vec2 regionalImageOrigin,uCamXZ,uHorizonFade;\nuniform vec3 seaSunDir,uHorizonColor;\nuniform vec4 atlasBounds,midDetailBounds,detailBounds;\n'+atmosphericSky.oceanCloudReflection+
+    shader.fragmentShader='varying vec2 terrainXZ;\nvarying vec3 terrainWorldPos;\nvarying float vWaveCrest;\nvarying float vBaseY;\nuniform sampler2D outerPhoto,taipeiImage,regionalImage,midDetailImage,detailImage,atlasImage;\n'+
+      'uniform float outerReady,taipeiImageReady,regionalImageReady,midDetailReady,detailImageReady,atlasReady,seaRtEnabled,seaDayRatio,seaSkyTime,clearFill;\nuniform vec2 regionalImageOrigin,uCamXZ,uHorizonFade;\nuniform vec3 seaSunDir,uHorizonColor;\nuniform vec4 outerBounds,atlasBounds,midDetailBounds,detailBounds,fieldAxis;uniform vec2 fieldSize;\n'+atmosphericSky.oceanCloudReflection+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         vec3 waterRadiance=vec3(-1.);
-        vec2 atlasUV=(terrainXZ-atlasBounds.xy)/atlasBounds.zw;
-        if(atlasReady>0.5&&all(greaterThanEqual(atlasUV,vec2(0.0)))&&all(lessThanEqual(atlasUV,vec2(1.0)))){
-          vec4 atlas=texture2D(atlasImage,vec2(atlasUV.x,1.0-atlasUV.y));
-          diffuseColor.rgb=mix(diffuseColor.rgb,atlas.rgb*0.94,atlas.a);
-        }
-        if(regionalImageReady>0.5){
-          vec2 tileUV=clamp((terrainXZ-regionalImageOrigin)/11520.0,0.0,1.0);
-          vec4 regional=texture2D(regionalImage,vec2(tileUV.x,1.0-tileUV.y));
-          float landMask=smoothstep(-0.35,0.45,terrainWorldPos.y);
-          float visiblePhoto=regional.a*smoothstep(.0006,.002,max(regional.r,max(regional.g,regional.b)))*mix(0.35,1.0,landMask);
-          diffuseColor.rgb=mix(diffuseColor.rgb,regional.rgb*0.94,visiblePhoto);
-        }
-        vec2 imageUV=(terrainXZ-vec2(-20000.0,-18000.0))/vec2(39000.0,33500.0);
-        float imageEdge=min(min(imageUV.x,imageUV.y),1.0-max(imageUV.x,imageUV.y));
-        if(taipeiImageReady>0.5 && imageEdge>0.0){
-          vec3 photo=texture2D(taipeiImage,vec2(imageUV.x,1.0-imageUV.y)).rgb;
-          diffuseColor.rgb=mix(diffuseColor.rgb,photo*0.94,smoothstep(0.0,0.035,imageEdge));
-        }
-        if(midDetailReady>0.5){
-          vec2 mUV=(terrainXZ-midDetailBounds.xy)/midDetailBounds.zw;
-          float mEdge=min(min(mUV.x,mUV.y),1.0-max(mUV.x,mUV.y));
-          if(mEdge>0.0){
-            vec4 mid=texture2D(midDetailImage,vec2(mUV.x,1.0-mUV.y));
-            float mMask=smoothstep(0.0,0.10,mEdge)*mid.a*smoothstep(.0006,.002,max(mid.r,max(mid.g,mid.b)))*mix(0.42,1.0,smoothstep(-0.35,0.45,terrainWorldPos.y));
-            diffuseColor.rgb=mix(diffuseColor.rgb,mid.rgb*0.94,mMask);
-          }
-        }
-        if(detailImageReady>0.5){
+        // Front-to-back coverage: avoid fetching coarser layers under opaque photos.
+        vec3 imagery=vec3(0.);
+        float remainingPhoto=1.;
+        if(remainingPhoto>.001 && detailImageReady>0.5){
           vec2 dUV=(terrainXZ-detailBounds.xy)/detailBounds.zw;
           float dEdge=min(min(dUV.x,dUV.y),1.0-max(dUV.x,dUV.y));
           if(dEdge>0.0){
-            vec4 det=texture2D(detailImage,vec2(dUV.x,1.0-dUV.y));
+            vec4 det=texture2D(detailImage,vec2(dUV.x,1.0-dUV.y),-0.35);
             float dMask=smoothstep(0.0,0.12,dEdge)*det.a*smoothstep(.0006,.002,max(det.r,max(det.g,det.b)))*mix(0.42,1.0,smoothstep(-0.35,0.45,terrainWorldPos.y));
-            diffuseColor.rgb=mix(diffuseColor.rgb,det.rgb*0.94,dMask);
+            float weight=remainingPhoto*(dMask);
+            imagery+=(det.rgb*0.94)*weight;
+            remainingPhoto-=weight;
           }
         }
+        if(remainingPhoto>.001 && midDetailReady>0.5){
+          vec2 mUV=(terrainXZ-midDetailBounds.xy)/midDetailBounds.zw;
+          float mEdge=min(min(mUV.x,mUV.y),1.0-max(mUV.x,mUV.y));
+          if(mEdge>0.0){
+            vec4 mid=texture2D(midDetailImage,vec2(mUV.x,1.0-mUV.y),-0.35);
+            float mMask=smoothstep(0.0,0.10,mEdge)*mid.a*smoothstep(.0006,.002,max(mid.r,max(mid.g,mid.b)))*mix(0.42,1.0,smoothstep(-0.35,0.45,terrainWorldPos.y));
+            float weight=remainingPhoto*(mMask);
+            imagery+=(mid.rgb*0.94)*weight;
+            remainingPhoto-=weight;
+          }
+        }
+        if(remainingPhoto>.001 && outerReady>0.5){
+          vec2 uvFar=(terrainXZ-outerBounds.xy)/outerBounds.zw;
+          float edgeFar=min(min(uvFar.x,uvFar.y),1.-max(uvFar.x,uvFar.y));
+
+          if(edgeFar>0.){
+            vec4 farSample=texture2D(outerPhoto,vec2(uvFar.x,1.-uvFar.y),-.25);
+            float farMask=smoothstep(0.,.14,edgeFar)*farSample.a*smoothstep(.0006,.002,max(farSample.r,max(farSample.g,farSample.b)));
+            float weight=remainingPhoto*(farMask);
+            imagery+=(farSample.rgb*.94)*weight;
+            remainingPhoto-=weight;
+          }
+        }
+        vec2 imageUV=(terrainXZ-vec2(-20000.0,-18000.0))/vec2(39000.0,33500.0);
+        float imageEdge=min(min(imageUV.x,imageUV.y),1.0-max(imageUV.x,imageUV.y));
+        if(remainingPhoto>.001 && taipeiImageReady>0.5 && imageEdge>0.0){
+          vec3 photo=texture2D(taipeiImage,vec2(imageUV.x,1.0-imageUV.y),-0.35).rgb;
+          float weight=remainingPhoto*(smoothstep(0.0,0.035,imageEdge));
+          imagery+=(photo*0.94)*weight;
+          remainingPhoto-=weight;
+        }
+        if(remainingPhoto>.001 && regionalImageReady>0.5){
+          vec2 tileUV=clamp((terrainXZ-regionalImageOrigin)/11520.0,0.0,1.0);
+          vec4 regional=texture2D(regionalImage,vec2(tileUV.x,1.0-tileUV.y),-0.35);
+          float landMask=smoothstep(-0.35,0.45,terrainWorldPos.y);
+          float visiblePhoto=regional.a*smoothstep(.0006,.002,max(regional.r,max(regional.g,regional.b)))*mix(0.35,1.0,landMask);
+          float weight=remainingPhoto*(visiblePhoto);
+          imagery+=(regional.rgb*0.94)*weight;
+          remainingPhoto-=weight;
+        }
+        vec2 atlasUV=(terrainXZ-atlasBounds.xy)/atlasBounds.zw;
+        if(remainingPhoto>.001 && atlasReady>0.5&&all(greaterThanEqual(atlasUV,vec2(0.0)))&&all(lessThanEqual(atlasUV,vec2(1.0)))){
+          vec4 atlas=texture2D(atlasImage,vec2(atlasUV.x,1.0-atlasUV.y));
+          float weight=remainingPhoto*(atlas.a);
+          imagery+=(atlas.rgb*0.94)*weight;
+          remainingPhoto-=weight;
+        }
+        diffuseColor.rgb=imagery+diffuseColor.rgb*remainingPhoto;
+        // Ground only. Preserve mapped pavement and fade into the aerial imagery.
+        vec2 rel=terrainXZ-fieldAxis.xy;
+        vec2 strip=vec2(dot(rel,fieldAxis.zw),dot(rel,vec2(-fieldAxis.w,fieldAxis.z)));
+        float footprint=max(fwidth(strip.x),fwidth(strip.y));
+        float verge=abs(strip.x)-fieldSize.x;
+        // Preserve fine local contrast at approach distance without sharpening open water.
+        float approach=1.-smoothstep(1100.,3200.,length(terrainXZ-cameraPosition.xz));
+        if(fieldSize.y>0.&&terrainWorldPos.y>.24&&approach>0.){
+          float localY=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          float gain=clamp((localY-.19)*.54,-.085,.135);
+          diffuseColor.rgb*=1.+gain*approach;
+        }
+        if(fieldSize.y>0.&&terrainWorldPos.y>.24&&verge>4.&&verge<85.&&abs(strip.y)<fieldSize.y){
+          float fade=(1.-smoothstep(30.,85.,verge))*(1.-smoothstep(fieldSize.y-70.,fieldSize.y,abs(strip.y)));
+          float mowing=sin(strip.x*.87)*.053*(1.-smoothstep(1.,5.,footprint));
+          float grain=fract(52.982*fract(dot(floor(strip*5.),vec2(.06711,.005837))))-.5;
+          float mottling=.06*sin(strip.y*.22+sin(strip.x*.37))+.055*cos(strip.x*.33+strip.y*.07);
+          vec3 turf=vec3(.177,.202,.092)*(1.+mowing+mottling+grain*.42*(1.-smoothstep(.08,.45,footprint)));
+          diffuseColor.rgb=mix(diffuseColor.rgb,turf,.88*fade);
+        }
         if(terrainWorldPos.y>0.28&&terrainWorldPos.y<3050.0&&diffuseColor.b<=diffuseColor.r*1.32){
-          // Photorealistic earthy olive/ochre satellite ground color grading (tames pale blue-white washout)
+          // Clean natural daylight terrain color grading (lifted shadows, balanced saturation)
           float luma=dot(diffuseColor.rgb,vec3(0.299,0.587,0.114));
-          vec3 graded=mix(vec3(luma),diffuseColor.rgb,1.14);
-          graded*=vec3(0.95,0.94,0.84);
-          graded=pow(max(graded,vec3(0.001)),vec3(1.10));
+          vec3 graded=mix(vec3(luma),diffuseColor.rgb,1.16);
+          graded*=vec3(1.02,1.03,0.95);
+          graded=pow(max(graded,vec3(0.002)),vec3(0.92-clearFill*(.08+.06*(1.-smoothstep(.02,.28,luma)))));
           diffuseColor.rgb=clamp(graded,0.0,1.0);
         }
         float closeFade=1.0-smoothstep(2800.0,28500.0,length(vViewPosition));
@@ -487,18 +539,18 @@ function initialize(){
           float detailGain=1.0+closeFade*(fine*(hasRealPhoto>0.5?0.055:0.14)+coarsePatch*(hasRealPhoto>0.5?0.03:0.10)+fieldQuilt+ridgeStrata-parcelEdge*0.068-blockEdge*0.052);
           diffuseColor.rgb=clamp(diffuseColor.rgb*detailGain,0.0,1.0);
         }
-        if(terrainWorldPos.y>0.06&&terrainWorldPos.y<4.5&&diffuseColor.b<=diffuseColor.r*1.38){
-          float beachMix=1.0-smoothstep(0.35,4.2,terrainWorldPos.y);
-          float surfPhase=terrainWorldPos.y*2.6-seaSkyTime*2.15+sin(terrainXZ.x*0.035+terrainXZ.y*0.028)*1.8;
-          float surfLine=terrainWorldPos.y<1.85?smoothstep(0.55,0.95,sin(surfPhase)*0.5+0.5)*(1.0-smoothstep(0.6,1.85,terrainWorldPos.y)):0.0;
-          vec3 wetSand=mix(vec3(0.52,0.47,0.38),vec3(0.84,0.79,0.66),smoothstep(0.15,1.6,terrainWorldPos.y));
+        if(vBaseY>0.12&&vBaseY<4.5&&diffuseColor.b<=diffuseColor.r*1.38){
+          float beachMix=1.0-smoothstep(0.35,4.2,vBaseY);
+          float surfPhase=vBaseY*2.6-seaSkyTime*2.15+sin(terrainXZ.x*0.035+terrainXZ.y*0.028)*1.8;
+          float surfLine=vBaseY<1.85?smoothstep(0.55,0.95,sin(surfPhase)*0.5+0.5)*(1.0-smoothstep(0.6,1.85,vBaseY)):0.0;
+          vec3 wetSand=mix(vec3(0.52,0.47,0.38),vec3(0.84,0.79,0.66),smoothstep(0.15,1.6,vBaseY));
           diffuseColor.rgb=mix(diffuseColor.rgb,mix(wetSand,vec3(0.95,0.98,1.0),surfLine*0.72),beachMix*0.64);
         }
-        if(terrainWorldPos.y>3050.0){
-          float snowMix=smoothstep(3050.0,3480.0,terrainWorldPos.y+sin(terrainXZ.x*0.008)*85.0);
+        if(vBaseY>3050.0){
+          float snowMix=smoothstep(3050.0,3480.0,vBaseY+sin(terrainXZ.x*0.008)*85.0);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.95,0.97,1.0),snowMix*0.88);
         }
-        if((diffuseColor.b>diffuseColor.r*1.40&&diffuseColor.b>0.30)||(terrainWorldPos.y<0.24&&diffuseColor.b>diffuseColor.r*1.12)){
+        if((diffuseColor.b>diffuseColor.r*1.40&&diffuseColor.b>0.30)||(vBaseY<0.24&&diffuseColor.b>diffuseColor.r*1.12)||vBaseY<0.04){
           float camDistW=length(cameraPosition-terrainWorldPos);
           float microFade=1.0-smoothstep(340.0,2800.0,camDistW);
           float rippleFade=1.0-smoothstep(180.0,2200.0,camDistW);
@@ -517,49 +569,42 @@ function initialize(){
           float swell=sin(ph1)*0.52+sin(ph2)*0.34+sin(ph3)*0.14;
           float chop=(sin(ph4)*0.55+sin(ph5)*0.45)*0.5+0.5;
           float cap=(sin(ph6)*cos(ph5*1.3))*0.5+0.5;
-          // Beer-Lambert depth absorption: abyssal indigo -> pelagic cobalt -> turquoise coastal shelf
-          vec3 abyssSea=vec3(0.009,0.026,0.058);
-          vec3 deepSea=vec3(0.019,0.061,0.12);
-          vec3 shallowSea=vec3(0.046,0.29,0.33);
-          float nearCoast=clamp(1.0-smoothstep(-0.35,0.25,abs(terrainWorldPos.y))*0.45,0.0,1.0)*smoothstep(-0.4,0.22,terrainWorldPos.y);
+          // Seamless physical ocean unified with horizonSkirtMat (zero open-ocean seam or moire tiling)
+          vec3 abyssSea=vec3(0.015,0.048,0.105);
+          vec3 deepSea=vec3(0.028,0.088,0.168);
+          vec3 shallowSea=vec3(0.055,0.26,0.32);
+          float nearCoast=smoothstep(0.03,0.20,vBaseY)*(1.0-smoothstep(0.20,0.32,vBaseY));
           float shelfPattern=clamp(0.45+0.35*sin(pW.x*0.00024+cos(pW.y*0.00021)*1.5),0.0,1.0);
-          vec3 waterBase=mix(abyssSea,deepSea,clamp(swell*0.30+0.55,0.0,1.0));
-          waterBase=mix(waterBase,shallowSea,nearCoast*clamp(.36+shelfPattern*.15+chop*.06,0.,.60));
+          vec3 waterBase=mix(abyssSea,deepSea,clamp(swell*0.26+0.55,0.0,1.0))*max(0.14,seaDayRatio);
+          waterBase=mix(waterBase,shallowSea*max(0.18,seaDayRatio),nearCoast*clamp(.35+shelfPattern*.15,0.,.55));
           vec3 viewVec=normalize(cameraPosition-terrainWorldPos);
           vec3 sunN=normalize(seaSunDir);
-          // Analytical 3D perturbed ocean normal (anti-aliased with distance)
-          vec2 rippleUV=(waves*.22+seaSkyTime*vec2(.20,-.13))/128.;
-          float rippleX=texture2D(skyCloudMap,rippleUV).r-.5;
-          float rippleZ=texture2D(skyCloudMap,rippleUV+vec2(.32,.61)).r-.5;
-          float nx=(cos(ph1)*.023-cos(ph2)*.019)*midFade+cos(ph3)*.018*microFade
-            +(rippleX*.16+cos(ph4)*.013)*rippleFade;
-          float nz=(cos(ph1)*.016+cos(ph2)*.017)*midFade-cos(ph3)*.016*microFade
-            +(rippleZ*.16+cos(ph5)*.010)*rippleFade;
+          // Smooth distance-antialiased multi-octave ocean normal (eliminates dark moire grid)
+          float farFade=1.0-smoothstep(1800.0,14000.0,camDistW);
+          float nx=(cos(ph1)*.024-cos(ph2)*.018)*farFade+cos(ph3)*.014*midFade+cos(ph4)*.009*rippleFade;
+          float nz=(cos(ph1)*.018+cos(ph2)*.016)*farFade-cos(ph3)*.012*midFade+cos(ph5)*.008*rippleFade;
           vec3 waveN=normalize(vec3(nx,1.0,nz));
-          // Subsurface Scattering (emerald-turquoise glow through backlit wave crests)
-          float sssFactor=pow(clamp(dot(viewVec,-sunN+waveN*0.52),0.0,1.0),3.2)*clamp(vWaveCrest*0.85+swell*0.4+0.35,0.0,1.0);
-          waterBase+=vec3(.025,.10,.145)*sssFactor*seaDayRatio*.23;
-          // True Schlick Fresnel reflection (F0=0.02)
+          // Subtle emerald-blue subsurface scatter on sunlit crests
+          float sssFactor=pow(clamp(dot(viewVec,-sunN+waveN*0.45),0.0,1.0),3.5)*clamp(vWaveCrest*0.7+swell*0.3+0.3,0.0,1.0);
+          waterBase+=vec3(.025,.11,.15)*sssFactor*seaDayRatio*.20*farFade;
+          // True Schlick Fresnel reflection matched to horizonSkirtMat
           float ndotv=max(0.0,dot(waveN,viewVec));
           float fresnel=0.02+0.98*pow(1.0-ndotv,5.0);
-          vec3 zenithSky=vec3(.047,.092,.186);
-          vec3 horizSky=vec3(.15,.21,.32);
+          vec3 zenithSky=vec3(.09,.17,.32);
+          vec3 horizSky=vec3(.28,.40,.58);
           vec3 reflDir=reflect(-viewVec,waveN);
-          vec3 skyRefl=mix(horizSky,zenithSky,clamp(reflDir.y*1.4,0.0,1.0));
+          vec3 skyRefl=mix(horizSky,zenithSky,clamp(reflDir.y*1.35,0.0,1.0));
           float cloudRefl=cloudReflection(terrainWorldPos,reflDir)*seaDayRatio;
-          skyRefl+=vec3(.24,.25,.27)*cloudRefl;
-          diffuseColor.rgb=mix(waterBase,skyRefl*max(.025,seaDayRatio),clamp(fresnel*.82+.10,0.,.88));
-          // Dynamic wind whitecaps on Gerstner wave crests + breaking coastal foam
-          float whitecap=smoothstep(.80,1.02,swell*.42+chop*.36+cap*.24+vWaveCrest*.32);
-          float coastFoam=nearCoast*smoothstep(0.50,0.90,sin(pW.x*0.045+pW.y*0.040-seaSkyTime*2.0)*0.5+0.5)*0.55;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.92,0.97,1.0)*seaDayRatio,clamp(whitecap*.055*rippleFade+coastFoam*microFade,0.0,0.60));
+          skyRefl+=vec3(.22,.24,.27)*cloudRefl;
+          diffuseColor.rgb=mix(waterBase,skyRefl*max(.04,seaDayRatio),clamp(fresnel*.78+.12,0.,.86));
+          // Subtle wind whitecaps + coastal foam
+          float whitecap=smoothstep(.84,1.04,swell*.40+chop*.34+cap*.22+vWaveCrest*.28);
+          float coastFoam=nearCoast*smoothstep(0.50,0.90,sin(pW.x*0.045+pW.y*0.040-seaSkyTime*2.0)*0.5+0.5)*0.48;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.94,0.98,1.0)*seaDayRatio,clamp(whitecap*.045*rippleFade+coastFoam*microFade,0.0,0.52));
           if(seaRtEnabled>0.5){
-            // GGX-inspired dual-lobe solar glitter path + silver moonpath
             float glintDot=max(0.0,dot(reflDir,sunN));
-            float glintBreakup=.72+.28*clamp(.5+.5*(crossWarp.x+crossWarp.y),0.,1.)*rippleFade;
-            float stillGlint=max(0.,dot(reflect(-viewVec,vec3(0.,1.,0.)),sunN));
-            float sunTrail=pow(glintDot,62.0)*.36+pow(glintDot,310.0)*2.14*glintBreakup+pow(stillGlint,540.)*.48;
-            diffuseColor.rgb+=vec3(1.0,0.94,0.78)*sunTrail*seaDayRatio;
+            float sunTrail=pow(glintDot,42.0)*.45+pow(glintDot,220.0)*1.40;
+            diffuseColor.rgb+=vec3(1.0,0.94,0.80)*sunTrail*seaDayRatio;
             vec3 moonDir=normalize(vec3(-sunN.x,abs(sunN.y)+0.35,sunN.z));
             float moonTrail=pow(max(0.0,dot(reflDir,moonDir)),36.0)*0.68+pow(max(0.0,dot(reflDir,moonDir)),160.0)*1.35;
             diffuseColor.rgb+=vec3(0.46,0.60,0.84)*moonTrail*(1.0-seaDayRatio);
@@ -616,6 +661,7 @@ function initialize(){
     material.onBeforeCompile=shader=>terrainPhoto(shader,tile);
     return material;
   },renderer,()=>{satelliteCredit.hidden=false;});
+  if(taiwanSatellite?.outerUniforms) taiwanSatellite.outerUniforms.image.value=landTexture;
   if(taiwanSatellite?.detailUniforms){
     taiwanSatellite.detailUniforms.image=detailImage;
     taiwanSatellite.detailUniforms.ready=detailImageReady;
@@ -923,10 +969,27 @@ function initialize(){
     }
     ctx.fillStyle='#20282c16';for(let i=0;i<16;i++)ctx.fillRect(170+random()*160,random()*512,2,25+random()*70);
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-    texture.repeat.set(concreteSurface?3:2,concreteSurface?3:30);
+    // Instance coordinates are metres. Four slab joints per 20 m tile.
+    texture.repeat.set(concreteSurface?1/20:1/16,concreteSurface?1/20:1/32);
     texture.anisotropy=renderer.capabilities.getMaxAnisotropy();return texture;
   }
   asphalt.map=pavementTexture(false);concrete.map=pavementTexture(true);
+  function airportSurfaceUV(shader){
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      #ifdef USE_INSTANCING
+        vec3 deck=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 deckUV=vec3(deck.x,-deck.z,1.);
+        #ifdef USE_MAP
+          vMapUv=(mapTransform*deckUV).xy;
+        #endif
+        #ifdef USE_BUMPMAP
+          vBumpMapUv=(bumpMapTransform*deckUV).xy;
+        #endif
+      #endif
+    `);
+  }
+  asphalt.onBeforeCompile=concrete.onBeforeCompile=airportSurfaceUV;
   asphalt.bumpMap=asphalt.map;asphalt.bumpScale=.019;
   concrete.bumpMap=concrete.map;concrete.bumpScale=.014;
   asphalt.color.set('#d3d7d7');concrete.color.set('#d4d6d1');
@@ -956,21 +1019,33 @@ function initialize(){
       box(cabin,jetwayPaint,.15,.56,2.25,side*1.69,.28,0);
       box(cabin,jetwayDark,.34,2.38,.15,side*1.36,1.18,1.15);
     }
-    const support=new THREE.Group();root.add(support);
-    box(support,jetwayPaint,.61,1,.63,-.84,-.5,0);
-    box(support,jetwayPaint,.61,1,.63,.84,-.5,0);
-    box(support,jetwayDark,2.39,.16,1,0,-.91,0);
-    return {root,tunnel,cabin,support};
+    const support=new THREE.Group(),legs=new THREE.Group(),bogie=new THREE.Group();
+    root.add(support);support.add(legs,bogie);
+    for(const x of [-.84,.84]){
+      box(legs,jetwayPaint,.48,1,.48,x,-.5,0);
+      box(bogie,jetwayPaint,.62,.65,.62,x,.94,0);
+      const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.44,16),jetwayDark);
+      wheel.rotation.z=Math.PI/2;
+      wheel.position.set(x,.34,0);
+      bogie.add(wheel);
+    }
+    box(bogie,jetwayDark,2.39,.22,.88,0,.71,0);
+    return {root,tunnel,cabin,support,legs,bogie};
   }
   function placeJetway(model,terminal,door,ground){
     const length=terminal.distanceTo(door);
     model.root.position.copy(terminal);
     model.root.lookAt(door);
     model.tunnel.scale.z=Math.max(.5,length-1.6);
-    model.tunnel.position.z=(length-1.6)/2;
+    model.tunnel.position.z=model.tunnel.scale.z/2;
     model.cabin.position.z=length-1.2;
+    // Cancel the tunnel pitch for vertical legs and a level gate cabin.
+    const pitch=Math.atan2(door.y-terminal.y,Math.hypot(door.x-terminal.x,door.z-terminal.z));
+    model.support.rotation.x=model.cabin.rotation.x=pitch;
     model.support.position.z=length*.72;
-    model.support.scale.y=Math.max(.5,(terminal.y+door.y)/2-ground);
+    const clearance=terminal.y+(door.y-terminal.y)*.72-ground;
+    model.legs.scale.y=Math.max(.1,clearance-.78);
+    model.bogie.position.y=-clearance;
   }
   function labelTexture(label,foreground,background){
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
@@ -994,7 +1069,31 @@ function initialize(){
 
   const lampMaterial=new THREE.MeshBasicMaterial({color:0xd7eaff});
   const taxiEdgeMat=new THREE.MeshBasicMaterial({color:0x44aaff});
-  const skidMat=new THREE.MeshBasicMaterial({color:0x101318,transparent:true,opacity:0.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6});
+  // Two shared masks. Paired tyres feather out as wheel speed catches up.
+  function touchdownRubber(seed){
+    const c=document.createElement('canvas');c.width=256;c.height=1024;
+    const g=c.getContext('2d');
+    const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let i=0;i<125;i++){
+      const x=36+(rnd()+rnd()+rnd())*55,drift=(rnd()-.5)*13;
+      const y=20+rnd()*445,length=85+rnd()*Math.min(510,975-y);
+      const opacity=.07+rnd()*.26;
+      const fade=g.createLinearGradient(0,y,0,y+length);
+      for(const [t,k] of [[0,0],[.08,.85],[.18,1],[.49,.48],[1,0]])
+        fade.addColorStop(t,'rgba(255,255,255,'+(opacity*k)+')');
+      g.strokeStyle=fade;g.lineWidth=2+rnd()*4;
+      for(const offset of [0,9]){
+        g.beginPath();g.moveTo(x+offset,y);
+        g.quadraticCurveTo(x+offset+drift*.25,y+length*.5,x+offset+drift,y+length);
+        g.stroke();
+      }
+    }
+    const map=new THREE.CanvasTexture(c);
+    map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    return new THREE.MeshBasicMaterial({map,color:0x191716,transparent:true,opacity:.56,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-3});
+  }
+  const skidMats=[touchdownRubber(73),touchdownRubber(197)];
   // Shared 3D Glowing Approach Glideslope Tunnel (8 emerald guide gates + chasing white Rabbit approach strobes!)
   const approachTunnelGroup=new THREE.Group();
   approachTunnelGroup.name='ApproachGlideslopeTunnel';
@@ -1043,28 +1142,38 @@ function initialize(){
       group.add(instances);
     }
   }
+  function thresholdLayout(width){
+    const pairs=width>=60?8:width>=45?6:width>=30?4:width>=23?3:2;
+    const pitch=Math.min(3.2,Math.max(.25,(width/2-3)/(pairs+.25)));
+    return {pairs,pitch,stripe:Math.min(1.8,pitch*.58)};
+  }
   function addRunwayMarkings(group,airport,local,sideOfApron,approachLights=true){
     const half=airport.length/2, width=airport.width;
     const thresholdZ=end=>-runwayThresholdAlong(airport,end);
+    const usableLength=Math.abs(thresholdZ(1)-thresholdZ(-1));
     for(const side of [-1,1]){
       box(group,white,1.05,.035,airport.length-38,side*(width/2-2),.08,0);
       for(const end of [-1,1]){
-        if(!local) box(group,white,Math.min(8,width*.13),.035,48,side*width*.22,.086,thresholdZ(end)-end*315);
-        // GTA / MSFS realistic rubber touchdown tire skid marks across the touchdown zone
-        if(!local&&!airport.carrier){
-          const skid=new THREE.Mesh(new THREE.PlaneGeometry(width*0.36,210),skidMat);
+        if(!local&&usableLength>=680) box(group,white,Math.min(8,width*.13),.035,48,side*width*.22,.086,thresholdZ(end)-end*315);
+        // Leave the centreline and aiming blocks legible.
+        if(!local&&!airport.carrier&&usableLength>=780){
+          const band=Math.min(12,width*.175);
+          const skid=new THREE.Mesh(new THREE.PlaneGeometry(band,210),skidMats[side*end>0?1:0]);
           skid.rotation.x=-Math.PI/2;
-          skid.position.set(side*width*0.11,0.095,thresholdZ(end)-end*285);
+          if(end>0) skid.rotation.z=Math.PI;
+          skid.position.set(side*band*.56,.074,thresholdZ(end)-end*285);
           group.add(skid);
         }
         const tdz=local?[[145,1]]:airport.length>=2400?[[150,3],[450,2],[600,2],[750,1],[900,1]]:
           airport.length>=1500?[[150,3],[450,2],[600,1]]:[[145,1]];
         for(const [distance,stripes] of tdz){
+          if(distance+11>usableLength/2) continue;
           for(let s=0;s<stripes;s++) box(group,white,1.9,.035,21,side*width*(.25+s*.08),.086,thresholdZ(end)-end*distance);
         }
       }
-      for(let i=0;i<(width<50?6:8);i++){
-        for(const end of [-1,1]) box(group,white,1.55,.03,30,side*(2.6+i*width/21),.085,thresholdZ(end)-end*40);
+      const {pairs,pitch,stripe}=thresholdLayout(width);
+      for(let i=0;i<pairs;i++){
+        for(const end of [-1,1]) box(group,white,stripe,.03,30,side*((i+1)*pitch),.085,thresholdZ(end)-end*40);
       }
       for(let z=-half+38;z<half;z+=60) box(group,lampMaterial,.31,.13,.31,side*(width/2+.45),.09,z);
     }
@@ -1162,7 +1271,9 @@ function initialize(){
       for(let z=-half+120;z<half-120;z+=70) box(group,taxiEdgeMat,.24,.16,.24,apron-sideOfApron*12,.1,z);
     }
     for(const z of local?[apronZ]:[half-135,-440,-950]){
-      box(group,concrete,Math.abs(apron),.10,18,apron/2,0,z);
+      // Stop connectors at the runway edge instead of drawing overlapping decks.
+      const connectorLength=Math.abs(apron)-width/2;
+      if(connectorLength>0)box(group,concrete,connectorLength,.10,18,apron/2+sideOfApron*width/4,0,z);
       box(group,lane,Math.abs(apron)-width/2,.025,.42,apron/2+sideOfApron*width/4,.07,z);
       const hold=sideOfApron*(width/2+(local?8:32));
       for(let i=0;i<4;i++){
@@ -1177,6 +1288,7 @@ function initialize(){
     box(shell,roof,terminalWidth,height,buildingLength,terminalX,height/2,apronZ);
     box(shell,glass,terminalWidth+.12,height*.44,buildingLength-3,terminalX,height*.55,apronZ);
     box(shell,roof,terminalWidth+5,.86,buildingLength+4,terminalX,height+.35,apronZ);
+    const bridgeBatches=new Map();
     for(let gate=0;gate<gates;gate++){
       const z=apronZ+(gate-Math.floor(gates/2))*gatePitch;
       box(group,roof,9,.34,gatePitch*.76,gateWall-sideOfApron*4,height*.69,z);
@@ -1184,10 +1296,8 @@ function initialize(){
       box(group,lane,large?29:21,.029,.33,apron+sideOfApron*26,.091,z);
       box(group,lane,.35,.029,5,apron+sideOfApron*17,.091,z);
       airportSign(group,'G'+String(gate+1).padStart(2,'0'),gateWall-sideOfApron*2,z+9,3.8,1.12,'#15354b');
-      if(gate!==Math.floor(gates/2)){
-        const fixed=makeJetway();
-        placeJetway(fixed,new THREE.Vector3(gateWall,4.5,z-7),new THREE.Vector3(gateWall-sideOfApron*23,3.7,z+3),0);
-        group.add(fixed.root);
+      if(gate!==Math.floor(gates/2)&&typeof collectBridge==='function'){
+        collectBridge(bridgeBatches,new THREE.Vector3(gateWall,4.5,z-7),new THREE.Vector3(gateWall-sideOfApron*23,3.7,z+3));
       }
     }
     const towerZ=apronZ-buildingLength/2-(local?10:56);
@@ -1204,27 +1314,17 @@ function initialize(){
     }));
     terminalLabel.rotation.y=-sideOfApron*Math.PI/2;
     terminalLabel.position.set(gateWall-sideOfApron*.15,height*.78,apronZ);
-    group.add(terminalLabel);
-    if(typeof BuildingCollision!=='undefined'){
-      const cosA=Math.cos(-airport.heading),sinA=Math.sin(-airport.heading);
-      const regBox=(lx,lz,hw,hl,top,base)=>{
-        const wx=airport.x+lx*cosA+lz*sinA,wz=airport.z-lx*sinA+lz*cosA;
-        const ex=Math.abs(hw*cosA)+Math.abs(hl*sinA),ez=Math.abs(hw*sinA)+Math.abs(hl*cosA);
-        BuildingCollision.add('airport:'+airport.code,wx-ex,wz-ez,wx+ex,wz+ez,airport.elevation+top,airport.elevation+(base||0));
-      };
-      const slices=Math.max(2,Math.ceil(buildingLength/42));
-      const sliceLen=buildingLength/slices;
-      for(let sIdx=0;sIdx<slices;sIdx++){
-        const sz=apronZ-buildingLength/2+(sIdx+.5)*sliceLen;
-        regBox(terminalX,sz,terminalWidth*.5,sliceLen*.5,height+.8,0);
-      }
-    }
+    shell.add(terminalLabel);
+    airportGroup.shellHeight=height+.8;
+    registerAirportShell(airportGroup);
     batchAirportBoxes(group);
+    if(typeof addFixedBridges==='function') addFixedBridges(group,bridgeBatches);
 
     group.traverse(object=>{
       if(object.isMesh&&object.material?.isMeshStandardMaterial){
         object.receiveShadow=true;
-        object.castShadow=true;
+        // Thin coplanar paving and paint receive aircraft shadows only.
+        object.castShadow=![asphalt,concrete,white,lane].includes(object.material);
       }
     });
   }
@@ -3252,6 +3352,10 @@ function initialize(){
     sunDirection.set(Math.cos(angle)*760,elevation*820,-280);
     seaRayUniforms.rtEnabled.value=rtOn?1:0;
     seaRayUniforms.dayRatio.value=day;
+    // Lift shaded land and facades without changing sky exposure or night lighting.
+    const clearFill=weather==='0'?day*clamp((elevation-.02)/.42,0,1):0;
+    seaRayUniforms.clearFill.value=clearFill;
+    let environmentDay=day;
     seaRayUniforms.sunDir.value.copy(sunDirection).normalize();
     atmosphericSky.setWeather(hour,day,weather,sunDirection,rtOn);
     atmosphericSky.updateEnvironment(sky,environment,sunDirection,day,warmth,weather,rtOn);
@@ -3277,9 +3381,13 @@ function initialize(){
         hour,weather,rtOn,
         materials:{fuselage,trim,windowMat,asphalt,concrete}
       });
-      if(gtaRes&&typeof gtaRes.dayRatio==='number') return gtaRes.dayRatio;
+      if(gtaRes&&typeof gtaRes.dayRatio==='number') environmentDay=gtaRes.dayRatio;
     }
-    return day;
+    // Apply after the visual preset, which replaces both light intensities.
+    sunlight.intensity*=1+.34*clearFill;
+    ambient.intensity+=.85*clearFill;
+    asphalt.color.set('#d3d7d7').multiplyScalar(1+.98*clearFill);
+    return environmentDay;
   }
   let activeDay=1,previewNight=false;
   let nextCheckpoint=0;
@@ -4773,6 +4881,7 @@ function initialize(){
   flightQuality.replaceChildren(...Array.from(qualitySelect.options,option=>option.cloneNode(true)));
   flightQuality.value=qualitySelect.value;
   qualitySelect.onchange=()=>{
+    recoveryProfile=false;
     flightQuality.value=qualitySelect.value;
     try{localStorage.setItem('skybound-quality',qualitySelect.value);}catch{}
     resize();
@@ -4794,12 +4903,13 @@ function initialize(){
       (ultra?Math.min(Math.max(1.5,devicePixelRatio),mobile?1.5:1.75,Math.sqrt(6500000/(w*h))):
       Math.min(devicePixelRatio,scale,mobile?1.5:1.75));
     if(hangarMode) basePixelRatio=Math.max(basePixelRatio,Math.min(devicePixelRatio,1.5));
-    basePixelRatio=Math.min(basePixelRatio,mobile?1.5:2.0);
+    const pixelBudget=recoveryProfile?1200000:isLowMemFlight?2100000:6500000;
+    basePixelRatio=Math.min(basePixelRatio,mobile?1.5:2.0,Math.sqrt(pixelBudget/Math.max(1,w*h)));
     resolutionScale=1;
     window.SkyboundPerf?.setResolutionScale?.(resolutionScale);
     measuredFrameTime=measuredFrames=0;
     nextResolutionReview=performance.now()+2600;
-    renderer.setPixelRatio(basePixelRatio);
+    if(!renderer.setDrawingBufferSize)renderer.setPixelRatio(basePixelRatio);
     const isHigh=qualitySelect.value==='high';
     const isBalanced=qualitySelect.value!=='low'&&!isLowMemFlight;
     renderer.shadowMap.enabled=perfProf?Boolean(perfProf.shadowsEnabled&&(ultra||isHigh||isBalanced)):(ultra||isHigh||isBalanced);
@@ -4812,7 +4922,8 @@ function initialize(){
       }
       renderer.shadowMap.needsUpdate=true;
     }
-    renderer.setSize(w,h,false);
+    if(renderer.setDrawingBufferSize)renderer.setDrawingBufferSize(w,h,basePixelRatio);
+    else renderer.setSize(w,h,false);
     renderer.domElement.style.width='100%';
     renderer.domElement.style.height='100%';
     camera.aspect=w/h;camera.updateProjectionMatrix();
@@ -7280,7 +7391,7 @@ function initialize(){
   let nextNearRefreshAt=0,lastNearRefreshX=1e12,lastNearRefreshZ=1e12;
   function render(now){
     requestAnimationFrame(render);
-    if(document.hidden||webglContextLost){last=now;return;}
+    if(document.hidden||webglContextLost||renderer.getContext?.()?.isContextLost?.()){last=now;return;}
     const noticeEl=byId('startupNotice');
     if(noticeEl&&!noticeEl.hidden){last=now;return;}
     const geActiveInit=typeof window!=='undefined'&&window.SkyboundGroundExplorer?.getMode&&window.SkyboundGroundExplorer.getMode()!=='flight';
@@ -7364,15 +7475,9 @@ function initialize(){
             }
             if(typeof window!=='undefined') window.__skyboundFlight=f;
             let preBuildingHit=null;
-            if(!f.ended&&!f.finished&&!f.ground&&typeof BuildingCollision!=='undefined'){
+            if(!f.ended&&!f.finished&&typeof BuildingCollision!=='undefined'){
               const hitRadius=Math.min(4.8,Math.max(1.8,(f.aircraft?.geometry?.[1]||1.6)*1.05));
-              const rawHit=BuildingCollision.test(
-                f.x+(f.vx||0)*simTick,
-                f.y+(f.vy||0)*simTick,
-                f.z+(f.vz||0)*simTick,
-                hitRadius
-              )||BuildingCollision.test(f.x,f.y,f.z,hitRadius);
-              preBuildingHit=rawHit&&f.y<=rawHit.top+0.8?rawHit:null;
+              preBuildingHit=BuildingCollision.aircraftHit(f,simTick,hitRadius);
               if(preBuildingHit){
                 f.crashedBuilding=preBuildingHit;
                 f.crashSpeed=Math.max(f.speed||0,Math.hypot(f.vx||0,f.vz||0),55);
@@ -8010,12 +8115,15 @@ function initialize(){
     const surroundingsRange=airportQuality==='ultra'?10000:airportQuality==='high'?7000:4300;
     let closestUnbuilt=null;
     let closestUnbuiltDistance=surroundingsRange;
+    let fieldDistance=6500;
+    fieldSize.value.set(0,0);
     for(const item of airportGroups){
       const {group,airport,local}=item;
       const vis=!hangarMode&&(Math.hypot(px-airport.x,pz-airport.z)<24000||!flight&&planPreviewAirport===airport);
       group.visible=vis;
       if(!vis){
         if(!hangarMode){
+          releaseAirportSurroundings(item,airportDetails);
           releaseMappedPavement(item);
           if(typeof releaseAirportModel==='function')releaseAirportModel(item);
         }
@@ -8027,6 +8135,12 @@ function initialize(){
         item.runwaysBuilt=true;
       }
       const distance=Math.hypot(camera.position.x-airport.x,camera.position.y-airport.elevation,camera.position.z-airport.z);
+      if(!airport.carrier&&!local&&distance<fieldDistance){
+        fieldDistance=distance;
+        fieldAxis.value.set(airport.x,airport.z,Math.cos(airport.heading),Math.sin(airport.heading));
+        fieldSize.value.set(airport.width*.5,airport.length*.5);
+      }
+      if(distance>surroundingsRange+1800)releaseAirportSurroundings(item,airportDetails);
       updateAirportModel(item,distance,airportQuality,camera.position,activeDay);
       updateMappedPavement(item,distance,airportQuality,camera.position,terrainHeight);
       if(!local && !item.surroundingsBuilt && distance<closestUnbuiltDistance){
@@ -8038,6 +8152,8 @@ function initialize(){
       const item=closestUnbuilt;
       item.surroundingsBuilt=true;
       item.surroundings=createAirportSurroundings(item.group,item.airport,item.layout);
+      item.surroundings.terminalDetails.visible=!item.closeModel?.visible&&!item.mappedTerminals;
+      item.surroundings.towerDetails.visible=!item.closeModel?.visible&&!item.towerReferenced;
       airportDetails.push(item.surroundings);
     }
     // 3D Glowing Approach Glideslope Tunnel (8 emerald guide gates + chasing Rabbit strobe) & Live Approach Coach
@@ -8322,7 +8438,22 @@ function initialize(){
     }
     updateDownloadedCarrierParts(model);
     if(overviewActive) taiwanOverview.draw(renderer,flight);
-    else renderer.render(scene,camera);
+    else if(recoveryProfile){
+      // Keep the runway, terrain and active aircraft; defer surrounding scenery.
+      const saved=[];
+      function skip(o){if(o?.visible){saved.push(o);o.visible=false;}}
+      skip(sceneryLayers);
+      skip(blocks);
+      for(const item of airportGroups){
+        if(!item.group.visible)continue;
+        if(Math.hypot(item.airport.x-camera.position.x,item.airport.z-camera.position.z)>8500)skip(item.group);
+        else skip(item.surroundings?.root);
+      }
+      const env=scene.environment;
+      scene.environment=null;
+      try{renderer.render(scene,camera);}
+      finally{scene.environment=env;for(const o of saved)o.visible=true;}
+    }else renderer.render(scene,camera);
     if(!renderer.instrumentOnly){
       window.SkyboundPerf?.recordFrame?.(renderer,dt*1000,now,qualitySelect.value);
     }

@@ -431,6 +431,8 @@ const carrierOps = (() => {
     });
     const oceanGeo=new THREE.PlaneGeometry(14000,14000,96,96);oceanGeo.rotateX(-Math.PI/2);
     const oceanMesh=new THREE.Mesh(oceanGeo,oceanMat);oceanMesh.position.y=-.18;oceanMesh.name='Carrier open ocean';
+    // 由 flight.js 的 440km 统一物理大洋接管海面，禁用重复补丁彻底消除 Z-Fighting 撕裂与 7km 硬直线边界
+    oceanMesh.visible=false;
     oceanMesh.onBeforeRender=()=>{
       oceanUniforms.time.value=performance.now()*.001;
       const sun=scene.children.find(o=>o.isDirectionalLight);

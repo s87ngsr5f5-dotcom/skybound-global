@@ -322,12 +322,12 @@
   function getMaterials() {
     if (sharedMats || typeof THREE === 'undefined') return sharedMats;
     sharedMats = {
-      whiteMarble: new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.34, metalness: 0.06 }),
-      warmMarble: new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.38, metalness: 0.05 }),
-      graniteStep: new THREE.MeshStandardMaterial({ color: 0xd0d4d9, roughness: 0.55, metalness: 0.04 }),
-      plinthStone: new THREE.MeshStandardMaterial({ color: 0x6c737c, roughness: 0.82, metalness: 0.05 }),
-      plazaStone: new THREE.MeshStandardMaterial({ map: makePlazaStoneTex('#d9dde2', '#cfd4da', 24, 24), roughness: 0.65, metalness: 0.04 }),
-      avenueStone: new THREE.MeshStandardMaterial({ map: makePlazaStoneTex('#e7eaee', '#dde2e8', 16, 6), roughness: 0.52, metalness: 0.05 }),
+      whiteMarble: new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.54, metalness: 0.05 }),
+      warmMarble: new THREE.MeshStandardMaterial({ color: 0xc7c0b4, roughness: 0.56, metalness: 0.04 }),
+      graniteStep: new THREE.MeshStandardMaterial({ color: 0xadb4bd, roughness: 0.66, metalness: 0.04 }),
+      plinthStone: new THREE.MeshStandardMaterial({ color: 0x626a74, roughness: 0.82, metalness: 0.05 }),
+      plazaStone: new THREE.MeshStandardMaterial({ map: makePlazaStoneTex('#b4bcc6', '#a5aeb9', 24, 24), roughness: 0.72, metalness: 0.04 }),
+      avenueStone: new THREE.MeshStandardMaterial({ map: makePlazaStoneTex('#bec5ce', '#aeb7c2', 16, 6), roughness: 0.68, metalness: 0.04 }),
       cobaltRoof: new THREE.MeshStandardMaterial({ map: makeTileRoofTex('#133a7c', '#0b2452', '#2658ab', 10, 5), roughness: 0.28, metalness: 0.18 }),
       imperialYellowRoof: new THREE.MeshStandardMaterial({ map: makeTileRoofTex('#d49b1a', '#9c6c0c', '#f2c44e', 10, 5), roughness: 0.30, metalness: 0.22 }),
       emeraldRoof: new THREE.MeshStandardMaterial({ map: makeTileRoofTex('#1b6b46', '#10472e', '#2d9163', 10, 5), roughness: 0.28, metalness: 0.18 }),

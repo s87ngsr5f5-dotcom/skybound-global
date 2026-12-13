@@ -410,21 +410,26 @@
     return plate;
   }
 
+  function bodyPaintFinish(spec) {
+    const utility = spec.offroad || spec.style === 'bus';
+    return {
+      roughness: utility ? 0.32 : 0.14,
+      metalness: utility ? 0.24 : 0.46,
+      clearcoat: utility ? 0.62 : 1.0,
+      clearcoatRoughness: utility ? 0.18 : 0.04,
+      envMapIntensity: utility ? 1.15 : 1.75
+    };
+  }
+
   function createSharedMaterials(THREE, spec) {
-    const isScooter = spec.style === 'scooter';
     const isBus = spec.style === 'bus';
-    const isOffroad = !!spec.offroad;
     const PaintCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
     const GlassCtor = THREE.MeshPhysicalMaterial || THREE.MeshStandardMaterial;
 
     return {
       paint: new PaintCtor({
         color: spec.color ?? 0xe8edf2,
-        roughness: isScooter ? 0.18 : (isBus ? 0.24 : (isOffroad ? 0.22 : 0.14)),
-        metalness: isBus ? 0.30 : (isOffroad ? 0.45 : 0.72),
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 1.55
+        ...bodyPaintFinish(spec)
       }),
       accent: new PaintCtor({
         color: spec.accent ?? 0x1e242b,
@@ -2204,7 +2209,7 @@
           loader.setDRACOLoader(sharedDracoLoader);
         }
         loader.load(
-          cfg.path,
+          overridePath ? cfg.path + "?wheel=2" : cfg.path,
           (gltf) => resolve(gltf && gltf.scene ? gltf.scene : null),
           undefined,
           () => resolve(null)
@@ -2271,12 +2276,9 @@
               const mName = String(mat.name || '').toLowerCase();
               if (cfg.tint && cfg.tint.test(mName) && !mName.includes('accent') && !mName.includes('stripe')) {
                 mat.color.copy(targetColor);
-                mat.metalness = Math.max(mat.metalness || 0, 0.58);
-                mat.roughness = Math.min(mat.roughness ?? 0.35, 0.20);
-                if ('envMapIntensity' in mat) mat.envMapIntensity = 1.45;
-                if ('clearcoat' in mat) {
-                  mat.clearcoat = 0.92;
-                  mat.clearcoatRoughness = 0.08;
+                const finish = bodyPaintFinish(safeSpec);
+                for (const [key, value] of Object.entries(finish)) {
+                  if (key in mat) mat[key] = value;
                 }
                 glbPaintMats.push(mat);
               } else if (mName.includes('police_red')) {
@@ -2305,6 +2307,27 @@
           }
         });
 
+        // GLB wheels are axle-local. Keep brakes on the steering knuckle
+        // instead of rolling them with the tyre, even for a single front wheel.
+        if (cfg.isDedicatedBlender && glbWheels.length) {
+          const pivots = [];
+          for (const wheel of glbWheels) {
+            if (!/^wheel_f[lr]?$/i.test(wheel.name)) continue;
+            const pivot = new T.Group();
+            pivot.name = 'Steer_' + wheel.name;
+            pivot.position.copy(wheel.position);
+            wheel.parent.add(pivot);
+            pivot.attach(wheel);
+            for (const suffix of ['_BrakeDisc','_BrakeCaliper']) {
+              const brake = model.getObjectByName(wheel.name + suffix);
+              if (brake) pivot.attach(brake);
+            }
+            pivots.push(pivot);
+          }
+          group.userData.wheelPivots = pivots;
+          const size = new T.Box3().setFromObject(glbWheels[0]).getSize(new T.Vector3());
+          if (size.y > .2 && size.y < 2) group.userData.tyreRadius = size.y / 2;
+        }
         const rotHolder = new T.Group();
         model.rotation.y = cfg.rotY || 0;
         rotHolder.add(model);

@@ -1355,10 +1355,10 @@
     const hasGround = typeof renderedGround === 'function';
     const route = routeData.route || {};
     const halfW = (route.widthM || 9.0) * 0.5;
-    const shoulderSpan = halfW + 1.0;
+    const shoulderSpan = halfW + 2.4;
     const clearPad = route.surface === 'mountain_pass'
-      ? 0.65
-      : (route.surface === 'gravel_offroad' ? 0.45 : 0.50);
+      ? 0.92
+      : (route.surface === 'gravel_offroad' ? 0.65 : 0.72);
 
     const yBuf = new Float64Array(count);
     const minClear = new Float64Array(count);

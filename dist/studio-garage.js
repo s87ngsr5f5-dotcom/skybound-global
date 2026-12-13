@@ -307,49 +307,88 @@
       }
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0b121e);
+      scene.background = new THREE.Color(0x0c1320);
+
+      // 生成商业汽车棚拍灯箱 PMREM 环境反射贴图，让 Clearcoat 金属漆拥有真实展厅柔光带反射
+      if (THREE.PMREMGenerator) {
+        try {
+          const envScene = new THREE.Scene();
+          envScene.background = new THREE.Color(0x131c2b);
+          const overheadStripL = new THREE.Mesh(
+            new THREE.PlaneGeometry(14, 2.2),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+          );
+          overheadStripL.position.set(-3.2, 6.2, 0);
+          overheadStripL.rotation.set(Math.PI / 2, 0, 0);
+          envScene.add(overheadStripL);
+          const overheadStripR = new THREE.Mesh(
+            new THREE.PlaneGeometry(14, 2.2),
+            new THREE.MeshBasicMaterial({ color: 0xe6f2ff, side: THREE.DoubleSide })
+          );
+          overheadStripR.position.set(3.2, 6.2, 0);
+          overheadStripR.rotation.set(Math.PI / 2, 0, 0);
+          envScene.add(overheadStripR);
+          const sideWarm = new THREE.Mesh(
+            new THREE.PlaneGeometry(12, 3.2),
+            new THREE.MeshBasicMaterial({ color: 0xffd7a8, side: THREE.DoubleSide })
+          );
+          sideWarm.position.set(8.0, 2.2, -2.0);
+          sideWarm.rotation.y = -Math.PI / 2;
+          envScene.add(sideWarm);
+          const sideCool = new THREE.Mesh(
+            new THREE.PlaneGeometry(12, 3.2),
+            new THREE.MeshBasicMaterial({ color: 0x9bd0ff, side: THREE.DoubleSide })
+          );
+          sideCool.position.set(-8.0, 2.2, 2.0);
+          sideCool.rotation.y = Math.PI / 2;
+          envScene.add(sideCool);
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+          pmrem.dispose();
+        } catch (_) {}
+      }
 
       const camera = new THREE.PerspectiveCamera(
-        38,
+        36,
         Math.max(1, viewportEl.clientWidth || 640) / Math.max(1, viewportEl.clientHeight || 420),
         0.1,
         120
       );
 
-      // Matte studio floor + turntable ring
+      // 高级反光环氧影棚地板 + 展台光环
       const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(18, 48),
-        new THREE.MeshStandardMaterial({ color: 0x162130, roughness: 0.52, metalness: 0.14 })
+        new THREE.CircleGeometry(18, 64),
+        new THREE.MeshStandardMaterial({ color: 0x1a2638, roughness: 0.28, metalness: 0.35, envMapIntensity: 1.25 })
       );
       floor.rotation.x = -Math.PI / 2;
       scene.add(floor);
 
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(3.15, 3.26, 64),
-        new THREE.MeshBasicMaterial({ color: 0x73ccf2, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+        new THREE.RingGeometry(3.15, 3.24, 72),
+        new THREE.MeshBasicMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.005;
       scene.add(ring);
 
-      // Overhead softbox panel
+      // 顶部柔光灯箱
       const softbox = new THREE.Mesh(
-        new THREE.PlaneGeometry(7.2, 2.8),
-        new THREE.MeshBasicMaterial({ color: 0xf4f9ff })
+        new THREE.PlaneGeometry(7.8, 2.6),
+        new THREE.MeshBasicMaterial({ color: 0xf8fbff })
       );
       softbox.rotation.x = Math.PI / 2;
       softbox.position.set(0, 5.4, 0);
       scene.add(softbox);
 
-      // 3-point automotive studio lighting
-      scene.add(new THREE.HemisphereLight(0xd9ecff, 0x1b2430, 0.85));
-      const keyLight = new THREE.DirectionalLight(0xfff5e8, 2.1);
+      // 商业汽车展厅三点布光
+      scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x263244, 1.15));
+      const keyLight = new THREE.DirectionalLight(0xfff7ec, 2.25);
       keyLight.position.set(5.5, 8.2, 6.0);
       scene.add(keyLight);
-      const fillLight = new THREE.DirectionalLight(0x88c4ff, 1.0);
+      const fillLight = new THREE.DirectionalLight(0x9bd2ff, 1.25);
       fillLight.position.set(-6.5, 4.5, 4.0);
       scene.add(fillLight);
-      const rimLight = new THREE.DirectionalLight(0xf2b658, 0.9);
+      const rimLight = new THREE.DirectionalLight(0xffcf88, 1.15);
       rimLight.position.set(0, 4.2, -7.5);
       scene.add(rimLight);
 

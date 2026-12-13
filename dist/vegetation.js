@@ -68,8 +68,8 @@ function* buildVegetation(scene,ground,airports,map,cover,highways,cityBlocked){
     index(x0,z0,x1,z1,(x,z)=>x>=x0&&x<=x1&&z>=z0&&z<=z1);
   }
   const limit=23000;
-  const bark=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,envMapIntensity:.12});
-  const leaves=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96,envMapIntensity:.15,vertexColors:true});
+  const bark=new THREE.MeshStandardMaterial({color:0x9e8b76,roughness:0.92,envMapIntensity:0.42});
+  const leaves=new THREE.MeshStandardMaterial({color:0xdaf0c8,roughness:0.84,envMapIntensity:0.72,vertexColors:true});
   // A small shared texture breaks up the solid color of the nearest crowns.
   const tile=document.createElement('canvas');
   tile.width=tile.height=128;
