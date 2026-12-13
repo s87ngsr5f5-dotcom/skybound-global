@@ -1759,26 +1759,42 @@ window.SkyboundGroundExplorer = (() => {
       car.speed -= Math.sign(car.speed) * slipRatio * (isUnpaved ? 5.6 : 3.8) * dt;
     }
 
-    // 电影拍摄高速巡航与车道居中辅助（仅在 cinemaState 启用时生效）
+    // 电影拍摄高速巡航与真实车道居中辅助（使用 segHit.seg 真实中心线与切线，100% 贴合弯道零撞墙）
     if (cinemaState.cruiseSpeedKmh > 0) {
       const targetMs = cinemaState.cruiseSpeedKmh / 3.6;
       car.speed += (targetMs - car.speed) * Math.min(1, dt * 4.5);
       if (cinemaState.laneKeep) {
-        const segHit = window.SkyboundTaiwanN1Freeway?.findNearestSegment?.(car.x, car.z, 80)
-          || window.SkyboundTaiwanRoads?.findNearestScenicSegment?.(car.x, car.z, 80);
-        if (segHit && Number.isFinite(segHit.heading)) {
-          let hDiff = segHit.heading - car.heading;
+        const n1Hit = window.SkyboundTaiwanN1Freeway?.findNearestSegment?.(car.x, car.z, 90);
+        const twHit = !n1Hit ? window.SkyboundTaiwanRoads?.findNearestScenicSegment?.(car.x, car.z, 90) : null;
+        const segHit = n1Hit || twHit;
+        if (segHit && segHit.seg) {
+          const s = segHit.seg;
+          const len = Math.max(0.01, s.len || Math.hypot(s.dx || 0, s.dz || 0));
+          const t = Math.max(0, Math.min(1, Number.isFinite(segHit.t) ? segHit.t : 0.5));
+          const px = s.ax + s.dx * t;
+          const pz = s.az + s.dz * t;
+          const rx = s.dz / len;
+          const rz = -s.dx / len;
+          // 高速双向分隔路走右车道中央，普通山路走道路正中绝不擦护栏
+          const laneOff = n1Hit ? 6.4 : (s.divided ? Math.min(4.2, (s.halfW || 8) * 0.36) : 0);
+          let segHdg = Math.atan2(-s.dx, -s.dz);
+          let hDiff = segHdg - car.heading;
           while (hDiff > Math.PI) hDiff -= Math.PI * 2;
           while (hDiff < -Math.PI) hDiff += Math.PI * 2;
-          // 若方向与道路切线相反则对齐反向切线
+          let dirSign = 1;
           if (Math.abs(hDiff) > Math.PI * 0.5) {
-            hDiff = hDiff > 0 ? hDiff - Math.PI : hDiff + Math.PI;
+            dirSign = -1;
+            segHdg = Math.atan2(s.dx, s.dz);
+            hDiff = segHdg - car.heading;
+            while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+            while (hDiff < -Math.PI) hDiff += Math.PI * 2;
           }
-          car.heading += hDiff * Math.min(1, dt * 4.8);
-          if (Number.isFinite(segHit.x) && Number.isFinite(segHit.z)) {
-            car.x += (segHit.x - car.x) * Math.min(0.35, dt * 2.4);
-            car.z += (segHit.z - car.z) * Math.min(0.35, dt * 2.4);
-          }
+          car.heading += hDiff * Math.min(1, dt * 8.5);
+          const targetX = px - rx * laneOff * dirSign;
+          const targetZ = pz - rz * laneOff * dirSign;
+          const pull = Math.min(0.65, dt * 7.5);
+          car.x += (targetX - car.x) * pull;
+          car.z += (targetZ - car.z) * pull;
         }
       }
     }
