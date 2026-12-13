@@ -1264,16 +1264,7 @@ body.ow20-active:has(#hudLeaderboard:not([hidden])) .ap-mcp-wrap {
   }
 }
 
-@keyframes ow20FlightEnter {
-  from {
-    opacity: 0;
-    transform: scale(1.025);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
+@keyframes ow20FlightEnter { from { opacity:0 } to { opacity:1 } }
 
 body.ow20-active canvas.world {
   animation: ow20CanvasReveal 0.7s var(--ow-ease) both;
@@ -1790,3 +1781,126 @@ body.ow20-active.flight-ui #headerDownloadDesktopBtn {
     transition: none !important;
   }
 }
+
+/* Keep primary choices visible on compact windows. Legacy UI remains in settings. */
+#ow20MenuShell :is(#hqTopLegacyBtn,#hqRenderBadge,.hq-mobile-hero,.hq-bottom-hint) {display:none}
+#ow20MenuShell .hq-bottom-bar {justify-content:flex-end;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+@media (max-width:900px), (max-height:540px) {
+  #ow20MenuShell :is(#hqDownloadDesktopBtn,#ow20CareerChip,.hq-breadcrumb) {display:none}
+  #ow20MenuShell .hq-topbar {padding:6px 12px;gap:6px;flex-wrap:nowrap}
+  #ow20MenuShell .hq-brand-title {font-size:14px}
+  #ow20MenuShell .hq-directory {padding:6px 10px}
+  #ow20MenuShell .hq-body {min-height:0;overflow:auto;display:block}
+  #ow20MenuShell .hq-stage {overflow:visible}
+  #ow20MenuShell .hq-bottom-bar {position:static;flex-shrink:0;padding-top:6px}
+  #ow20MenuShell .hq-bottom-ctas {gap:6px}
+  #ow20MenuShell .hq-bottom-ctas button {font-size:12px;padding:0 4px}
+}
+
+/* Preserve the readout canvas translation. Keep controls outside the flight tapes. */
+body.ow20-active.flight-ui:not(.mobile-mode) #glassReadouts {
+  top:50% !important;
+  left:50% !important;
+  transform:translate(-50%,-50%) !important;
+  height:min(58dvh,calc(100dvh - 166px),560px) !important;
+  min-height:0 !important;
+  pointer-events:none;
+}
+body.ow20-active.flight-ui #ow20HudToolbar {
+  left:var(--ow-safe-left);right:auto;top:74px;
+  max-width:calc(100vw - 32px);flex-wrap:wrap;
+}
+#ow20HudToolbar:not(.expanded) > :not(#hudOptionsToggle),
+#ow20HudToolbar #ow20VehicleCtxBadge {display:none}
+body.ow20-active.flight-ui:not(.mobile-mode) #desktopControlDeck {
+  max-width:calc(100vw - 32px) !important;min-width:0 !important;
+  overflow-x:auto;justify-content:flex-start;box-sizing:border-box;
+  scrollbar-width:thin;overscroll-behavior-x:contain;
+}
+#desktopControlDeck button {flex-shrink:0}
+body.ow20-active.flight-ui:not(.mobile-mode) #flightGuide {bottom:64px}
+@media(max-width:1120px){
+  body.ow20-active.flight-ui:not(.mobile-mode) #stats {display:none !important}
+}
+@media(max-width:640px){
+  body.ow20-active.flight-ui:not(.mobile-mode) #flightAircraft {display:none!important}
+  body.ow20-active.flight-ui:not(.mobile-mode) #geModeBar {left:6px!important;transform:none!important}
+  body.ow20-active.flight-ui:not(.mobile-mode) #geModeBar button {padding:0 5px;font-size:11px}
+  body.ow20-active.flight-ui:not(.mobile-mode) #flightBar {top:8px!important;right:4px!important}
+  body.ow20-active.flight-ui:not(.mobile-mode) #flightBar button {padding:0 5px;font-size:11px}
+  body.ow20-active.flight-ui:not(.mobile-mode) #ow20HudToolbar {top:88px}
+}
+
+/* =========================================================================
+   Unified Single-UI Enforcement (OW2.0 Only) & Full Vertical Scroll Fix
+   ========================================================================= */
+#titleHub,
+#ow20LegacySwitchBar,
+#hqTopLegacyBtn,
+#hqSwitchLegacyBtn,
+.geo-credit {
+  display: none !important;
+}
+
+/* Always allow smooth page scrolling outside active flight canvas */
+html,
+body:not(.flight-ui) {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  height: auto !important;
+  min-height: 100dvh;
+  -webkit-overflow-scrolling: touch;
+}
+
+main#plan.ow20-enhanced {
+  overflow: visible !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+#ow20MenuShell,
+#ow20MenuShell.hq-shell {
+  max-height: none !important;
+  height: auto !important;
+  min-height: calc(100dvh - 88px);
+}
+
+#ow20MenuShell .hq-body {
+  overflow: visible !important;
+  min-height: 0;
+}
+
+#ow20MenuShell .hq-directory,
+#ow20MenuShell .hq-stage {
+  overflow: visible !important;
+  max-height: none !important;
+}
+
+#ow20MenuShell .hq-bottom-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 12;
+  background: rgba(8, 14, 24, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--ow-border);
+}
+
+/* Unify Header, 3D Hangar & Quick Controls to OW2.0 Design Tokens */
+body.ow20-active > header {
+  background: rgba(8, 14, 24, 0.92) !important;
+  border-bottom: 1px solid var(--ow-border) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+body.ow20-active #hangarControls,
+body.ow20-active #quickControls {
+  background: var(--ow-surface) !important;
+  border: 1px solid var(--ow-border) !important;
+  border-radius: var(--ow-radius-panel) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+

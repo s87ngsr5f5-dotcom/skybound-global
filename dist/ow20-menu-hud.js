@@ -85,24 +85,20 @@
   };
 
   function isLegacyUiRequested() {
-    try {
-      const qs = new URLSearchParams(root.location?.search || '');
-      const uiParam = qs.get('ui');
-      if (uiParam === 'legacy') return true;
-      if (uiParam === 'hq' || uiParam === 'modern') return false;
-    } catch (_) {}
-    return readStorage('skybound.uiMode', 'hq') === 'legacy';
+    return false;
   }
 
-  function setLegacyUi(enabled) {
-    state.legacyUi = Boolean(enabled);
-    writeStorage('skybound.uiMode', state.legacyUi ? 'legacy' : 'hq');
+  function setLegacyUi() {
+    state.legacyUi = false;
+    writeStorage('skybound.uiMode', 'hq');
     if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.toggle('ow20-legacy-mode', state.legacyUi);
+      document.body.classList.remove('ow20-legacy-mode', 'title-hub-open', 'map-entry-mode', 'map-drawer-open');
       const bar = byId('ow20LegacySwitchBar');
-      if (bar) bar.hidden = !state.legacyUi;
+      if (bar) bar.hidden = true;
+      const hub = byId('titleHub');
+      if (hub) hub.hidden = true;
     }
-    return state.legacyUi;
+    return false;
   }
 
   const byId = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
@@ -144,12 +140,13 @@
   }
 
   function dismissLegacyHubIfAuto() {
-    if (state.allowLegacyHub || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
     const hub = byId('titleHub');
-    if (hub && !hub.hidden) {
-      root.SkyboundCampaign?.closeHub?.();
+    if (hub) {
+      if (!hub.hidden) root.SkyboundCampaign?.closeHub?.();
+      hub.hidden = true;
     }
-    document.body?.classList?.remove('title-hub-open', 'map-entry-mode', 'map-drawer-open');
+    document.body?.classList?.remove('title-hub-open', 'map-entry-mode', 'map-drawer-open', 'ow20-legacy-mode');
     const plan = byId('plan');
     if (plan && !document.body?.classList?.contains('flight-ui') && !document.body?.classList?.contains('hangar-active')) {
       plan.hidden = false;
@@ -335,11 +332,19 @@
       bar.setAttribute('role', 'group');
       bar.setAttribute('aria-label', 'HUD 顯示模式');
       bar.innerHTML = `
+        <button type="button" id="hudOptionsToggle" aria-expanded="false" aria-label="儀表與拍照選項">HUD ▾</button>
         ${HUD_MODES.map((m) => `<button type="button" data-ow20-hud-mode="${m}" aria-pressed="${state.hudMode === m}">${HUD_MODE_LABELS[m]}</button>`).join('')}
         <button type="button" id="ow20PhotoModeBtn" title="單人相片模式與實驗性路徑追蹤拍照">${ICONS.camera} 拍照</button>
         <span class="ow20-ctx-badge" id="ow20VehicleCtxBadge">${VEHICLE_CTX_LABELS[state.vehicleContext]}</span>
       `;
       bar.addEventListener('click', (e) => {
+        const toggle = bar.querySelector('#hudOptionsToggle');
+        if (toggle && e.target.closest('#hudOptionsToggle')) {
+          toggle.setAttribute('aria-expanded',String(bar.classList.toggle('expanded')));
+          return;
+        }
+        bar.classList.remove('expanded');
+        toggle?.setAttribute('aria-expanded','false');
         const photoBtn = e.target.closest('#ow20PhotoModeBtn');
         if (photoBtn) {
           root.SkyboundPhotoMode?.open?.();
@@ -1044,11 +1049,6 @@
             ${backupExists ? '<button type="button" class="ow20-btn" id="hqRollbackSaveBtn">還原遷移前備份</button>' : ''}
           </div>
         </div>
-        <div class="hq-card">
-          <h3>介面版本切換</h3>
-          <p>若您習慣舊版經典清單介面，可隨時切換回舊版 <code>?ui=legacy</code>，所有功能與存檔共用。</p>
-          <button type="button" class="ow20-btn" id="hqSwitchLegacyBtn">切換回舊版介面</button>
-        </div>
       </div>`;
 
     stage.querySelectorAll('[data-hq-tier]').forEach((btn) => {
@@ -1565,7 +1565,6 @@
             <span class="hq-render-pill" id="hqRenderBadge">WebGL2 PBR 光柵</span>
             <span class="ow20-career-pill" id="ow20CareerChip">Open World Flight</span>
             <button type="button" class="ow20-btn ow20-btn-ghost" id="ow20BtnSettings">${ICONS.sliders} 設定</button>
-            <button type="button" class="ow20-btn ow20-btn-ghost" id="hqTopLegacyBtn">舊版介面</button>
             <button type="button" class="ow20-btn ow20-btn-accent" id="hqDownloadDesktopBtn">⬇ 下載電腦版</button>
           </div>
         </div>
