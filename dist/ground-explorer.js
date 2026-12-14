@@ -696,6 +696,24 @@ window.SkyboundGroundExplorer = (() => {
         isProvingGround: true
       };
     }
+    const ruHit = (typeof window !== 'undefined' && window.SkyboundRoadUnfolds?.sampleSurface?.(x, z)) || null;
+    if (ruHit && ruHit.onRoad) {
+      const deckY = Math.max(baseG, ruHit.deckY);
+      return {
+        onRoad: true,
+        deckY,
+        groundY: baseG,
+        elevatedH: Math.max(0, deckY - baseG),
+        halfW: ruHit.halfW || 4.8,
+        lateral: ruHit.lateral || 0,
+        seg: null,
+        surfaceType: 'asphalt',
+        gripMul: ruHit.gripMul || 1.04,
+        roadName: ruHit.roadName || '台灣經典景觀公路',
+        isN1: false,
+        isRoadUnfolds: true
+      };
+    }
     const n1Hit = (typeof window !== 'undefined' && window.SkyboundTaiwanN1Freeway?.sampleRoadSurface?.(x, z)) || null;
     const twHit = (typeof window !== 'undefined' && window.SkyboundTaiwanRoads?.sampleRoadSurface?.(x, z)) || null;
 
@@ -1351,6 +1369,8 @@ window.SkyboundGroundExplorer = (() => {
         <div class="ge-controls">
           <button type="button" id="gePickerToggle">車庫與路線</button>
           <button type="button" id="geCamToggle">視角</button>
+          <button type="button" id="geAtmoToggle" title="切換台灣光影氛圍（太麻里日出／武嶺黃昏／星空雲海／九份雨夜）">🌅 光影</button>
+          <button type="button" id="gePureRoamToggle" title="純淨漫遊模式（隱藏介面，快捷鍵 V）">🎬 純淨漫遊</button>
         </div>
       </div>
     `;
@@ -1375,6 +1395,14 @@ window.SkyboundGroundExplorer = (() => {
     hudEl.querySelector('#geCarSelect').addEventListener('change', (e) => { swapCarModel(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
     hudEl.querySelector('#geSpotSelect').addEventListener('change', (e) => { teleportToSpot(e.target.value); hudEl.classList.remove('ge-pickers-open'); });
     hudEl.querySelector('#gePickerToggle').addEventListener('click', () => hudEl.classList.toggle('ge-pickers-open'));
+    hudEl.querySelector('#geAtmoToggle')?.addEventListener('click', () => {
+      const next = window.SkyboundRoadUnfolds?.cycleAtmospherePreset?.();
+      const btn = hudEl.querySelector('#geAtmoToggle');
+      if (btn && next) btn.textContent = `${next.icon} ${next.label}`;
+    });
+    hudEl.querySelector('#gePureRoamToggle')?.addEventListener('click', () => {
+      window.SkyboundRoadUnfolds?.togglePureRoam?.();
+    });
     hudEl.querySelector('#geCamToggle').addEventListener('click', () => {
       if (mode === 'drive') {
         car.camView = (car.camView + 1) % 3;
@@ -1940,7 +1968,7 @@ window.SkyboundGroundExplorer = (() => {
       cinemaState.t += dt;
       const rxCam = Math.cos(car.heading), rzCam = -Math.sin(car.heading);
       const s = cinemaState.sideSign || 1;
-      if (cinemaState.mode === 'front34') {
+      if (cinemaState.mode === 'front34' || cinemaState.mode === 'front_quarter') {
         // 车头 45° 低机位逆向跟拍，背景高速倒退
         const sway = Math.sin(cinemaState.t * 0.85) * 0.55;
         const fwdD = 5.45;
@@ -1950,6 +1978,15 @@ window.SkyboundGroundExplorer = (() => {
         const gY = Math.max(car.y, ctx.renderedGround(cx, cz));
         cam.position.set(cx, gY + 1.12 + vibeY, cz);
         cam.lookAt(car.x - fx2 * 0.6, car.y + 0.68, car.z - fz2 * 0.6);
+      } else if (cinemaState.mode === 'aerial_chase') {
+        // 路境高角斜俯航拍追尾（適合山脈髮夾彎、海岸懸崖與跨海大橋）
+        const backD = 19.5;
+        const sideD = 6.2 * s;
+        const cx = car.x - fx2 * backD + rxCam * sideD;
+        const cz = car.z - fz2 * backD + rzCam * sideD;
+        const gY = Math.max(car.y, ctx.renderedGround(cx, cz));
+        cam.position.set(cx, Math.max(car.y + 11.8, gY + 8.5), cz);
+        cam.lookAt(car.x + fx2 * 9.0, car.y + 1.2, car.z + fz2 * 9.0);
       } else if (cinemaState.mode === 'low_wheel') {
         // 贴地轮拱侧面超低机位，拉满贴地速度感
         const fwdD = 1.9 + Math.sin(cinemaState.t * 0.9) * 0.8;

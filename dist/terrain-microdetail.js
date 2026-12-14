@@ -475,6 +475,33 @@
     };
   }
 
+  // 陆空双层地表共享 Uniform（高空维持卫星图，低空/地面驾驶自动过渡为风格化高程地貌 PBR）
+  var sharedGroundStyleUniforms = {
+    uGroundStylizeBlend: { value: 0.0 },
+    uTerrainWetness: { value: 0.0 }
+  };
+
+  /**
+   * 实时更新陆空双层地表混合权重与雨夜湿润度（零重编译、零 GC）。
+   * @param {number} stylizeBlend 0=高空卫星图，1=地面驾驶风格化高程地貌
+   * @param {number} wetness 0=干燥，1=雨夜湿润反光
+   */
+  function setGroundStyle(stylizeBlend, wetness) {
+    if (typeof stylizeBlend === 'number' && isFinite(stylizeBlend)) {
+      sharedGroundStyleUniforms.uGroundStylizeBlend.value = Math.max(0.0, Math.min(1.0, stylizeBlend));
+    }
+    if (typeof wetness === 'number' && isFinite(wetness)) {
+      sharedGroundStyleUniforms.uTerrainWetness.value = Math.max(0.0, Math.min(1.0, wetness));
+    }
+  }
+
+  function getGroundStyle() {
+    return {
+      stylizeBlend: sharedGroundStyleUniforms.uGroundStylizeBlend.value,
+      wetness: sharedGroundStyleUniforms.uTerrainWetness.value
+    };
+  }
+
   /**
    * Pure GLSL fragment snippet for distance-adaptive, biome-classified micro-PBR
    * surface synthesis + analytic finite-difference directional sun micro-bump.
@@ -595,18 +622,42 @@
       '    float tmdPalLum = max(0.04, dot(tmdBiomeBase, vec3(0.299, 0.587, 0.114)));',
       '    float tmdLumRatio = clamp(tmdLum / tmdPalLum, 0.42, 2.20);',
       '    vec3 tmdBiomeTinted = mix(tmdSat, tmdBiomeBase * tmdLumRatio, 0.40);',
+      '    /* 陆空双层地表：低空/地面驾驶启用台湾垂直高程地貌色带（路境风格：海岸/丘陵/阔叶林/合欢山箭竹草甸/陡峭岩壁） */',
+      '    float tmdStylizeMask = clamp(uGroundStylizeBlend, 0.0, 1.0) * clamp(tmdMidW * 0.72 + tmdNearW * 0.48, 0.0, 1.0);',
+      '    if (tmdStylizeMask > 0.004) {',
+      '      float tmdElev = max(0.0, terrainWorldPos.y);',
+      '      float tmdCoastW = 1.0 - smoothstep(4.0, 24.0, tmdElev);',
+      '      float tmdLowlandW = smoothstep(8.0, 45.0, tmdElev) * (1.0 - smoothstep(550.0, 1050.0, tmdElev));',
+      '      float tmdMontaneW = smoothstep(480.0, 980.0, tmdElev) * (1.0 - smoothstep(1950.0, 2450.0, tmdElev));',
+      '      float tmdAlpineW = smoothstep(1850.0, 2450.0, tmdElev) * (1.0 - smoothstep(3050.0, 3450.0, tmdElev));',
+      '      float tmdPeakRockW = smoothstep(2950.0, 3450.0, tmdElev);',
+      '      float tmdSteepCliff = smoothstep(0.18, 0.44, tmdSlope);',
+      '      vec3 tmdColCoast = vec3(0.46, 0.41, 0.29);',
+      '      vec3 tmdColLowland = vec3(0.18, 0.29, 0.11);',
+      '      vec3 tmdColMontane = vec3(0.085, 0.185, 0.075);',
+      '      vec3 tmdColAlpine = vec3(0.28, 0.34, 0.14);',
+      '      vec3 tmdColCliff = vec3(0.26, 0.255, 0.245);',
+      '      float tmdZoneSum = max(0.001, tmdCoastW + tmdLowlandW + tmdMontaneW + tmdAlpineW + tmdPeakRockW);',
+      '      vec3 tmdZoneCol = (tmdColCoast * tmdCoastW + tmdColLowland * tmdLowlandW + tmdColMontane * tmdMontaneW + tmdColAlpine * tmdAlpineW + tmdColCliff * tmdPeakRockW) / tmdZoneSum;',
+      '      tmdZoneCol = mix(tmdZoneCol, tmdColCliff, clamp(tmdSteepCliff * 0.86, 0.0, 0.90));',
+      '      /* 保留 18% 卫星色彩锚点以维持真实城郊与海陆轮廓，同时彻底消除近景像素糊感 */',
+      '      vec3 tmdStylizedGround = mix(tmdZoneCol, tmdSat, 0.18 + tmdWUrban * 0.22);',
+      '      tmdBiomeTinted = mix(tmdBiomeTinted, tmdStylizedGround, tmdStylizeMask);',
+      '    }',
       '    float tmdDetailStrength = tmdMidW * 0.42 + tmdNearW * 0.58 + tmdMicroW * 0.48;',
       '    vec3 tmdDetailGain = clamp(vec3(1.0) + (tmdDetail - vec3(0.5)) * (1.85 * tmdDetailStrength), vec3(0.24), vec3(2.15));',
       '    float tmdCavityAO = mix(1.0, clamp(0.68 + tmdHeightCenter * 0.66, 0.48, 1.24), clamp(tmdNearW * 0.52 + tmdMicroW * 0.38, 0.0, 0.85));',
       '    float tmdBumpShade = clamp(1.0 + tmdMicroRelief * 1.45, 0.58, 1.55);',
-      '    float tmdCloseReplace = clamp(tmdNearW * 0.45 + tmdMicroW * 0.40, 0.0, 0.78);',
+      '    float tmdCloseReplace = clamp(tmdNearW * 0.45 + tmdMicroW * 0.40 + tmdStylizeMask * 0.55, 0.0, 0.94);',
       '    vec3 tmdBaseCol = mix(tmdSat, tmdBiomeTinted, tmdCloseReplace);',
       '    vec3 tmdFinalCol = clamp(tmdBaseCol * tmdDetailGain * tmdCavityAO * tmdBumpShade, 0.0, 1.0);',
-      '    diffuseColor.rgb = mix(tmdSat, tmdFinalCol, tmdLandMask * clamp(tmdMidW, 0.0, 1.0));',
+      '    float tmdWet = clamp(uTerrainWetness, 0.0, 1.0);',
+      '    tmdFinalCol *= mix(1.0, 0.78, tmdWet * 0.65);',
+      '    diffuseColor.rgb = mix(tmdSat, tmdFinalCol, tmdLandMask * clamp(max(tmdMidW, tmdStylizeMask), 0.0, 1.0));',
       '    float tmdBaseRough = tmdWUrban * 0.72 + tmdWSand * 0.82 + tmdWRock * 0.86 + tmdWGrass * 0.94 + tmdWForest * 0.95;',
       '    float tmdRoughVar = (0.5 - tmdMicroGrain) * (tmdWUrban * 0.16 + tmdWRock * 0.12 + 0.06);',
-      '    tmdRoughnessTarget = clamp(tmdBaseRough + tmdRoughVar, 0.56, 0.99);',
-      '    tmdRoughnessMix = tmdLandMask * clamp(tmdMidW * 0.55 + tmdNearW * 0.45, 0.0, 1.0);',
+      '    tmdRoughnessTarget = clamp(mix(tmdBaseRough + tmdRoughVar, 0.24 + tmdWGrass * 0.26, tmdWet * 0.72), 0.20, 0.99);',
+      '    tmdRoughnessMix = tmdLandMask * clamp(tmdMidW * 0.55 + tmdNearW * 0.45 + tmdWet * 0.35, 0.0, 1.0);',
       '  }',
       '}'
     ].join('\n');
@@ -638,6 +689,8 @@
     shader.uniforms.microAsphaltTex = { value: textures.asphalt || fallbackTex };
     shader.uniforms.microRockTex = { value: textures.rock || fallbackTex };
     shader.uniforms.microForestTex = { value: textures.forest || fallbackTex };
+    shader.uniforms.uGroundStylizeBlend = sharedGroundStyleUniforms.uGroundStylizeBlend;
+    shader.uniforms.uTerrainWetness = sharedGroundStyleUniforms.uTerrainWetness;
 
     if (seaSunDirUniform) {
       if (typeof seaSunDirUniform === 'object' && 'value' in seaSunDirUniform) {
@@ -691,6 +744,12 @@
       if (shader.fragmentShader.indexOf('seaSunDir') === -1) {
         fsHeader += 'uniform vec3 seaSunDir;\n';
       }
+      if (shader.fragmentShader.indexOf('uGroundStylizeBlend') === -1) {
+        fsHeader += 'uniform float uGroundStylizeBlend;\n';
+      }
+      if (shader.fragmentShader.indexOf('uTerrainWetness') === -1) {
+        fsHeader += 'uniform float uTerrainWetness;\n';
+      }
 
       var fs = fsHeader + shader.fragmentShader;
       var microBlock = applyMicroDetailGLSL();
@@ -718,10 +777,12 @@
   }
 
   return {
-    VERSION: '1.0.0',
+    VERSION: '1.1.0',
     TEX_SIZE: TEX_SIZE,
     createTextures: createTextures,
     inject: inject,
+    setGroundStyle: setGroundStyle,
+    getGroundStyle: getGroundStyle,
     applyMicroDetailGLSL: applyMicroDetailGLSL,
     applyRoughnessGLSL: applyRoughnessGLSL
   };

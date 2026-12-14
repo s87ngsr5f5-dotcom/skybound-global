@@ -1469,6 +1469,17 @@ function initialize(){
       onPresetChange:()=>{activeDay=setEnvironment();}
     });
   }
+  if(typeof window!=='undefined'&&window.SkyboundRoadUnfolds?.init){
+    window.SkyboundRoadUnfolds.init({
+      THREE,scene,
+      ctx:{
+        renderedGround,
+        lonLatToWorld:(lon,lat)=>geoPoint(lat,lon),
+        worldToLonLat:(x,z)=>latLon(x,z),
+        syncExplorerFocus:(x,y,z)=>{if(typeof syncExplorerFocus==='function') syncExplorerFocus(x,y,z);}
+      }
+    });
+  }
   if(typeof window!=='undefined'&&window.SkyboundGroundExplorer){
     window.SkyboundGroundExplorer.init({
       scene,camera,renderer,renderedGround,
@@ -8349,6 +8360,17 @@ function initialize(){
           quality:renderingQuality(),hangarMode,overviewActive,
           geActive:geModeNow,viewerX,viewerY:model.position.y,viewerZ
         });
+        if(window.SkyboundRoadUnfolds?.update){
+          const camX=geModeNow?camera.position.x:viewerX;
+          const camY=geModeNow?camera.position.y:model.position.y;
+          const camZ=geModeNow?camera.position.z:viewerZ;
+          const groundYNow=renderedGround(camX,camZ);
+          window.SkyboundRoadUnfolds.update({
+            dt,geActive:geModeNow,
+            agl:Math.max(0,camY-groundYNow),
+            viewerX:camX,viewerY:camY,viewerZ:camZ,weather
+          });
+        }
       }
     }
     crashVFX.update(dt,renderedGround);

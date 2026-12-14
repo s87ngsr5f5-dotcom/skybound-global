@@ -945,6 +945,16 @@
           <button type="button" class="ow20-btn" id="hqRouteCoastBtn">出發（東北角山海）</button>
         </div>
         <div class="hq-card">
+          <h3>台灣經典秘境公路（純淨漫遊）</h3>
+          <p>陸空雙層高清地貌＋真實貼地雙黃線護欄＋專屬電影光影，一鍵無 HUD 漫遊台灣經典路線。</p>
+          <div class="hq-tag-row"><span class="hq-tag is-accent">陸空雙層地表</span><span class="hq-tag is-positive">純淨漫遊 (V)</span></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+            <button type="button" class="ow20-btn ow20-btn-primary" id="hqRoadWulingBtn">⛰ 武嶺 3275m</button>
+            <button type="button" class="ow20-btn" id="hqRoadJiufenBtn">🏮 九份雨夜</button>
+            <button type="button" class="ow20-btn" id="hqRoadTaimaliBtn">🌊 太麻里日出</button>
+          </div>
+        </div>
+        <div class="hq-card">
           <h3>桃園大園封閉試車場</h3>
           <p>獨立封閉環形試車道（4 個檢查點、路緣石與起終點龍門），單圈最佳：<strong>${pbText}</strong>。</p>
           <div class="hq-tag-row"><span class="hq-tag is-positive">封閉計時</span><span class="hq-tag">重試保留最佳</span></div>
@@ -996,6 +1006,19 @@
       syncAssists();
       root.SkyboundGroundExplorer?.launchDirectDrive?.(carSel?.value || 'gt3rs', 'dayuan_proving_ground');
     });
+    const launchClassicRoad = (routeId) => {
+      syncAssists();
+      if (root.SkyboundRoadUnfolds?.teleportToClassicRoute) {
+        root.SkyboundRoadUnfolds.teleportToClassicRoute(routeId, {
+          carId: carSel?.value || 'gt3rs',
+          applyAtmosphere: true,
+          pureRoam: true
+        });
+      }
+    };
+    byId('hqRoadWulingBtn')?.addEventListener('click', () => launchClassicRoad('wuling_14a'));
+    byId('hqRoadJiufenBtn')?.addEventListener('click', () => launchClassicRoad('jiufen_coastal'));
+    byId('hqRoadTaimaliBtn')?.addEventListener('click', () => launchClassicRoad('taimali_kenting'));
   }
 
   function renderRecordsStage(stage) {
