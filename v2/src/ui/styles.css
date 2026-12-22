@@ -1,0 +1,456 @@
+/* Skybound Air 2.0 — 極簡現代玻璃質感介面（桌機 1440×900 與手機 390×844 雙適配） */
+:root {
+  --glass-bg: rgba(9, 15, 26, 0.56);
+  --glass-strong: rgba(9, 15, 26, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --text: #f3f7fc;
+  --muted: rgba(226, 236, 248, 0.72);
+  --accent: #f6c968;
+  --sky: #7cc4ff;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #08111f;
+  color: var(--text);
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.interactive { pointer-events: auto; }
+.hidden { display: none !important; }
+
+/* 玻璃質感按鈕與面板 */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+}
+button:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.32); }
+button:active { transform: scale(0.97); }
+button.primary {
+  background: linear-gradient(135deg, rgba(246, 201, 104, 0.92), rgba(232, 152, 74, 0.92));
+  border-color: rgba(255, 224, 155, 0.7);
+  color: #15120c;
+  font-weight: 700;
+}
+button.primary:hover { filter: brightness(1.06); }
+button.active {
+  background: rgba(246, 201, 104, 0.22);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ===== 首屏主選單（左側精簡導覽，右側 100% 展示即時 3D 風景） ===== */
+.menu-wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: clamp(18px, 4vw, 56px);
+  background: linear-gradient(90deg, rgba(6, 12, 22, 0.62) 0%, rgba(6, 12, 22, 0.18) 44%, rgba(6, 12, 22, 0) 75%);
+}
+
+.menu-rail {
+  width: min(370px, 100%);
+  padding: 26px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.brand-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  color: var(--accent);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.brand-title {
+  margin: 4px 0 6px;
+  font-size: clamp(28px, 3.2vw, 38px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.brand-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.menu-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 15px;
+  text-align: left;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.menu-item strong { font-size: 15px; display: block; }
+.menu-item small { font-size: 11.5px; color: var(--muted); }
+.menu-item .chev { color: var(--accent); font-size: 15px; opacity: 0.85; }
+.menu-item.lead {
+  background: linear-gradient(135deg, rgba(246, 201, 104, 0.92), rgba(232, 152, 74, 0.88));
+  border-color: rgba(255, 224, 155, 0.72);
+  color: #161108;
+}
+.menu-item.lead small { color: rgba(22, 17, 8, 0.74); }
+.menu-item.lead .chev { color: #161108; }
+
+.sub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.chip {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  border-radius: 10px;
+  text-align: left;
+}
+.chip small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+.disclosure {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* 右下低調狀態徽章 */
+.corner-meta {
+  position: fixed;
+  right: 22px;
+  bottom: 18px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(235, 242, 250, 0.65);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+/* ===== 頂部極簡浮動膠囊列（飛行/駕駛共用） ===== */
+.top-capsule {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+}
+.top-capsule button {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  border-color: rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+
+.top-left-chip {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.top-left-chip button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+/* ===== 飛行極簡 HUD ===== */
+.flight-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.attitude-svg {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(260px, 52vw);
+  height: min(190px, 38vw);
+  opacity: 0.85;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+
+.flight-strip {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 20px;
+  border-radius: 999px;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 58px;
+}
+.metric span { font-size: 10px; letter-spacing: 0.12em; color: var(--muted); }
+.metric strong { font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 700; }
+
+.throttle-bar {
+  width: 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.throttle-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7cc4ff, #f6c968);
+  width: 0%;
+}
+
+/* ===== 駕駛極簡 HUD（左下檔位/時速環 + 路名，其餘 100% 還給風景） ===== */
+.drive-hud {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+}
+
+.speed-ring {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+}
+.speed-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.speed-val {
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.speed-unit { font-size: 9px; color: var(--muted); margin-top: 1px; }
+
+.drive-meta { display: flex; flex-direction: column; gap: 3px; }
+.drive-gear {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+.drive-road { font-size: 13px; color: var(--text); font-weight: 600; }
+
+/* ===== 純淨漫遊字幕條（電影級） ===== */
+.cinema-subtitle {
+  position: fixed;
+  left: 28px;
+  bottom: 28px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+.cinema-subtitle.fade { opacity: 0.12; }
+.cinema-subtitle .line {
+  font-size: clamp(16px, 2vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f8de9d;
+}
+.cinema-subtitle .meta {
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: rgba(242, 246, 252, 0.82);
+  margin-top: 4px;
+}
+
+/* ===== 3D 機庫與車庫底部選擇列 ===== */
+.studio-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  width: min(860px, calc(100vw - 24px));
+}
+.studio-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.studio-row button { padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+.studio-desc { font-size: 12px; color: var(--muted); }
+
+/* ===== 操控提示（桌機右下，柔和深色底膠囊確保任何亮背景皆清晰） ===== */
+.key-hint {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(9, 15, 26, 0.56);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: rgba(240, 246, 252, 0.88);
+}
+
+/* ===== 手機觸控控制（僅窄屏/觸控顯示，保留 75%+ 純淨視野） ===== */
+.touch-pad {
+  display: none;
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.touch-group {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.touch-btn {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(10, 16, 28, 0.54);
+  backdrop-filter: blur(10px);
+  font-size: 15px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.touch-btn.tall { width: 58px; height: 58px; }
+.touch-btn.go { border-color: rgba(246, 201, 104, 0.65); color: var(--accent); }
+
+@media (max-width: 720px) {
+  .menu-wrap {
+    align-items: flex-end;
+    padding: 14px;
+    background: linear-gradient(0deg, rgba(6, 12, 22, 0.84) 0%, rgba(6, 12, 22, 0.34) 48%, rgba(6, 12, 22, 0) 78%);
+  }
+  .menu-rail { padding: 18px 16px 14px; gap: 11px; }
+  .brand-title { font-size: 24px; }
+  .brand-sub { font-size: 12px; }
+  .menu-item { padding: 10px 12px; }
+  .menu-item strong { font-size: 14px; }
+  .corner-meta, .key-hint { display: none; }
+
+  .top-left-chip {
+    top: 10px;
+    left: 10px;
+    padding: 4px 8px;
+    gap: 4px;
+    font-size: 11px;
+    max-width: 36vw;
+  }
+  .top-left-chip span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-left-chip button { padding: 3px 7px; font-size: 11px; }
+  .top-capsule {
+    top: 10px;
+    right: 10px;
+    padding: 4px 5px;
+    gap: 3px;
+    max-width: 59vw;
+    overflow: hidden;
+  }
+  .top-capsule button { padding: 4px 6px; font-size: 10.5px; }
+
+  .flight-strip { bottom: 86px; gap: 10px; padding: 7px 14px; }
+  .metric { min-width: 44px; }
+  .metric strong { font-size: 15px; }
+  .throttle-bar { width: 46px; }
+
+  .drive-hud { left: 12px; bottom: 82px; padding: 6px 12px 6px 8px; gap: 8px; }
+  .speed-ring { width: 48px; height: 48px; }
+  .speed-val { font-size: 15px; }
+  .drive-road { font-size: 11.5px; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .cinema-subtitle { left: 16px; bottom: 24px; }
+  .touch-pad { display: flex; }
+}

@@ -1,0 +1,433 @@
+// Skybound Air 2.0 主遊戲控制器：狀態機、物理固定步長、場景切換、QA 預設與遙測暴露
+import { EngineRenderer } from '../engine/Renderer.ts';
+import { AssetStore } from '../engine/Assets.ts';
+import { SoundEngine } from '../engine/Audio.ts';
+import { World } from '../world/World.ts';
+import { StudioShowroom } from '../world/Studio.ts';
+import { ATMOSPHERE_ORDER, type AtmosphereId } from '../world/presets.ts';
+import type { LocationId } from '../world/locations/defs.ts';
+import { getAircraftSpec, getCarSpec } from '../vehicles/catalog.ts';
+import { createFlightState, stepFlight, type FlightState } from '../vehicles/FlightModel.ts';
+import { CAR_FIXED_DT, createCarState, stepCar, type CarState } from '../vehicles/CarModel.ts';
+import { AircraftVisual } from '../vehicles/Aircraft.ts';
+import { CarVisual } from '../vehicles/Car.ts';
+import { CameraRig } from '../camera/CameraRig.ts';
+import { InputManager } from '../input/Input.ts';
+import { GameUI, type AppMode } from '../ui/UI.ts';
+
+declare global {
+  interface Window {
+    __sky?: Record<string, unknown>;
+  }
+}
+
+export class Game {
+  readonly renderer: EngineRenderer;
+  readonly assets = new AssetStore();
+  readonly audio = new SoundEngine();
+  readonly world: World;
+  readonly studio: StudioShowroom;
+  readonly cameraRig = new CameraRig();
+  readonly input = new InputManager();
+  readonly ui: GameUI;
+
+  private aircraftVisual: AircraftVisual;
+  private carVisual: CarVisual;
+  private mode: AppMode = 'menu';
+  private locationId: LocationId = 'taimali';
+  private pureRoam = false;
+  private atmoId: AtmosphereId = 'taimali_sunrise';
+
+  private flightState: FlightState | null = null;
+  private carState: CarState | null = null;
+  private carAccum = 0;
+  private lastTime = performance.now();
+  private readonly errors: string[] = [];
+
+  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    this.renderer = new EngineRenderer(canvas);
+    this.world = new World(this.renderer);
+    this.studio = new StudioShowroom(this.assets);
+    this.renderer.scene.add(this.studio.group);
+
+    this.aircraftVisual = new AircraftVisual(getAircraftSpec('a320neo'));
+    this.carVisual = new CarVisual(getCarSpec('gt3rs'));
+    this.aircraftVisual.group.visible = false;
+    this.carVisual.group.visible = false;
+    this.renderer.scene.add(this.aircraftVisual.group, this.carVisual.group);
+
+    this.ui = new GameUI(
+      uiRoot,
+      {
+        startFlight: (id, atmo) => this.startFlight(id, atmo),
+        startDrive: (loc, carId) => this.startDrive(loc, carId),
+        openStudio: (kind) => this.openStudio(kind),
+        selectStudioItem: (kind, id) => {
+          if (kind === 'car') void this.studio.showCar(getCarSpec(id));
+          else void this.studio.showAircraft(getAircraftSpec(id));
+        },
+        setAtmosphere: (id) => this.applyAtmosphere(id),
+        cycleAtmosphere: () => this.cycleAtmosphere(),
+        cycleCamera: () => this.cycleCamera(),
+        togglePureRoam: () => this.togglePureRoam(),
+        setQuality: (q) => {
+          this.renderer.applyQuality(q);
+          this.world.onQualityChanged();
+        },
+        toggleMute: () => {
+          this.audio.unlock();
+          const next = !this.audio.isMuted();
+          this.audio.setMuted(next);
+          return next;
+        },
+        backToMenu: () => this.enterMenu()
+      },
+      this.input
+    );
+
+    this.input.onCameraCycle = () => this.cycleCamera();
+    this.input.onPureRoamToggle = () => {
+      if (this.mode === 'flight' || this.mode === 'drive') this.togglePureRoam();
+    };
+    this.input.onAtmosphereCycle = () => this.cycleAtmosphere();
+    this.input.onReset = () => {
+      if (this.mode === 'flight') this.startFlight(this.ui.getSelectedAircraft(), this.atmoId);
+      else if (this.mode === 'drive') this.startDrive(this.locationId, this.ui.getSelectedCar());
+    };
+
+    // 攝影棚拖拽環視
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      this.audio.unlock();
+      if (this.mode === 'studio') {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || this.mode !== 'studio') return;
+      this.studio.drag(e.clientX - lastX, e.clientY - lastY);
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => (dragging = false));
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.mode === 'studio') {
+          e.preventDefault();
+          this.studio.zoom(e.deltaY);
+        }
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('error', (ev) => this.errors.push(String(ev.message)));
+    window.addEventListener('unhandledrejection', (ev) => this.errors.push(String(ev.reason)));
+
+    // 處理 QA 預設參數或進入開局首屏
+    const qa = new URLSearchParams(window.location.search).get('qa');
+    this.applyQaPreset(qa);
+
+    this.exposeTelemetry();
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private applyQaPreset(qa: string | null): void {
+    switch (qa) {
+      case 'takeoff':
+        this.startFlight('a320neo', 'taimali_sunrise');
+        if (this.flightState) {
+          this.flightState.throttle = 1.0;
+          this.flightState.speed = 54;
+        }
+        break;
+      case 'climb':
+        this.startFlight('a320neo', 'wuling_dusk');
+        if (this.flightState) {
+          // 驗證飛機爬升至 265m，順光角度將 A320neo、松山跑道與台北 101 清晰收入同一構圖
+          this.flightState.x = -240;
+          this.flightState.y = 265;
+          this.flightState.z = -120;
+          this.flightState.heading = Math.PI * 0.62;
+          this.flightState.pitch = 0.05;
+          this.flightState.roll = 0.14;
+          this.flightState.speed = 115;
+          this.flightState.throttle = 0.85;
+          this.flightState.onGround = false;
+          this.flightState.gearDown = false;
+          this.flightState.agl = 260;
+        }
+        this.cameraRig.mode = 'chase';
+        this.ui.updateCameraLabel('chase');
+        break;
+      case 'wuling':
+        this.startDrive('wuling', 'ferrari_296', 'wuling_dusk');
+        break;
+      case 'jiufen':
+        this.startDrive('jiufen', 'supra', 'jiufen_rain_night');
+        break;
+      case 'taimali':
+        this.startDrive('taimali', 'ferrari_296', 'taimali_sunrise');
+        this.cameraRig.mode = 'aerial';
+        this.ui.updateCameraLabel('aerial');
+        break;
+      case 'pure':
+        this.startDrive('wuling', 'ferrari_296', 'wuling_dusk');
+        this.pureRoam = true;
+        this.cameraRig.mode = 'front34';
+        this.ui.updateCameraLabel('front34');
+        this.ui.setMode('drive', 'wuling', true);
+        break;
+      case 'studio':
+        this.openStudio('car');
+        break;
+      default:
+        this.enterMenu();
+    }
+  }
+
+  enterMenu(): void {
+    this.mode = 'menu';
+    this.pureRoam = false;
+    this.locationId = 'taimali';
+    this.studio.exit();
+    this.world.root.visible = true;
+    this.world.atmosphere.group.visible = true;
+    this.aircraftVisual.group.visible = false;
+    const sp = this.world.load('taimali', 'taimali_sunrise');
+    this.atmoId = 'taimali_sunrise';
+    // 在海岸大道右車道上擺放一台超跑作為首屏即時 3D 風景焦點
+    const rightX = sp.spawnX + Math.cos(sp.heading) * 2.2;
+    const rightZ = sp.spawnZ + Math.sin(sp.heading) * 2.2;
+    this.carState = createCarState(rightX, rightZ, sp.heading, (x, z) => this.world.surface.sample(x, z));
+    void this.carVisual.loadSpec(getCarSpec('ferrari_296'), this.assets);
+    this.carVisual.group.visible = true;
+    this.carVisual.sync(this.carState, false);
+    this.ui.updateAtmosphereLabel(this.atmoId);
+    this.ui.setMode('menu', this.locationId, false);
+  }
+
+  startFlight(aircraftId: string, atmo?: AtmosphereId): void {
+    this.audio.unlock();
+    this.mode = 'flight';
+    this.pureRoam = false;
+    this.locationId = 'songshan';
+    this.studio.exit();
+    this.world.root.visible = true;
+    this.world.atmosphere.group.visible = true;
+
+    const useAtmo = atmo ?? 'taimali_sunrise';
+    this.atmoId = useAtmo;
+    const sp = this.world.load('songshan', useAtmo);
+    const spec = getAircraftSpec(aircraftId);
+    this.flightState = createFlightState(sp.spawnX, sp.spawnY, sp.spawnZ, sp.heading);
+    this.carVisual.group.visible = false;
+    this.aircraftVisual.group.visible = true;
+    void this.aircraftVisual.loadSpec(spec, this.assets);
+    this.aircraftVisual.sync(this.flightState);
+
+    this.cameraRig.mode = 'chase';
+    this.cameraRig.reset();
+    this.ui.updateCameraLabel('chase');
+    this.ui.updateAtmosphereLabel(useAtmo);
+    this.ui.setMode('flight', 'songshan', false);
+  }
+
+  startDrive(locationId: LocationId, carId: string, atmo?: AtmosphereId): void {
+    this.audio.unlock();
+    this.mode = 'drive';
+    this.pureRoam = false;
+    this.locationId = locationId;
+    this.studio.exit();
+    this.world.root.visible = true;
+    this.world.atmosphere.group.visible = true;
+
+    const sp = this.world.load(locationId, atmo);
+    this.atmoId = this.world.atmosphere.getPreset().id;
+    const spec = getCarSpec(carId);
+    // 台灣靠右行駛：出生點沿路面右法線偏移 2.15m，不騎雙黃線
+    const rx = Math.cos(sp.heading);
+    const rz = Math.sin(sp.heading);
+    this.carState = createCarState(sp.spawnX + rx * 2.15, sp.spawnZ + rz * 2.15, sp.heading, (x, z) =>
+      this.world.surface.sample(x, z, this.world.atmosphere.getPreset().wetness)
+    );
+    this.carAccum = 0;
+    this.aircraftVisual.group.visible = false;
+    this.carVisual.group.visible = true;
+    void this.carVisual.loadSpec(spec, this.assets);
+    this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
+
+    this.cameraRig.mode = 'chase';
+    this.cameraRig.reset();
+    this.ui.updateCameraLabel('chase');
+    this.ui.updateAtmosphereLabel(this.atmoId);
+    this.ui.setMode('drive', locationId, false);
+  }
+
+  openStudio(kind: 'car' | 'aircraft'): void {
+    this.mode = 'studio';
+    this.pureRoam = false;
+    this.world.root.visible = false;
+    this.world.atmosphere.group.visible = false;
+    this.aircraftVisual.group.visible = false;
+    this.carVisual.group.visible = false;
+    this.studio.enter(this.renderer.scene, this.renderer.pmrem);
+    this.renderer.setExposure(0.88);
+    this.renderer.setBloom(0.06, 1.8);
+    if (kind === 'car') void this.studio.showCar(getCarSpec(this.ui.getSelectedCar()));
+    else void this.studio.showAircraft(getAircraftSpec(this.ui.getSelectedAircraft()));
+    this.ui.setMode('studio', this.locationId, false);
+  }
+
+  applyAtmosphere(id: AtmosphereId): void {
+    this.atmoId = id;
+    if (this.mode !== 'studio') this.world.applyAtmosphere(id);
+    this.ui.updateAtmosphereLabel(id);
+  }
+
+  cycleAtmosphere(): void {
+    const idx = ATMOSPHERE_ORDER.indexOf(this.atmoId);
+    const next = ATMOSPHERE_ORDER[(idx + 1) % ATMOSPHERE_ORDER.length];
+    this.applyAtmosphere(next);
+  }
+
+  cycleCamera(): void {
+    const mode = this.cameraRig.cycle();
+    this.ui.updateCameraLabel(mode);
+  }
+
+  togglePureRoam(): void {
+    this.pureRoam = !this.pureRoam;
+    this.ui.setMode(this.mode, this.locationId, this.pureRoam);
+  }
+
+  private frame(now: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+
+    if (this.mode === 'menu' && this.carState) {
+      this.cameraRig.updateMenuBackdrop(
+        this.renderer.camera,
+        this.carState.x,
+        this.carState.y,
+        this.carState.z,
+        15.5,
+        4.6,
+        dt
+      );
+      this.world.update(this.carState.x, this.carState.y, this.carState.z, 6, dt);
+      this.audio.update({
+        mode: 'menu',
+        throttle: 0,
+        speedMs: 0,
+        rpmRatio: 0,
+        rain: this.world.atmosphere.getPreset().rain
+      });
+    } else if (this.mode === 'flight' && this.flightState) {
+      const fIn = this.input.readFlight();
+      const spec = getAircraftSpec(this.ui.getSelectedAircraft());
+      stepFlight(
+        this.flightState,
+        spec,
+        fIn,
+        (x, z) => this.world.surface.sample(x, z).y,
+        dt
+      );
+      this.aircraftVisual.sync(this.flightState);
+      this.cameraRig.updateFlight(
+        this.renderer.camera,
+        this.flightState,
+        spec,
+        (x, z) => this.world.surface.sample(x, z).y,
+        dt
+      );
+      this.world.update(this.flightState.x, this.flightState.y, this.flightState.z, this.flightState.agl, dt);
+      this.ui.updateFlightHUD(
+        this.flightState.speed,
+        this.flightState.agl,
+        this.flightState.heading,
+        this.flightState.pitch,
+        this.flightState.roll,
+        this.flightState.throttle
+      );
+      this.audio.update({
+        mode: 'flight',
+        throttle: this.flightState.throttle,
+        speedMs: this.flightState.speed,
+        rpmRatio: this.flightState.throttle,
+        rain: this.world.atmosphere.getPreset().rain
+      });
+    } else if (this.mode === 'drive' && this.carState) {
+      const cIn = this.input.readCar();
+      const spec = getCarSpec(this.ui.getSelectedCar());
+      const wetness = this.world.atmosphere.getPreset().wetness;
+      this.carAccum = Math.min(0.08, this.carAccum + dt);
+      while (this.carAccum >= CAR_FIXED_DT) {
+        stepCar(this.carState, spec, cIn, (x, z) => this.world.surface.sample(x, z, wetness), CAR_FIXED_DT);
+        this.carAccum -= CAR_FIXED_DT;
+      }
+      this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
+      this.cameraRig.updateCar(
+        this.renderer.camera,
+        this.carState,
+        (x, z) => this.world.surface.sample(x, z).y,
+        dt
+      );
+      this.world.update(this.carState.x, this.carState.y, this.carState.z, 2, dt);
+      this.ui.updateDriveHUD(this.carState.speed, this.carState.gear, this.carState.roadName);
+      this.audio.update({
+        mode: 'drive',
+        throttle: cIn.throttle,
+        speedMs: Math.abs(this.carState.speed),
+        rpmRatio: (this.carState.rpm - 1100) / 7000,
+        rain: this.world.atmosphere.getPreset().rain
+      });
+    } else if (this.mode === 'studio') {
+      this.studio.update(dt);
+      this.cameraRig.updateStudio(
+        this.renderer.camera,
+        this.studio.yaw,
+        this.studio.pitch,
+        this.studio.distance,
+        this.studio.targetY
+      );
+    }
+
+    this.renderer.render(dt);
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private exposeTelemetry(): void {
+    const self = this;
+    window.__sky = {
+      get mode() { return self.mode; },
+      get location() { return self.locationId; },
+      get atmosphere() { return self.atmoId; },
+      get pureRoam() { return self.pureRoam; },
+      get fps() { return self.renderer.getFps(); },
+      get draw() { return self.renderer.getDrawStats(); },
+      get agl() { return self.flightState ? Number(self.flightState.agl.toFixed(1)) : 0; },
+      get speedKmh() {
+        return self.mode === 'drive' && self.carState
+          ? Math.round(Math.abs(self.carState.speed) * 3.6)
+          : self.flightState
+            ? Math.round(self.flightState.speed * 3.6)
+            : 0;
+      },
+      get wheelGap() { return self.carState ? self.carState.wheelGap : 0; },
+      get onRoad() { return self.carState ? self.carState.onRoad : false; },
+      get errors() { return self.errors.slice(); },
+      // 供 QA 測試調用的便捷介面
+      go: (qa: string) => self.applyQaPreset(qa),
+      setCam: (m: 'chase' | 'cockpit' | 'aerial' | 'front34' | 'low') => {
+        self.cameraRig.mode = m;
+        self.ui.updateCameraLabel(m);
+      }
+    };
+  }
+}

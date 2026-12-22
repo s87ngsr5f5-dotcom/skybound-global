@@ -1,0 +1,72 @@
+# Skybound Air 2.0 — 架構說明
+
+> 遊玩畫面全面重寫。舊版 `dist/flight.js`（8600+ 行）與 `dist/index.html` 上百支歷史腳本**完全不引用**；
+> v2 僅複用舊版已驗證的 `.glb` 機型／車款資產（複製到 `v2/public/models/`），其餘渲染、場景、鏡頭、光影與 HUD 全部從頭編寫。
+
+## 技術棧
+
+| 項目 | 選型 |
+| --- | --- |
+| 建置 | Vite + TypeScript（`erasableSyntaxOnly`，純物理模組可直接用 Node 原生執行測試） |
+| 3D | Three.js 最新穩定版，WebGL2 PBR 光柵化 + ACES Filmic + PMREM 天空環境光 + UnrealBloom |
+| 渲染誠實揭露 | 偵測 WebGPU 可用性並顯示於設定頁；本版統一走 WebGL2 管線（自訂地形著色器需 `onBeforeCompile`），不宣稱光線追蹤 |
+| 測試 | `node --test tests/*.test.ts`（飛行起飛爬升、120 Hz 車輛、地表貼地、路網查詢） |
+
+## 模組分層
+
+```
+src/
+├─ core/        純函式工具（noise、math）— 無 three 依賴，可單元測試
+├─ engine/      Renderer（畫質分檔 + 動態解析度 DRS）、Loop（固定步長）、Assets（GLB 快取與正規化）、Audio（WebAudio 合成）
+├─ world/
+│  ├─ locations/defs.ts     四大場景的純資料：高程函式、路網控制點、跑道、出生點（無 three，可測試）
+│  ├─ locations/props.ts    場景地標（松山跑道標線/航廈/塔台/信義天際線/台北101、武嶺石碑涼亭、九份燈籠茶樓、太麻里電線桿/跨海大橋）
+│  ├─ heightfield.ts        最終高程 = 原始地形 + 跑道整平 + 公路走廊切填（與路面同源，杜絕縫隙）
+│  ├─ roadPath.ts           Catmull-Rom 樣條、坡度限制縱斷面、空間雜湊最近點查詢（純函式）
+│  ├─ WorldSurface.ts       統一地表查詢 sample(x,z) → {y, onRoad, surface, grip, roadName}
+│  ├─ Terrain.ts            陸空雙層地形：遠景大網格 + 近景串流瓦片（跑到哪讀到哪，每幀限量建構）
+│  ├─ terrainShader.ts      高空「衛星拼塊」層 ↔ 低空「海拔/坡度程序化 PBR」層，依 AGL 平滑過渡
+│  ├─ Roads.ts              貼地公路網格：柏油微紋理、雙黃線、白邊線、鋼護欄、切坡路堤裙邊、跨海橋墩
+│  ├─ Vegetation.ts         依瓦片串流的 InstancedMesh 樹林／箭竹／草叢
+│  ├─ Ocean.ts              海面（High+ 反射水面；Low 為輕量 PBR 動態法線）
+│  ├─ Atmosphere.ts         Preetham 大氣散射天空、太陽/半球光、霧、星空銀河、雲海、雨、天燈、月亮
+│  ├─ presets.ts            四套電影光影：太麻里日出／武嶺黃昏／星空銀河雲海／九份雨夜
+│  └─ World.ts              場景載入／卸載協調
+├─ vehicles/
+│  ├─ FlightModel.ts        純物理：客機／戰機／直升機（升力、阻力、推力、失速、地面滑跑、抬輪、墜毀判定）
+│  ├─ CarModel.ts           純物理：120 Hz 固定步長、自行車模型輪胎側滑、四輪貼地懸吊、檔位與轉速
+│  ├─ catalog.ts            機型與車款參數（對應 GLB）
+│  ├─ Aircraft.ts / Car.ts  視覺模型同步（含 GLB 載入失敗時的程序化備援模型）
+├─ camera/CameraRig.ts      阻尼追尾、駕駛艙、高角航拍、前 3/4、低位貼地、純淨漫遊自動運鏡
+├─ input/Input.ts           鍵盤 / 觸控搖桿 / 手把
+├─ ui/                      玻璃質感主選單、飛行 HUD、駕駛 HUD、純淨漫遊膠囊、設定頁、3D 機庫車庫
+└─ game/Game.ts             狀態機：menu → flight / drive / studio，純淨漫遊與 QA 預設
+```
+
+## 資料流（每幀）
+
+```mermaid
+flowchart LR
+  Input --> Game
+  Game -->|120 Hz 固定步長| Physics["FlightModel / CarModel"]
+  Physics -->|sample x,z| WorldSurface
+  WorldSurface --> Heightfield
+  WorldSurface --> RoadPath
+  Physics --> Visual["Aircraft / Car 視覺"]
+  Visual --> CameraRig
+  CameraRig --> World["Terrain 串流 / Vegetation / Ocean / Atmosphere"]
+  World --> Renderer["Renderer + Bloom + DRS"]
+  Game --> UI["HUD / 選單"]
+```
+
+## 防沉地保證
+
+1. 路面頂面高度 `deckY` 由 `roadPath` 縱斷面決定；
+2. 地形在公路走廊內被整平到 `deckY - 0.3 m`，走廊外 28 m 內平滑過渡（切坡／填方），與路面網格**同源計算**；
+3. 路面兩側裙邊向下深插 6 m；
+4. 車輛四輪接地點直接取 `WorldSurface.sample()`，車身高度 = 四輪接地平均 + 懸吊，數學上不可能低於路面。
+
+## QA 預設（瀏覽器實機截圖用）
+
+`?qa=menu | takeoff | climb | wuling | jiufen | taimali | pure | studio`，並提供 `qa.html` 以 390×844 iframe 驗證手機版面。
+`window.__sky` 暴露遙測：`fps`、`mode`、`agl`、`wheelGap`（輪胎與地表距離）、`errors`。

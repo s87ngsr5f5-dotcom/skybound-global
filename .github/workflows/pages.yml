@@ -17,67 +17,16 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: '22'
-      - run: node verify-cars-and-n1-freeway.cjs
-      - run: node verify-taiwan-roads-and-cars.cjs
-      - run: node verify-trainer-comfort.cjs
-      - run: node verify-mission-map.cjs
-      - run: node verify-flight-licensing.cjs
-      - run: node verify-fleet-commerce.cjs
-      - run: node verify-city-pilots.cjs
-      - run: node verify-fleet100.cjs
-      - run: node verify-fleet100-physics.cjs
-      - run: node verify-fleet100-helicopters.cjs
-      - run: node verify-speed-profile.cjs
-      - run: node verify-nav-thrust.cjs
-      - run: node verify-autoland.cjs
-      - run: node verify-arrival-tow.cjs
-      - run: node verify-heavy-cargo.cjs
-      - run: node verify-controls.cjs
-      - run: node verify-fighter-controls.cjs
-      - run: node verify-roll-replay.cjs
-      - run: node verify-tactical-lock.cjs
-      - run: node verify-island-fields.cjs
-      - run: node verify-taipei-city.cjs
-      - run: node verify-helicopter.cjs
-      - run: node verify-multiplayer.cjs
-      - run: node verify-tactical.cjs
-      - run: node verify-multiplayer-combat.cjs
-      - run: node verify-carrier-ops.cjs
-      - run: node verify-weather-windshear.cjs
-      - run: node verify-fdr-analysis.cjs
-      - run: node verify-air-refueling.cjs
-      - run: node verify-advanced-physics.cjs
-      - run: node verify-airways-nav.cjs
-      - run: node verify-visual-fx.cjs
-      - run: node verify-custom-rooms.cjs
-      - run: node verify-aircraft-skins.cjs
-      - run: node verify-cockpit-enhancements.cjs
-      - run: node verify-combat-leaderboard.cjs
-      - run: node verify-windshield-physics.cjs
-      - run: node verify-airport-infrastructure.cjs
-      - run: node verify-cockpit-interactive.cjs
-      - run: node verify-supermaneuver-gforce.cjs
-      - run: node verify-mobile-viewport.cjs
-      - run: node verify-maps-navigation.cjs
-      - run: node verify-multiplayer-interaction.cjs
-      - run: node verify-combat-formation.cjs
-      - run: node verify-liveries-themes.cjs
-      - run: node verify-layout-and-3dmap.cjs
-      - run: node verify-sky-raytracing.cjs
-      - run: node verify-v60-features.cjs
-      - run: node verify-v61-performance.cjs
-      - run: node verify-v62-aero-roads.cjs
-      - run: node verify-v63-campaign-collision.cjs
-      - run: node verify-v69-missions-worldmap.cjs
-      - run: node verify-v70-real-world-cities.cjs
-      - run: node verify-no-clipping.cjs
-      - run: node verify-b773-benchmark.cjs
-      - run: node verify-sf748-benchmark.cjs
-      - run: node verify-f16-benchmark.cjs
-      - run: node verify-f14-benchmark.cjs
-      - run: node verify-fa18-benchmark.cjs
-      - run: node verify-an124-benchmark.cjs
+          node-version: '24'
+      - name: Verify Skybound Air 2.0 build & physics tests
+        run: npm --prefix v2 ci && npm --prefix v2 run build && node --test v2/tests/physics.test.ts
+      - name: Check dist deployment assets
+        run: |
+          test -f dist/index.html
+          test -f dist/legacy.html
+          test -f dist/models/aircraft/a320neo.glb
+          test -f dist/models/vehicles/ferrari_296.glb
+          test -f dist/assets/brand/share-v2026.jpg
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify
@@ -98,7 +47,3 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: dist
-      - uses: actions/deploy-pages@v4
-        id: deployment
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}

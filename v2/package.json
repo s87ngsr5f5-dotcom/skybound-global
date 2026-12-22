@@ -1,0 +1,22 @@
+{
+  "name": "skybound-air-v2",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Skybound Air 2.0 — 次世代台灣陸空開放世界（全新重寫的遊玩畫面）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4174",
+    "test": "node --test tests/",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

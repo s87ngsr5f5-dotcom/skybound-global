@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Skybound Air 2.0 — 手機 390×844 雙畫面檢視</title>
+    <style>
+      *{box-sizing:border-box}
+      body{margin:0;background:#0b0f17;color:#e8eef6;font-family:system-ui,sans-serif;display:flex;gap:36px;justify-content:center;align-items:center;height:100vh;overflow:hidden;padding:12px;}
+      .phone{display:flex;flex-direction:column;align-items:center;gap:8px;height:100%;}
+      .frame-wrap{height:calc(100vh - 54px);aspect-ratio:390/844;position:relative;border:7px solid #1e2736;border-radius:30px;overflow:hidden;box-shadow:0 20px 56px rgba(0,0,0,0.65);background:#000;}
+      iframe{position:absolute;top:0;left:0;width:390px;height:844px;border:0;transform-origin:top left;}
+      span{font-size:12px;color:#a8b8cd;letter-spacing:0.06em;}
+    </style>
+  </head>
+  <body>
+    <div class="phone">
+      <div class="frame-wrap"><iframe src="./?qa=menu"></iframe></div>
+      <span>手機首屏 390×844</span>
+    </div>
+    <div class="phone">
+      <div class="frame-wrap"><iframe src="./?qa=wuling"></iframe></div>
+      <span>手機武嶺駕駛 390×844</span>
+    </div>
+    <script>
+      function fit(){
+        document.querySelectorAll('.frame-wrap').forEach(w=>{
+          const s = w.clientWidth / 390;
+          const f = w.querySelector('iframe');
+          f.style.transform = `scale(${s})`;
+        });
+      }
+      addEventListener('resize', fit);
+      fit();
+    </script>
+  </body>
+</html>

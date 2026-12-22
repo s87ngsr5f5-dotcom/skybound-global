@@ -5,3 +5,5 @@ models/*.pt
 models/*.tmp
 __pycache__/
 .wrangler/
+v2/node_modules/
+v2/dist/

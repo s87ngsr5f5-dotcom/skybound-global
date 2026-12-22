@@ -1,0 +1,387 @@
+// 大氣散射天空（Three r188 Sky 含動態雲層）、PMREM 環境光照、3D 星空銀河、月亮、雲海、雨絲與十分天燈
+import * as THREE from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { DEG2RAD, hash2 } from '../core/math.ts';
+import type { AtmospherePreset } from './presets.ts';
+
+function makeSoftCircleTexture(inner: string, outer: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  g.addColorStop(0, inner);
+  g.addColorStop(1, outer);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class AtmosphereSystem {
+  readonly group = new THREE.Group();
+  readonly sky: Sky;
+  readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
+  readonly sunDir = new THREE.Vector3(0.5, 0.4, 0.5).normalize();
+
+  private readonly stars: THREE.Points;
+  private readonly moon: THREE.Sprite;
+  private readonly cloudSea: THREE.Mesh;
+  private readonly rainLines: THREE.LineSegments;
+  private readonly rainPositions: Float32Array;
+  private readonly skyLanterns: THREE.InstancedMesh;
+  private readonly lanternSeeds: { angle: number; r: number; h0: number; spd: number; ph: number }[] = [];
+  private readonly disposables: Array<{ dispose(): void }> = [];
+
+  private pmremRT: THREE.WebGLRenderTarget | null = null;
+  private elapsed = 0;
+  private preset: AtmospherePreset;
+
+  constructor(initial: AtmospherePreset, shadowMapSize: number) {
+    this.preset = initial;
+    this.group.name = 'Atmosphere';
+
+    // 1. Preetham 大氣散射天空 + 動態雲層
+    this.sky = new Sky();
+    this.sky.scale.setScalar(26000);
+    this.group.add(this.sky);
+
+    // 2. 主光源（太陽／月光）與柔和陰影
+    this.sun = new THREE.DirectionalLight(0xffffff, 2.8);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+    this.sun.shadow.camera.near = 10;
+    this.sun.shadow.camera.far = 1600;
+    const d = 140;
+    this.sun.shadow.camera.left = -d;
+    this.sun.shadow.camera.right = d;
+    this.sun.shadow.camera.top = d;
+    this.sun.shadow.camera.bottom = -d;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.08;
+    this.group.add(this.sun);
+    this.group.add(this.sun.target);
+
+    // 3. 半球環境光
+    this.hemi = new THREE.HemisphereLight(0x88b8ea, 0x4c4438, 1.0);
+    this.group.add(this.hemi);
+
+    // 4. 3D 星空銀河穹頂
+    const starCount = 1800;
+    const starPos = new Float32Array(starCount * 3);
+    const starCol = new Float32Array(starCount * 3);
+    const col = new THREE.Color();
+    for (let i = 0; i < starCount; i++) {
+      const isBand = i < 700;
+      const theta = hash2(i, 17) * Math.PI * 2;
+      const phi = isBand
+        ? Math.PI * 0.25 + (hash2(i, 31) - 0.5) * 0.28
+        : Math.acos(0.06 + hash2(i, 43) * 0.94);
+      const r = 12000;
+      starPos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+      starPos[i * 3 + 1] = Math.max(200, Math.cos(phi) * r);
+      starPos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+      const warmth = hash2(i, 79);
+      col.setHSL(0.56 + warmth * 0.14, isBand ? 0.35 : 0.2, 0.72 + hash2(i, 97) * 0.28);
+      starCol[i * 3] = col.r;
+      starCol[i * 3 + 1] = col.g;
+      starCol[i * 3 + 2] = col.b;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+    const starMat = new THREE.PointsMaterial({
+      size: 26,
+      sizeAttenuation: false,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false
+    });
+    starMat.size = 2.2;
+    this.stars = new THREE.Points(starGeo, starMat);
+    this.group.add(this.stars);
+    this.disposables.push(starGeo, starMat);
+
+    // 5. 明月 Sprite
+    const moonTex = makeSoftCircleTexture('rgba(240,248,255,1)', 'rgba(180,210,255,0)');
+    const moonMat = new THREE.SpriteMaterial({
+      map: moonTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false
+    });
+    this.moon = new THREE.Sprite(moonMat);
+    this.moon.scale.set(950, 950, 1);
+    this.group.add(this.moon);
+    this.disposables.push(moonTex, moonMat);
+
+    // 6. 高山月光/晚霞雲海層
+    const cloudTex = makeSoftCircleTexture('rgba(255,255,255,0.65)', 'rgba(255,255,255,0)');
+    const cloudCanvas = document.createElement('canvas');
+    cloudCanvas.width = cloudCanvas.height = 256;
+    const cCtx = cloudCanvas.getContext('2d')!;
+    cCtx.clearRect(0, 0, 256, 256);
+    for (let i = 0; i < 90; i++) {
+      const x = hash2(i, 11) * 256;
+      const y = hash2(i, 23) * 256;
+      const rad = 28 + hash2(i, 41) * 58;
+      const g = cCtx.createRadialGradient(x, y, 2, x, y, rad);
+      g.addColorStop(0, 'rgba(255,255,255,0.22)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      cCtx.fillStyle = g;
+      cCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    const seaTex = new THREE.CanvasTexture(cloudCanvas);
+    seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping;
+    seaTex.repeat.set(6, 6);
+    const seaGeo = new THREE.PlaneGeometry(18000, 18000, 1, 1);
+    seaGeo.rotateX(-Math.PI / 2);
+    const seaMat = new THREE.MeshBasicMaterial({
+      map: seaTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.cloudSea = new THREE.Mesh(seaGeo, seaMat);
+    this.group.add(this.cloudSea);
+    this.disposables.push(cloudTex, seaTex, seaGeo, seaMat);
+
+    // 7. 九份雨夜斜落細雨絲（LineSegments，避免方形點精靈）
+    const rainCount = 420;
+    this.rainPositions = new Float32Array(rainCount * 6);
+    for (let i = 0; i < rainCount; i++) {
+      const rx = (Math.random() - 0.5) * 85;
+      const ry = Math.random() * 44;
+      const rz = (Math.random() - 0.5) * 85;
+      const b = i * 6;
+      this.rainPositions[b] = rx;
+      this.rainPositions[b + 1] = ry;
+      this.rainPositions[b + 2] = rz;
+      this.rainPositions[b + 3] = rx - 0.14;
+      this.rainPositions[b + 4] = ry + 1.9;
+      this.rainPositions[b + 5] = rz;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
+    const rainMat = new THREE.LineBasicMaterial({
+      color: 0xc2d8f5,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
+    this.rainLines.frustumCulled = false;
+    this.group.add(this.rainLines);
+    this.disposables.push(rainGeo, rainMat);
+
+    // 8. 十分天燈緩升粒子群（夜空與雨夜專屬）
+    const lanternCount = 48;
+    const lGeo = new THREE.CylinderGeometry(0.65, 0.38, 1.35, 6);
+    const lMat = new THREE.MeshBasicMaterial({
+      color: 0xffa43b,
+      transparent: true,
+      opacity: 0.94
+    });
+    this.skyLanterns = new THREE.InstancedMesh(lGeo, lMat, lanternCount);
+    this.skyLanterns.frustumCulled = false;
+    for (let i = 0; i < lanternCount; i++) {
+      this.lanternSeeds.push({
+        angle: hash2(i, 71) * Math.PI * 2,
+        r: 45 + hash2(i, 89) * 290,
+        h0: 12 + hash2(i, 97) * 160,
+        spd: 2.0 + hash2(i, 107) * 2.8,
+        ph: hash2(i, 113) * Math.PI * 2
+      });
+    }
+    this.skyLanterns.visible = false;
+    this.group.add(this.skyLanterns);
+    this.disposables.push(lGeo, lMat);
+  }
+
+  applyPreset(
+    preset: AtmospherePreset,
+    scene: THREE.Scene,
+    pmrem: THREE.PMREMGenerator,
+    cloudSeaY: number
+  ): void {
+    this.preset = preset;
+    const el = preset.sunElevationDeg * DEG2RAD;
+    const az = preset.sunAzimuthDeg * DEG2RAD;
+
+    // 天空著色器使用真實太陽高度（包含地平線以下黃昏/夜晚）
+    const skySun = new THREE.Vector3(
+      Math.cos(el) * Math.sin(az),
+      Math.sin(el),
+      -Math.cos(el) * Math.cos(az)
+    ).normalize();
+
+    // 照明方向在夜晚改為向上仰角月光，確保地形與車輛始終清晰立體
+    const lightEl = preset.sunElevationDeg < 2 ? 32 * DEG2RAD : el;
+    this.sunDir.set(
+      Math.cos(lightEl) * Math.sin(az),
+      Math.sin(lightEl),
+      -Math.cos(lightEl) * Math.cos(az)
+    ).normalize();
+
+    const u = this.sky.material.uniforms;
+    u['sunPosition'].value.copy(skySun);
+    u['rayleigh'].value = preset.skyRayleigh;
+    u['mieCoefficient'].value = preset.skyMie;
+    u['mieDirectionalG'].value = preset.skyMieG;
+    u['cloudCoverage'].value = preset.cloudCoverage;
+    u['cloudDensity'].value = preset.cloudDensity;
+    u['cloudElevation'].value = preset.cloudElevation;
+
+    this.sun.color.setHex(preset.sunColor);
+    this.sun.intensity = preset.sunIntensity;
+    this.hemi.color.setHex(preset.hemiSky);
+    this.hemi.groundColor.setHex(preset.hemiGround);
+    this.hemi.intensity = preset.hemiIntensity;
+
+    scene.fog = new THREE.FogExp2(preset.fogColor, preset.fogDensity);
+    scene.background = new THREE.Color(preset.fogColor);
+
+    (this.stars.material as THREE.PointsMaterial).opacity = preset.starOpacity;
+    this.stars.visible = preset.starOpacity > 0.02;
+
+    (this.moon.material as THREE.SpriteMaterial).opacity = preset.moonOpacity;
+    this.moon.visible = preset.moonOpacity > 0.02;
+    this.moon.position.set(this.sunDir.x * 9500, this.sunDir.y * 9500 + 800, this.sunDir.z * 9500);
+
+    const seaMat = this.cloudSea.material as THREE.MeshBasicMaterial;
+    seaMat.opacity = preset.cloudSeaOpacity * 0.68;
+    seaMat.color.setHex(preset.cloudSeaTint);
+    this.cloudSea.visible = preset.cloudSeaOpacity > 0.05;
+    this.cloudSea.position.y = cloudSeaY;
+
+    (this.rainLines.material as THREE.LineBasicMaterial).opacity = preset.rain * 0.34;
+    this.rainLines.visible = preset.rain > 0.05;
+
+    this.skyLanterns.visible = preset.skyLanterns;
+
+    // 烘焙乾淨的天空 PMREM 環境貼圖，讓車漆、玻璃與濕柏油產生真實天空倒影
+    const envScene = new THREE.Scene();
+    const envSky = new Sky();
+    envSky.scale.setScalar(200);
+    const eu = envSky.material.uniforms;
+    eu['sunPosition'].value.copy(skySun);
+    eu['rayleigh'].value = preset.skyRayleigh;
+    eu['mieCoefficient'].value = preset.skyMie;
+    eu['mieDirectionalG'].value = preset.skyMieG;
+    eu['showSunDisc'].value = 0;
+    eu['cloudCoverage'].value = preset.cloudCoverage * 0.7;
+    envScene.add(envSky);
+
+    // 夜晚加入暖色底部反光球體避免車漆過黑
+    const floorLight = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: preset.hemiGround })
+    );
+    floorLight.position.y = -40;
+    envScene.add(floorLight);
+
+    if (this.pmremRT) this.pmremRT.dispose();
+    this.pmremRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = this.pmremRT.texture;
+    scene.environmentIntensity = preset.sunElevationDeg < 0 ? 0.85 : 0.55;
+    envSky.dispose();
+    floorLight.geometry.dispose();
+    (floorLight.material as THREE.Material).dispose();
+  }
+
+  /** 跟隨觀察者更新陰影視錐、天空時間、雨滴與天燈 */
+  update(focusX: number, focusY: number, focusZ: number, dt: number): void {
+    this.elapsed += dt;
+    this.sky.position.set(focusX, focusY * 0.2, focusZ);
+    this.sky.material.uniforms['time'].value = this.elapsed * 0.25;
+
+    // 陰影相機跟隨主體並對齊 texel，避免陰影邊緣閃爍
+    const snap = 1.5;
+    const sx = Math.round(focusX / snap) * snap;
+    const sz = Math.round(focusZ / snap) * snap;
+    this.sun.target.position.set(sx, focusY, sz);
+    this.sun.position.set(
+      sx + this.sunDir.x * 380,
+      focusY + this.sunDir.y * 380,
+      sz + this.sunDir.z * 380
+    );
+
+    if (this.stars.visible) {
+      this.stars.position.set(focusX, 0, focusZ);
+    }
+    if (this.moon.visible) {
+      this.moon.position.set(
+        focusX + this.sunDir.x * 9000,
+        focusY + this.sunDir.y * 9000 + 800,
+        focusZ + this.sunDir.z * 9000
+      );
+    }
+    if (this.cloudSea.visible) {
+      const mat = this.cloudSea.material as THREE.MeshBasicMaterial;
+      if (mat.map) {
+        mat.map.offset.x += dt * 0.008;
+        mat.map.offset.y += dt * 0.004;
+      }
+      this.cloudSea.position.x = focusX;
+      this.cloudSea.position.z = focusZ;
+    }
+
+    if (this.rainLines.visible) {
+      const arr = this.rainPositions;
+      for (let i = 0; i < arr.length; i += 6) {
+        arr[i + 1] -= 36 * dt;
+        arr[i + 4] -= 36 * dt;
+        arr[i] += 2.2 * dt;
+        arr[i + 3] += 2.2 * dt;
+        if (arr[i + 1] < -4) {
+          const rx = (Math.random() - 0.5) * 85;
+          const ry = 42;
+          const rz = (Math.random() - 0.5) * 85;
+          arr[i] = rx;
+          arr[i + 1] = ry;
+          arr[i + 2] = rz;
+          arr[i + 3] = rx - 0.14;
+          arr[i + 4] = ry + 1.9;
+          arr[i + 5] = rz;
+        }
+      }
+      (this.rainLines.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      this.rainLines.position.set(focusX, focusY - 4, focusZ);
+    }
+
+    if (this.skyLanterns.visible) {
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < this.lanternSeeds.length; i++) {
+        const s = this.lanternSeeds[i];
+        const rise = (s.h0 + this.elapsed * s.spd) % 190;
+        const sway = Math.sin(this.elapsed * 0.65 + s.ph) * 5.2;
+        dummy.position.set(
+          focusX + Math.cos(s.angle) * s.r + sway,
+          focusY + rise - 4,
+          focusZ + Math.sin(s.angle) * s.r
+        );
+        dummy.rotation.set(0, s.ph + this.elapsed * 0.25, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        this.skyLanterns.setMatrixAt(i, dummy.matrix);
+      }
+      this.skyLanterns.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  getPreset(): AtmospherePreset {
+    return this.preset;
+  }
+
+  dispose(): void {
+    this.sky.dispose();
+    this.pmremRT?.dispose();
+    for (const d of this.disposables) d.dispose();
+  }
+}
