@@ -18,14 +18,16 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - name: Verify Skybound Air 2.0 build & physics tests
-        run: npm --prefix v2 ci && npm --prefix v2 run build && node --test v2/tests/physics.test.ts
+      - name: Verify Skybound Air 2.0 build & world integrity tests
+        run: npm --prefix v2 ci && npm --prefix v2 run build && npm --prefix v2 test
       - name: Check dist deployment assets
         run: |
           test -f dist/index.html
           test -f dist/legacy.html
-          test -f dist/models/aircraft/a320neo.glb
-          test -f dist/models/vehicles/ferrari_296.glb
+          test -f dist/draco/draco_decoder.wasm
+          test -f dist/models/vehicles/ferrari.glb
+          test -f dist/taipei-city/index.json
+          test -f dist/models/airport-pavement/RCSS.json
           test -f dist/assets/brand/share-v2026.jpg
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

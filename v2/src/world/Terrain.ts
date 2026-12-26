@@ -1,4 +1,4 @@
-// 陸空雙層串流地形網格：遠景低頻大網格 + 近景高解析流式瓦片（跑到哪讀到哪，每幀限量建構）
+// 陸空雙層串流地形網格：遠景大網格（內建 Clipmap 精確挖空防穿模）+ 近景高解析流式瓦片
 import * as THREE from 'three';
 import type { Heightfield } from './heightfield.ts';
 import type { QualitySpec } from '../engine/quality.ts';
@@ -9,7 +9,8 @@ const TILE_SIZE = 260;
 export class TerrainSystem {
   readonly group = new THREE.Group();
   readonly uniforms: TerrainShaderUniforms;
-  private readonly material: THREE.MeshStandardMaterial;
+  private readonly nearMaterial: THREE.MeshStandardMaterial;
+  private readonly farMaterial: THREE.MeshStandardMaterial;
   private readonly hf: Heightfield;
   private readonly tiles = new Map<string, THREE.Mesh>();
   private farMesh: THREE.Mesh | null = null;
@@ -26,9 +27,11 @@ export class TerrainSystem {
       uOceanLevel: { value: oceanLevel },
       uAlpineBase: { value: alpineBase },
       uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5) },
-      uAmbientLift: { value: 0.08 }
+      uAmbientLift: { value: 0.08 },
+      uTileBounds: { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) }
     };
-    this.material = createTerrainMaterial(this.uniforms);
+    this.nearMaterial = createTerrainMaterial(this.uniforms, false);
+    this.farMaterial = createTerrainMaterial(this.uniforms, true);
     this.buildFarMesh();
   }
 
@@ -45,11 +48,10 @@ export class TerrainSystem {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      // 遠景大網格略微壓低 1.2m，徹底杜絕與近景高精度瓦片或公路交界 Z-fighting
-      pos.setY(i, this.hf.sample(x, z) - 1.2);
+      pos.setY(i, this.hf.sample(x, z) - 0.35);
     }
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, this.material);
+    const mesh = new THREE.Mesh(geo, this.farMaterial);
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     this.farMesh = mesh;
@@ -69,11 +71,42 @@ export class TerrainSystem {
       pos.setY(i, this.hf.sample(wx, wz));
     }
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, this.material);
+    const mesh = new THREE.Mesh(geo, this.nearMaterial);
     mesh.position.set(ox, 0, oz);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     return mesh;
+  }
+
+  private refreshHoleBounds(cx: number, cz: number, maxR: number): void {
+    // 尋找以 (cx, cz) 為中心已 100% 全部載入的最大連續正方形半徑 k，將遠景層精確挖空防穿模
+    let validR = -1;
+    for (let k = 0; k <= maxR; k++) {
+      let allLoaded = true;
+      for (let dx = -k; dx <= k; dx++) {
+        for (let dz = -k; dz <= k; dz++) {
+          if (!this.tiles.has(`${cx + dx},${cz + dz}`)) {
+            allLoaded = false;
+            break;
+          }
+        }
+        if (!allLoaded) break;
+      }
+      if (allLoaded) validR = k;
+      else break;
+    }
+
+    if (validR >= 0) {
+      const half = (validR + 0.5) * TILE_SIZE - 2.5;
+      this.uniforms.uTileBounds.value.set(
+        cx * TILE_SIZE - half,
+        cz * TILE_SIZE - half,
+        cx * TILE_SIZE + half,
+        cz * TILE_SIZE + half
+      );
+    } else {
+      this.uniforms.uTileBounds.value.set(1e9, 1e9, -1e9, -1e9);
+    }
   }
 
   setQuality(spec: QualitySpec): void {
@@ -83,8 +116,14 @@ export class TerrainSystem {
     this.lastCenterKey = '';
   }
 
-  /** 每幀串流近景瓦片（單幀最多建構 2 塊，確保零掉幀） */
-  update(focusX: number, focusZ: number, agl: number, sunDir: THREE.Vector3, wetness: number, ambientLift: number): void {
+  update(
+    focusX: number,
+    focusZ: number,
+    agl: number,
+    sunDir: THREE.Vector3,
+    wetness: number,
+    ambientLift: number
+  ): void {
     this.uniforms.uAgl.value = agl;
     this.uniforms.uSunDir.value.copy(sunDir);
     this.uniforms.uWetness.value = wetness;
@@ -95,7 +134,6 @@ export class TerrainSystem {
     const cz = Math.round(focusZ / TILE_SIZE);
     const centerKey = `${cx},${cz},${r}`;
 
-    // 卸載遠離的瓦片
     if (centerKey !== this.lastCenterKey) {
       for (const [key, mesh] of this.tiles) {
         const [kx, kz] = key.split(',').map(Number);
@@ -108,7 +146,6 @@ export class TerrainSystem {
       this.lastCenterKey = centerKey;
     }
 
-    // 優先建構距離最近的缺漏瓦片（每幀最多 2 塊）
     const missing: { tx: number; tz: number; d2: number }[] = [];
     for (let dx = -r; dx <= r; dx++) {
       for (let dz = -r; dz <= r; dz++) {
@@ -122,7 +159,7 @@ export class TerrainSystem {
     }
     if (missing.length) {
       missing.sort((a, b) => a.d2 - b.d2);
-      const budget = Math.min(2, missing.length);
+      const budget = Math.min(3, missing.length);
       for (let i = 0; i < budget; i++) {
         const m = missing[i];
         const key = `${m.tx},${m.tz}`;
@@ -131,14 +168,17 @@ export class TerrainSystem {
         this.group.add(mesh);
       }
     }
+
+    this.refreshHoleBounds(cx, cz, r);
   }
 
-  /** 切換場景後同步建立出生點周圍 3x3 瓦片，確保首幀清晰無縫 */
+  /** 切換場景後同步建立出生點周圍 5x5 核心瓦片，確保首幀山海海岸完全清晰無縫 */
   primeAround(focusX: number, focusZ: number): void {
     const cx = Math.round(focusX / TILE_SIZE);
     const cz = Math.round(focusZ / TILE_SIZE);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
+    const primeR = Math.min(2, this.spec.tileRadius);
+    for (let dx = -primeR; dx <= primeR; dx++) {
+      for (let dz = -primeR; dz <= primeR; dz++) {
         const tx = cx + dx;
         const tz = cz + dz;
         const key = `${tx},${tz}`;
@@ -149,7 +189,7 @@ export class TerrainSystem {
         }
       }
     }
-    this.lastCenterKey = '';
+    this.refreshHoleBounds(cx, cz, this.spec.tileRadius);
   }
 
   private clearTiles(): void {
@@ -158,6 +198,7 @@ export class TerrainSystem {
       this.group.remove(mesh);
     }
     this.tiles.clear();
+    this.uniforms.uTileBounds.value.set(1e9, 1e9, -1e9, -1e9);
   }
 
   dispose(): void {
@@ -167,6 +208,7 @@ export class TerrainSystem {
       this.group.remove(this.farMesh);
       this.farMesh = null;
     }
-    this.material.dispose();
+    this.nearMaterial.dispose();
+    this.farMaterial.dispose();
   }
 }

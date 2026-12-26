@@ -86,7 +86,7 @@ export class GameUI {
               <span class="chev">→</span>
             </button>
             <button type="button" class="menu-item" data-act="roads">
-              <span><strong>台灣公路漫遊</strong><small>武嶺 3275m・九份雨夜・太麻里日出</small></span>
+              <span><strong>台灣公路漫遊</strong><small>台北信義 101・武嶺 3275m・九份雨夜・太麻里</small></span>
               <span class="chev">▾</span>
             </button>
             <button type="button" class="menu-item" data-act="studio">
@@ -286,7 +286,7 @@ export class GameUI {
     this.subPanelEl.classList.remove('hidden');
 
     if (which === 'roads') {
-      const roadLocs = LOCATION_ORDER.filter((id) => id !== 'songshan');
+      const roadLocs = LOCATION_ORDER.filter((id) => Boolean(LOCATIONS[id].road));
       this.subPanelEl.innerHTML = `
         <div class="chip-grid">
           ${roadLocs
@@ -297,10 +297,10 @@ export class GameUI {
             .join('')}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${CAR_LIST.slice(0, 4)
+          ${CAR_LIST
             .map(
               (c) =>
-                `<button type="button" class="chip ${c.id === this.selectedCar ? 'active' : ''}" data-car="${c.id}" style="padding:5px 9px;font-size:11.5px;">${c.name.split(' ').slice(-2).join(' ')}</button>`
+                `<button type="button" class="chip ${c.id === this.selectedCar ? 'active' : ''}" data-car="${c.id}" style="padding:5px 9px;font-size:11.5px;">${c.id === 'tw_taxi' ? '台灣小黃' : c.name.split(' ').slice(0, 2).join(' ')}</button>`
             )
             .join('')}
         </div>

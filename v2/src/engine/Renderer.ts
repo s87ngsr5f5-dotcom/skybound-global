@@ -1,4 +1,4 @@
-// 渲染器核心：WebGL2 PBR + ACES Filmic + UnrealBloom + 動態解析度 (DRS)
+// 渲染器核心：WebGL2 4x MSAA 多重採樣抗鋸齒 PBR + ACES Filmic + UnrealBloom + 動態解析度 (DRS)
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -39,7 +39,7 @@ export class EngineRenderer {
     this.pmrem.compileEquirectangularShader();
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.35, 34000);
+    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.35, 36000);
     this.spec = resolveQuality('auto');
     this.applyQuality('auto');
 
@@ -68,13 +68,14 @@ export class EngineRenderer {
     if (!this.spec.bloomEnabled) return;
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    const maxSamples = this.gl.capabilities.maxSamples ?? 0;
     const rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
-      samples: 0
+      samples: Math.min(maxSamples, this.spec.msaaSamples)
     });
     this.composer = new EffectComposer(this.gl, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.38, 0.55, 0.88);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.34, 0.52, 0.92);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
   }
@@ -93,17 +94,16 @@ export class EngineRenderer {
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, this.spec.pixelRatioCap) * this.drsScale;
-    this.gl.setPixelRatio(Math.max(0.75, dpr));
+    this.gl.setPixelRatio(Math.max(0.8, dpr));
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.composer) {
-      this.composer.setPixelRatio(Math.max(0.75, dpr));
+      this.composer.setPixelRatio(Math.max(0.8, dpr));
       this.composer.setSize(w, h);
     }
   }
 
-  /** 每幀渲染並依滑動視窗 FPS 溫和調整動態解析度（僅 auto 檔位啟用） */
   render(dt: number): void {
     if (dt > 0.001 && dt < 0.5) {
       this.fpsSamples.push(1 / dt);
@@ -113,10 +113,10 @@ export class EngineRenderer {
         this.drsTimer = 0;
         const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
         const next =
-          avg < 36
-            ? clamp(this.drsScale - 0.12, 0.72, 1.0)
+          avg < 35
+            ? clamp(this.drsScale - 0.1, 0.78, 1.0)
             : avg > 56
-              ? clamp(this.drsScale + 0.06, 0.72, 1.0)
+              ? clamp(this.drsScale + 0.06, 0.78, 1.0)
               : this.drsScale;
         if (Math.abs(next - this.drsScale) > 0.02) {
           this.drsScale = next;

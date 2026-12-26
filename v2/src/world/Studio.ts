@@ -1,8 +1,10 @@
-// 3D 機庫與車庫攝影棚（獨立暗棚轉台 + 柔和頂燈箱 + 拖拽環視）
+// 3D 機庫與車庫攝影棚（汽車展示級三點布光 + 柔和頂光漫射棚 + 真車清漆與真機曲面細節檢視）
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { AssetStore, groundModelToZero } from '../engine/Assets.ts';
+import { AssetStore } from '../engine/Assets.ts';
 import type { AircraftSpec, CarSpec } from '../vehicles/catalog.ts';
+import { assembleRealisticCar } from '../vehicles/Car.ts';
+import { createRealisticAircraftRig } from '../vehicles/Aircraft.ts';
 
 export class StudioShowroom {
   readonly group = new THREE.Group();
@@ -12,10 +14,10 @@ export class StudioShowroom {
   private model: THREE.Object3D | null = null;
   private loadSeq = 0;
 
-  yaw = 0.65;
-  pitch = 0.24;
-  distance = 7.4;
-  targetY = 0.85;
+  yaw = 0.62;
+  pitch = 0.21;
+  distance = 6.2;
+  targetY = 0.72;
   private autoRotate = true;
 
   constructor(assets: AssetStore) {
@@ -23,45 +25,70 @@ export class StudioShowroom {
     this.group.name = 'StudioShowroom';
     this.group.visible = false;
 
-    // 暗色攝影棚地坪與柔和金屬反光轉台（地坪下沉 0.28m 徹底杜絕 Z-fighting 放射條紋）
+    // 暗色消光磨砂石墨展台（抑制地面鏡面眩光，凸顯車漆濃郁原色與清漆輪廓）
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(180, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x0d121a, roughness: 0.62, metalness: 0.18 })
+      new THREE.CircleGeometry(200, 64).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x070a0f, roughness: 0.78, metalness: 0.1 })
     );
-    floor.position.y = -0.32;
+    floor.position.y = -0.34;
     floor.receiveShadow = true;
+
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(30, 30.8, 0.32, 64),
-      new THREE.MeshStandardMaterial({ color: 0x18212f, roughness: 0.38, metalness: 0.28 })
+      new THREE.CylinderGeometry(34, 34.8, 0.34, 72),
+      new THREE.MeshStandardMaterial({
+        color: 0x0f151e,
+        roughness: 0.56,
+        metalness: 0.22
+      })
     );
-    disc.position.y = -0.16;
+    disc.position.y = -0.17;
     disc.receiveShadow = true;
 
-    // 柔和頂光環（抬高至鏡頭可視範圍之外，僅提供自然反射輪廓）
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(20, 0.16, 12, 64).rotateX(Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x3b485a, emissive: 0x7ea5d0, emissiveIntensity: 0.45, roughness: 0.4 })
+    // 轉台外圈柔和金色導光細環
+    const accentRing = new THREE.Mesh(
+      new THREE.RingGeometry(33.7, 33.95, 72).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xd4a853, transparent: true, opacity: 0.42 })
     );
-    ring.position.y = 36;
+    accentRing.position.y = 0.005;
 
-    const rimLight = new THREE.DirectionalLight(0xaecff2, 1.15);
-    rimLight.position.set(-18, 14, -18);
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.45);
-    keyLight.position.set(14, 18, 18);
-    const fill = new THREE.HemisphereLight(0x7a9ccc, 0x1a1f2b, 0.65);
+    // 攝影棚大型頂燈柔光箱（為清漆車頂與飛機蒙皮提供修長連續高光反射帶）
+    const softbox = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 10).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xeaf2ff })
+    );
+    softbox.position.y = 28;
 
-    this.group.add(floor, disc, ring, rimLight, keyLight, fill, this.turntable);
+    const rimLight = new THREE.DirectionalLight(0xaad0f8, 1.05);
+    rimLight.position.set(-20, 14, -18);
+    const keyLight = new THREE.DirectionalLight(0xfff4e2, 1.28);
+    keyLight.position.set(16, 20, 18);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 90;
+    const d = 36;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0004;
+
+    const sideFill = new THREE.DirectionalLight(0xd8e8ff, 0.75);
+    sideFill.position.set(-14, 7, 16);
+    const fill = new THREE.HemisphereLight(0x88aad8, 0x181f2b, 0.78);
+
+    this.group.add(floor, disc, accentRing, softbox, rimLight, keyLight, sideFill, fill, this.turntable);
   }
 
   enter(scene: THREE.Scene, pmrem: THREE.PMREMGenerator): void {
     this.group.visible = true;
-    scene.background = new THREE.Color(0x0c111a);
-    scene.fog = new THREE.FogExp2(0x0c111a, 0.0055);
+    scene.background = new THREE.Color(0x0b1018);
+    scene.fog = new THREE.FogExp2(0x0b1018, 0.0045);
     const room = new RoomEnvironment();
     if (this.pmremRT) this.pmremRT.dispose();
-    this.pmremRT = pmrem.fromScene(room, 0.04);
+    this.pmremRT = pmrem.fromScene(room, 0.035);
     scene.environment = this.pmremRT.texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.68;
     room.dispose();
   }
 
@@ -71,16 +98,17 @@ export class StudioShowroom {
 
   async showCar(spec: CarSpec): Promise<void> {
     const seq = ++this.loadSeq;
-    this.distance = 6.2;
-    this.targetY = 0.72;
+    this.distance = 6.0;
+    this.targetY = 0.68;
     this.pitch = 0.2;
+    this.yaw = 2.38; // 前 3/4 迎面黃金展示角
     try {
       const glb = await this.assets.loadGlb(spec.glb);
       if (seq !== this.loadSeq) return;
       this.clearModel();
-      groundModelToZero(glb);
-      this.model = glb;
-      this.turntable.add(glb);
+      const rig = assembleRealisticCar(glb, spec);
+      this.model = rig.root;
+      this.turntable.add(rig.root);
     } catch (err) {
       console.warn('Studio car load failed:', err);
     }
@@ -88,17 +116,17 @@ export class StudioShowroom {
 
   async showAircraft(spec: AircraftSpec): Promise<void> {
     const seq = ++this.loadSeq;
-    const sizeScale = spec.id === 'b789' ? 68 : spec.id === 'a320neo' ? 42 : spec.id === 'f16v' ? 18 : 16;
+    const sizeScale = spec.id === 'b789' ? 62 : spec.id === 'a320neo' ? 39 : spec.id === 'f16v' ? 16.5 : 19;
     this.distance = sizeScale;
-    this.targetY = spec.id === 'b789' ? 5.2 : spec.id === 'a320neo' ? 3.8 : 1.8;
-    this.pitch = 0.22;
+    this.targetY = spec.id === 'b789' ? 4.6 : spec.id === 'a320neo' ? 3.3 : spec.id === 'f16v' ? 1.8 : 2.1;
+    this.pitch = 0.2;
+    this.yaw = 2.48; // 前 3/4 迎面機頭視角：清晰展現曲面風擋、流線機鼻與 22 葉渦扇引擎
     try {
-      const glb = await this.assets.loadGlb(spec.glb);
+      const rig = await createRealisticAircraftRig(spec, this.assets);
       if (seq !== this.loadSeq) return;
       this.clearModel();
-      groundModelToZero(glb);
-      this.model = glb;
-      this.turntable.add(glb);
+      this.model = rig.root;
+      this.turntable.add(rig.root);
     } catch (err) {
       console.warn('Studio aircraft load failed:', err);
     }
@@ -107,11 +135,11 @@ export class StudioShowroom {
   drag(dx: number, dy: number): void {
     this.autoRotate = false;
     this.yaw -= dx * 0.008;
-    this.pitch = Math.max(0.06, Math.min(1.15, this.pitch + dy * 0.006));
+    this.pitch = Math.max(0.05, Math.min(1.15, this.pitch + dy * 0.006));
   }
 
   zoom(delta: number): void {
-    this.distance = Math.max(3.6, Math.min(110, this.distance * (1 + delta * 0.0012)));
+    this.distance = Math.max(3.4, Math.min(115, this.distance * (1 + delta * 0.0012)));
   }
 
   update(dt: number): void {

@@ -1,4 +1,4 @@
-// 單元測試：驗證松山起飛爬升 300m、120Hz 駕駛物理、四大台灣場景公路與防沉地保證
+// 單元測試：驗證松山真實方位角跑道起飛爬升 300m、120Hz 駕駛物理、四大台灣場景公路與防沉地保證
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCATIONS } from '../src/world/locations/defs.ts';
@@ -14,8 +14,9 @@ test('松山機場 A320neo 全油門滑跑可順利抬輪離地並爬升至 300m
   const hf = new Heightfield(def, null);
   const surf = new WorldSurface(def, hf, null);
   const rw = def.runway!;
-  const startX = rw.centerX - rw.length * 0.43;
-  const st = createFlightState(startX, rw.elevation, 0, rw.heading);
+  const startX = rw.centerX - Math.sin(rw.heading) * (rw.length * 0.43);
+  const startZ = rw.centerZ + Math.cos(rw.heading) * (rw.length * 0.43);
+  const st = createFlightState(startX, rw.elevation, startZ, rw.heading);
   const spec = AIRCRAFT_LIST[0];
 
   for (let i = 0; i < 60 * 40; i++) {
@@ -32,9 +33,9 @@ test('松山機場 A320neo 全油門滑跑可順利抬輪離地並爬升至 300m
   assert.ok(st.agl > 300, `期望 AGL > 300m，實測 ${st.agl.toFixed(1)}m`);
 });
 
-test('三大公路場景出生點必在路面上且 120Hz 駕駛全程輪胎零沉地', () => {
+test('四大公路場景（含台北敦化信義大道、武嶺、九份、太麻里）出生點必在路面上且 120Hz 駕駛全程輪胎零沉地', () => {
   const carSpec = CAR_LIST[0];
-  for (const id of ['wuling', 'jiufen', 'taimali'] as const) {
+  for (const id of ['songshan', 'wuling', 'jiufen', 'taimali'] as const) {
     const def = LOCATIONS[id];
     const road = buildRoadPath({
       id: def.road!.id,

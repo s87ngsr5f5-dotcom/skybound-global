@@ -1,7 +1,8 @@
-// 統一地表查詢介面：任何載具輪胎、起落架、鏡頭防穿模與建築落地都只呼叫此介面
+// 統一地表查詢介面：任何載具輪胎、起落架、鏡頭防穿模、植被排除與建築落地都只呼叫此介面
 import { Heightfield } from './heightfield.ts';
 import type { LocationDef } from './locations/defs.ts';
 import type { RoadPath } from './roadPath.ts';
+import { isInsideAirfieldPerimeter, isOnRunwayStrip, worldToRunwayLocal } from './exclusion.ts';
 
 export type SurfaceKind = 'asphalt' | 'runway' | 'bridge' | 'grass' | 'rock' | 'sand' | 'water';
 
@@ -12,7 +13,7 @@ export interface SurfaceSample {
   surface: SurfaceKind;
   grip: number;
   roadName: string;
-  lateral: number; // 距離路面中線的有號橫向距離
+  lateral: number;
   halfWidth: number;
   ux: number;
   uz: number;
@@ -33,12 +34,11 @@ export class WorldSurface {
     const terrainY = this.heightfield.sample(x, z);
     const wetPenalty = 1 - wetness * 0.18;
 
-    // 1. 跑道與滑行道檢測
+    // 1. 跑道、平行滑行道與全區停機坪檢測
     const rw = this.def.runway;
     if (rw) {
-      const along = (x - rw.centerX) * Math.sin(rw.heading) - (z - rw.centerZ) * Math.cos(rw.heading);
-      const across = (x - rw.centerX) * Math.cos(rw.heading) + (z - rw.centerZ) * Math.sin(rw.heading);
-      if (Math.abs(along) <= rw.length * 0.5 + 35 && Math.abs(across) <= rw.width * 0.5 + 18) {
+      const { across } = worldToRunwayLocal(x, z, rw);
+      if (isOnRunwayStrip(x, z, rw, 45, 22)) {
         return {
           y: rw.elevation,
           onRoad: true,
@@ -52,15 +52,14 @@ export class WorldSurface {
           uz: -Math.cos(rw.heading)
         };
       }
-      // 機場平坦區域不掉入河道
-      if (Math.abs(along) <= rw.length * 0.5 + 260 && Math.abs(across) <= rw.width * 0.5 + 210) {
+      if (isInsideAirfieldPerimeter(x, z, rw)) {
         return {
-          y: Math.max(terrainY, rw.elevation - 0.04),
-          onRoad: false,
-          onRunway: false,
+          y: Math.max(terrainY, rw.elevation - 0.02),
+          onRoad: true,
+          onRunway: true,
           surface: 'asphalt',
-          grip: 0.92 * wetPenalty,
-          roadName: '松山機場機坪',
+          grip: 0.94 * wetPenalty,
+          roadName: '松山機場機坪與滑行道',
           lateral: across,
           halfWidth: rw.width * 0.5,
           ux: Math.sin(rw.heading),
@@ -98,7 +97,7 @@ export class WorldSurface {
         onRunway: false,
         surface: 'water',
         grip: 0.25,
-        roadName: '台灣海域',
+        roadName: '台灣水域',
         lateral: 0,
         halfWidth: 0,
         ux: 0,
@@ -113,7 +112,7 @@ export class WorldSurface {
     if (slope > 0.28) {
       surface = 'rock';
       grip = 0.65;
-    } else if (ocean !== undefined && terrainY < ocean + 5.5) {
+    } else if (ocean !== undefined && terrainY < ocean + 3.2 && this.def.id !== 'songshan') {
       surface = 'sand';
       grip = 0.62;
     }

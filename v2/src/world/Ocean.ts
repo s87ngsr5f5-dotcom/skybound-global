@@ -78,11 +78,11 @@ export class OceanSystem {
     geo.rotateX(-Math.PI / 2);
     this.mat = new THREE.MeshStandardMaterial({
       color: 0x0b4263,
-      roughness: 0.22,
-      metalness: 0.22,
+      roughness: 0.3,
+      metalness: 0.16,
       normalMap: this.normalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      envMapIntensity: 0.95
+      normalScale: new THREE.Vector2(0.36, 0.36),
+      envMapIntensity: 0.72
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.position.y = level;

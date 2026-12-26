@@ -149,21 +149,34 @@ export class Game {
       case 'climb':
         this.startFlight('a320neo', 'wuling_dusk');
         if (this.flightState) {
-          // 驗證飛機爬升至 265m，順光角度將 A320neo、松山跑道與台北 101 清晰收入同一構圖
-          this.flightState.x = -240;
-          this.flightState.y = 265;
-          this.flightState.z = -120;
-          this.flightState.heading = Math.PI * 0.62;
-          this.flightState.pitch = 0.05;
-          this.flightState.roll = 0.14;
-          this.flightState.speed = 115;
+          // 爬升至 320m 俯瞰松山機場跑道/滑行道（零樹木）、密密麻麻真實 3D 台北建築群與信義 101 摩天樓天際線
+          this.flightState.x = -80;
+          this.flightState.y = 325;
+          this.flightState.z = 260;
+          this.flightState.heading = Math.PI * 0.85;
+          this.flightState.pitch = 0.04;
+          this.flightState.roll = 0.12;
+          this.flightState.speed = 118;
           this.flightState.throttle = 0.85;
           this.flightState.onGround = false;
           this.flightState.gearDown = false;
-          this.flightState.agl = 260;
+          this.flightState.agl = 320;
         }
         this.cameraRig.mode = 'chase';
         this.ui.updateCameraLabel('chase');
+        break;
+      case 'taipei_drive':
+        this.startDrive('songshan', 'tw_taxi', 'wuling_dusk');
+        if (this.carState && this.world.road) {
+          const sp = this.world.road.pointAt(this.world.road.totalLength * 0.78);
+          const rx = Math.cos(sp.heading);
+          const rz = Math.sin(sp.heading);
+          this.carState = createCarState(sp.x + rx * 2.6, sp.z + rz * 2.6, sp.heading, (x, z) =>
+            this.world.surface.sample(x, z)
+          );
+          this.carVisual.sync(this.carState, true);
+          this.cameraRig.reset();
+        }
         break;
       case 'wuling':
         this.startDrive('wuling', 'ferrari_296', 'wuling_dusk');
@@ -247,7 +260,7 @@ export class Game {
     this.world.root.visible = true;
     this.world.atmosphere.group.visible = true;
 
-    const sp = this.world.load(locationId, atmo);
+    const sp = this.world.load(locationId, atmo, 'road');
     this.atmoId = this.world.atmosphere.getPreset().id;
     const spec = getCarSpec(carId);
     // 台灣靠右行駛：出生點沿路面右法線偏移 2.15m，不騎雙黃線
@@ -277,8 +290,8 @@ export class Game {
     this.aircraftVisual.group.visible = false;
     this.carVisual.group.visible = false;
     this.studio.enter(this.renderer.scene, this.renderer.pmrem);
-    this.renderer.setExposure(0.88);
-    this.renderer.setBloom(0.06, 1.8);
+    this.renderer.setExposure(0.8);
+    this.renderer.setBloom(0.03, 1.55);
     if (kind === 'car') void this.studio.showCar(getCarSpec(this.ui.getSelectedCar()));
     else void this.studio.showAircraft(getAircraftSpec(this.ui.getSelectedAircraft()));
     this.ui.setMode('studio', this.locationId, false);
@@ -421,6 +434,7 @@ export class Game {
       },
       get wheelGap() { return self.carState ? self.carState.wheelGap : 0; },
       get onRoad() { return self.carState ? self.carState.onRoad : false; },
+      get cityTiles() { return self.world.getCityTileCount(); },
       get errors() { return self.errors.slice(); },
       // 供 QA 測試調用的便捷介面
       go: (qa: string) => self.applyQaPreset(qa),

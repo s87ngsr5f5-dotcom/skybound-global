@@ -19,10 +19,11 @@
       <span>手機首屏 390×844</span>
     </div>
     <div class="phone">
-      <div class="frame-wrap"><iframe src="./?qa=wuling"></iframe></div>
+      <div class="frame-wrap"><iframe id="f2" src="about:blank"></iframe></div>
       <span>手機武嶺駕駛 390×844</span>
     </div>
     <script>
+      setTimeout(()=>{ document.getElementById('f2').src = './?qa=wuling'; }, 360);
       function fit(){
         document.querySelectorAll('.frame-wrap').forEach(w=>{
           const s = w.clientWidth / 390;

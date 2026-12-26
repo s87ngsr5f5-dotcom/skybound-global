@@ -1,7 +1,8 @@
-// 最終地形高程 = 原始地形 + 跑道整平 + 公路走廊切坡/填方（與路面同源計算，徹底杜絕縫隙）
+// 最終地形高程 = 原始地形 + 完整機場圍界（跑道/滑行道/5大停機坪）整平 + 公路走廊切坡/填方
 import { lerp, smoothstep } from '../core/math.ts';
 import type { LocationDef } from './locations/defs.ts';
 import type { RoadPath } from './roadPath.ts';
+import { worldToRunwayLocal } from './exclusion.ts';
 
 export class Heightfield {
   readonly def: LocationDef;
@@ -15,29 +16,21 @@ export class Heightfield {
   sample(x: number, z: number): number {
     let h = this.def.rawHeight(x, z);
 
-    // 1. 跑道與停機坪區域平滑整平
+    // 1. 完整機場圍界（跑道 + 北側草坪安全帶 -195m + 南側平行滑行道與 5 大停機坪 +605m）平滑整平
     const rw = this.def.runway;
     if (rw) {
-      const dx = x - rw.centerX;
-      const dz = z - rw.centerZ;
-      const c = Math.cos(-rw.heading);
-      const s = Math.sin(-rw.heading);
-      // localZ 沿跑道長度（heading 朝 -Z 時），localX 沿跑道寬度
-      const along = dx * Math.sin(rw.heading) - dz * Math.cos(rw.heading);
-      const across = dx * c - dz * s;
-      // 兼顧航廈停機坪區域（跑道南側拓寬整平）
-      const padAlong = rw.length * 0.5 + 320;
-      const padAcross = rw.width * 0.5 + 240;
+      const { along, across } = worldToRunwayLocal(x, z, rw);
+      const padAlong = rw.length * 0.5 + 325;
       const dAlong = Math.max(0, Math.abs(along) - padAlong);
-      const dAcross = Math.max(0, Math.abs(across) - padAcross);
+      const dAcross = across < -195 ? -195 - across : across > 605 ? across - 605 : 0;
       const d = Math.hypot(dAlong, dAcross);
-      const blend = 1 - smoothstep(0, 260, d);
+      const blend = 1 - smoothstep(0, 180, d);
       if (blend > 0) {
-        h = lerp(h, rw.elevation - 0.08, blend);
+        h = lerp(h, rw.elevation - 0.06, blend);
       }
     }
 
-    // 2. 公路走廊切坡/填方（放寬過渡帶至 110m，使用 Smoothstep C1 連續過渡，形成開闊高山草坡）
+    // 2. 公路走廊切坡/填方（放寬過渡帶至 114m，使用 Smoothstep C1 連續過渡）
     if (this.road) {
       const hit = this.road.queryNearest(x, z, this.road.halfWidth + 128);
       if (hit && !hit.elevated) {
@@ -45,7 +38,6 @@ export class Heightfield {
         const outer = inner + 114;
         const blend = 1 - smoothstep(inner, outer, hit.dist);
         if (blend > 0) {
-          // 走廊內壓到 deckY - 0.42 m，杜絕地形穿破柏油路面或任何縫隙
           const targetY = hit.deckY - 0.42;
           h = lerp(h, targetY, blend);
         }

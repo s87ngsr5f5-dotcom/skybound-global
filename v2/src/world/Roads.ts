@@ -1,58 +1,108 @@
-// 貼地 3D 公路網格建構器：
-// 柏油程序化微紋理（支援雨夜濕潤高光反射）+ 雙黃實線 + 白實邊線 + 連續白色鋼護欄 + 深插地表 6m 裙邊 + 跨海橋墩
+// 貼地寫實 3D 公路網格建構器：
+// 512px 高解析瀝青骨材顆粒微紋理 + 切線空間瀝青法線貼圖（NormalMap）+ 車轍粗糙度圖 + 雙黃實線 + 白邊線 + 鋼護欄 + 6m 深插裙邊 + 跨海橋墩
 import * as THREE from 'three';
+import { hash2 } from '../core/math.ts';
 import type { RoadPath } from './roadPath.ts';
 import type { Heightfield } from './heightfield.ts';
 
-function makeAsphaltTextures(): { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
-  const size = 256;
+function makeAsphaltTextures(): {
+  map: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 512;
   const colCanvas = document.createElement('canvas');
   colCanvas.width = size;
   colCanvas.height = size;
   const cCtx = colCanvas.getContext('2d')!;
-  cCtx.fillStyle = '#2d3138';
+  cCtx.fillStyle = '#2b2f36';
   cCtx.fillRect(0, 0, size, size);
+
+  // 兩側混凝土排水路緣邊帶
+  cCtx.fillStyle = '#6c727a';
+  cCtx.fillRect(0, 0, 14, size);
+  cCtx.fillRect(size - 14, 0, 14, size);
 
   const rghCanvas = document.createElement('canvas');
   rghCanvas.width = size;
   rghCanvas.height = size;
   const rCtx = rghCanvas.getContext('2d')!;
-  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillStyle = '#d8d8d8';
   rCtx.fillRect(0, 0, size, size);
 
-  // 細微柏油骨材顆粒與淡淡車轍痕跡
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.random() * size;
+  // 細密柏油碎石骨材顆粒
+  for (let i = 0; i < 24000; i++) {
+    const x = 14 + Math.random() * (size - 28);
     const y = Math.random() * size;
-    const v = 32 + Math.floor(Math.random() * 28);
+    const v = 30 + Math.floor(Math.random() * 34);
     cCtx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     cCtx.fillRect(x, y, 2, 2);
 
-    const rv = 175 + Math.floor(Math.random() * 75);
+    const rv = 165 + Math.floor(Math.random() * 85);
     rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
     rCtx.fillRect(x, y, 2, 2);
   }
-  // 輪胎常壓車轍微亮帶（增加雨夜反光層次）
-  rCtx.fillStyle = 'rgba(90,90,90,0.4)';
-  rCtx.fillRect(size * 0.22, 0, size * 0.14, size);
-  rCtx.fillRect(size * 0.64, 0, size * 0.14, size);
+
+  // 真實輪胎常壓車轍光澤帶（雨夜與黃昏逆光反射極為寫實）
+  for (const cx of [0.24, 0.36, 0.64, 0.76]) {
+    const g = rCtx.createLinearGradient(size * (cx - 0.06), 0, size * (cx + 0.06), 0);
+    g.addColorStop(0, 'rgba(110,110,110,0)');
+    g.addColorStop(0.5, 'rgba(85,85,85,0.55)');
+    g.addColorStop(1, 'rgba(110,110,110,0)');
+    rCtx.fillStyle = g;
+    rCtx.fillRect(size * (cx - 0.06), 0, size * 0.12, size);
+  }
+
+  // 256x256 瀝青骨材凹凸法線貼圖
+  const nSize = 256;
+  const nCanvas = document.createElement('canvas');
+  nCanvas.width = nSize;
+  nCanvas.height = nSize;
+  const nCtx = nCanvas.getContext('2d')!;
+  const img = nCtx.createImageData(nSize, nSize);
+  for (let y = 0; y < nSize; y++) {
+    for (let x = 0; x < nSize; x++) {
+      const hL = hash2((x - 1 + nSize) % nSize, y);
+      const hR = hash2((x + 1) % nSize, y);
+      const hD = hash2(x, (y - 1 + nSize) % nSize);
+      const hU = hash2(x, (y + 1) % nSize);
+      const nx = (hL - hR) * 0.65;
+      const ny = (hD - hU) * 0.65;
+      const inv = 1 / Math.hypot(nx, ny, 1);
+      const idx = (y * nSize + x) * 4;
+      img.data[idx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      img.data[idx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      img.data[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      img.data[idx + 3] = 255;
+    }
+  }
+  nCtx.putImageData(img, 0, 0);
 
   const map = new THREE.CanvasTexture(colCanvas);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
+
+  const normalMap = new THREE.CanvasTexture(nCanvas);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(3, 3);
+  normalMap.anisotropy = 8;
 
   const roughnessMap = new THREE.CanvasTexture(rghCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.anisotropy = 4;
+  roughnessMap.anisotropy = 8;
 
-  return { map, roughnessMap };
+  return { map, normalMap, roughnessMap };
 }
 
 export class RoadSystem {
   readonly group = new THREE.Group();
   private readonly roadMat: THREE.MeshStandardMaterial;
-  private readonly textures: { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  private readonly textures: {
+    map: THREE.CanvasTexture;
+    normalMap: THREE.CanvasTexture;
+    roughnessMap: THREE.CanvasTexture;
+  };
   private readonly disposables: Array<{ dispose(): void }> = [];
 
   constructor(road: RoadPath, hf: Heightfield) {
@@ -61,10 +111,12 @@ export class RoadSystem {
     this.roadMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.textures.map,
+      normalMap: this.textures.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: this.textures.roughnessMap,
-      roughness: 0.84,
+      roughness: 0.82,
       metalness: 0.05,
-      envMapIntensity: 1.0
+      envMapIntensity: 1.05
     });
     const embMat = new THREE.MeshStandardMaterial({
       color: 0x4b4c47,
@@ -72,22 +124,24 @@ export class RoadSystem {
       metalness: 0
     });
     const bridgeMat = new THREE.MeshStandardMaterial({
-      color: 0x7a818a,
-      roughness: 0.84,
-      metalness: 0.06
+      color: 0x7e8690,
+      roughness: 0.8,
+      metalness: 0.08
     });
-    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xebc049, roughness: 0.72, metalness: 0 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xdce2e8, roughness: 0.72, metalness: 0 });
-    const railMat = new THREE.MeshStandardMaterial({
-      color: 0xc2c9d1,
-      roughness: 0.55,
-      metalness: 0.25,
-      envMapIntensity: 0.65
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf0c243, roughness: 0.65, metalness: 0 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, roughness: 0.65, metalness: 0 });
+    const railMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd0d7e0,
+      roughness: 0.36,
+      metalness: 0.45,
+      clearcoat: 0.35,
+      envMapIntensity: 0.85
     });
     const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xffa633 });
 
     this.disposables.push(
       this.textures.map,
+      this.textures.normalMap,
       this.textures.roughnessMap,
       this.roadMat,
       embMat,
@@ -131,7 +185,6 @@ export class RoadSystem {
       const rx1 = s.bx + s.nx * hw;
       const rz1 = s.bz + s.nz * hw;
 
-      // 主柏油路面（頂面 y = ay/by，與 WorldSurface.sample 完全一致）
       pushQuad(
         roadPos,
         [lx0, s.ay, lz0],
@@ -144,7 +197,6 @@ export class RoadSystem {
       roadUv.push(0, v0, 1, v0, 1, v1, 0, v0, 1, v1, 0, v1);
 
       if (s.elevated) {
-        // 高架橋箱梁側邊與底板
         const d = 1.65;
         pushQuad(
           deckUnderPos,
@@ -168,7 +220,6 @@ export class RoadSystem {
           [rx1, s.by - d, rz1]
         );
       } else {
-        // 左右切坡路堤裙邊（深插地表 6m，杜絕任何懸空縫隙）
         const out = road.shoulderWidth + 1.8;
         const drop = 6.0;
         pushQuad(
@@ -187,7 +238,6 @@ export class RoadSystem {
         );
       }
 
-      // 雙黃中心實線（略高 0.035m，避免 Z-fighting）
       for (const off of [-0.17, 0.17]) {
         const c0 = off - 0.055;
         const c1 = off + 0.055;
@@ -200,7 +250,6 @@ export class RoadSystem {
         );
       }
 
-      // 左右白色實邊線
       const edgeOff = hw - 0.42;
       for (const off of [-edgeOff, edgeOff]) {
         const c0 = off - 0.075;
@@ -234,53 +283,57 @@ export class RoadSystem {
     addGeo(yelPos, yellowMat, undefined, false, false);
     addGeo(whtPos, whiteMat, undefined, false, false);
 
-    // 連續白色鋼護欄與立柱（InstancedMesh 極低 Draw Call）
-    const dummy = new THREE.Object3D();
-    const railGeo = new THREE.BoxGeometry(0.16, 0.36, 1.0);
-    const postGeo = new THREE.BoxGeometry(0.12, 0.92, 0.12);
-    const refGeo = new THREE.BoxGeometry(0.08, 0.14, 0.08);
-    this.disposables.push(railGeo, postGeo, refGeo);
+    // 都會區大道（寬 >= 15m）改用洗練低矮路緣護墩，山海公路使用連續白色鋼護欄
+    const isUrbanBoulevard = road.halfWidth >= 7.5;
+    if (!isUrbanBoulevard) {
+      const dummy = new THREE.Object3D();
+      const railGeo = new THREE.BoxGeometry(0.16, 0.36, 1.0);
+      const postGeo = new THREE.BoxGeometry(0.12, 0.92, 0.12);
+      const refGeo = new THREE.BoxGeometry(0.08, 0.14, 0.08);
+      this.disposables.push(railGeo, postGeo, refGeo);
 
-    const railInst = new THREE.InstancedMesh(railGeo, railMat, segs.length * 2);
-    const postInst = new THREE.InstancedMesh(postGeo, railMat, segs.length * 2);
-    const refInst = new THREE.InstancedMesh(refGeo, reflectorMat, segs.length * 2);
-    let rIdx = 0;
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      const mx = (s.ax + s.bx) * 0.5;
-      const my = (s.ay + s.by) * 0.5;
-      const mz = (s.az + s.bz) * 0.5;
-      const yaw = Math.atan2(s.ux, s.uz);
-      const pitch = -Math.atan2(s.by - s.ay, s.len);
-      for (const side of [-1, 1]) {
-        const px = mx + s.nx * side * (hw + 0.22);
-        const pz = mz + s.nz * side * (hw + 0.22);
-        dummy.position.set(px, my + 0.62, pz);
-        dummy.rotation.set(pitch, yaw, 0, 'YXZ');
-        dummy.scale.set(1, 1, s.len + 0.35);
-        dummy.updateMatrix();
-        railInst.setMatrixAt(rIdx, dummy.matrix);
+      const railInst = new THREE.InstancedMesh(railGeo, railMat, segs.length * 2);
+      const postInst = new THREE.InstancedMesh(postGeo, railMat, segs.length * 2);
+      const refInst = new THREE.InstancedMesh(refGeo, reflectorMat, segs.length * 2);
+      let rIdx = 0;
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const mx = (s.ax + s.bx) * 0.5;
+        const my = (s.ay + s.by) * 0.5;
+        const mz = (s.az + s.bz) * 0.5;
+        const yaw = Math.atan2(s.ux, s.uz);
+        const pitch = -Math.atan2(s.by - s.ay, s.len);
+        for (const side of [-1, 1]) {
+          const px = mx + s.nx * side * (hw + 0.22);
+          const pz = mz + s.nz * side * (hw + 0.22);
+          dummy.position.set(px, my + 0.62, pz);
+          dummy.rotation.set(pitch, yaw, 0, 'YXZ');
+          dummy.scale.set(1, 1, s.len + 0.35);
+          dummy.updateMatrix();
+          railInst.setMatrixAt(rIdx, dummy.matrix);
 
-        dummy.position.set(s.ax + s.nx * side * (hw + 0.26), s.ay + 0.34, s.az + s.nz * side * (hw + 0.26));
-        dummy.rotation.set(0, yaw, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        postInst.setMatrixAt(rIdx, dummy.matrix);
+          dummy.position.set(s.ax + s.nx * side * (hw + 0.26), s.ay + 0.34, s.az + s.nz * side * (hw + 0.26));
+          dummy.rotation.set(0, yaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          postInst.setMatrixAt(rIdx, dummy.matrix);
 
-        dummy.position.set(s.ax + s.nx * side * (hw + 0.14), s.ay + 0.68, s.az + s.nz * side * (hw + 0.14));
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        refInst.setMatrixAt(rIdx, dummy.matrix);
-        rIdx++;
+          dummy.position.set(s.ax + s.nx * side * (hw + 0.14), s.ay + 0.68, s.az + s.nz * side * (hw + 0.14));
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          refInst.setMatrixAt(rIdx, dummy.matrix);
+          rIdx++;
+        }
       }
+      railInst.instanceMatrix.needsUpdate = true;
+      postInst.instanceMatrix.needsUpdate = true;
+      refInst.instanceMatrix.needsUpdate = true;
+      this.group.add(railInst, postInst, refInst);
     }
-    railInst.instanceMatrix.needsUpdate = true;
-    postInst.instanceMatrix.needsUpdate = true;
-    refInst.instanceMatrix.needsUpdate = true;
-    this.group.add(railInst, postInst, refInst);
 
-    // 跨海高架橋墩（每隔 3 段自動立一組雙柱橋墩直插海底）
-    const pierGeo = new THREE.CylinderGeometry(1.15, 1.45, 1, 10);
+    // 跨海高架橋墩
+    const dummyPier = new THREE.Object3D();
+    const pierGeo = new THREE.CylinderGeometry(1.15, 1.45, 1, 12);
     this.disposables.push(pierGeo);
     const pierPositions: { x: number; topY: number; botY: number; z: number }[] = [];
     for (let i = 0; i < segs.length; i += 3) {
@@ -298,11 +351,11 @@ export class RoadSystem {
       for (let i = 0; i < pierPositions.length; i++) {
         const p = pierPositions[i];
         const h = Math.max(4, p.topY - p.botY);
-        dummy.position.set(p.x, p.botY + h * 0.5, p.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, h, 1);
-        dummy.updateMatrix();
-        piers.setMatrixAt(i, dummy.matrix);
+        dummyPier.position.set(p.x, p.botY + h * 0.5, p.z);
+        dummyPier.rotation.set(0, 0, 0);
+        dummyPier.scale.set(1, h, 1);
+        dummyPier.updateMatrix();
+        piers.setMatrixAt(i, dummyPier.matrix);
       }
       piers.instanceMatrix.needsUpdate = true;
       piers.castShadow = true;
@@ -311,12 +364,11 @@ export class RoadSystem {
     }
   }
 
-  /** 依光影預設即時更新柏油濕潤反射程度（九份雨夜低粗糙度 + 溫和環境反射） */
   setWetness(wetness: number): void {
-    this.roadMat.roughness = THREE.MathUtils.lerp(0.88, 0.24, wetness);
-    this.roadMat.metalness = THREE.MathUtils.lerp(0.02, 0.24, wetness);
-    this.roadMat.envMapIntensity = THREE.MathUtils.lerp(0.55, 1.35, wetness);
-    this.roadMat.color.setScalar(THREE.MathUtils.lerp(0.95, 0.58, wetness));
+    this.roadMat.roughness = THREE.MathUtils.lerp(0.84, 0.2, wetness);
+    this.roadMat.metalness = THREE.MathUtils.lerp(0.03, 0.26, wetness);
+    this.roadMat.envMapIntensity = THREE.MathUtils.lerp(0.65, 1.45, wetness);
+    this.roadMat.color.setScalar(THREE.MathUtils.lerp(0.96, 0.58, wetness));
   }
 
   dispose(): void {

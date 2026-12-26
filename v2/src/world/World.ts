@@ -1,4 +1,4 @@
-// World 協調器：統一載入場景（地形、道路、海面、大氣、植被、地標），並支援無洩漏切換
+// World 協調器：統一載入場景（地形、道路、海面、大氣、寫實多簇植被、真實大台北 3D 城市、地標），支援無洩漏切換
 import * as THREE from 'three';
 import { LOCATIONS, type LocationDef, type LocationId } from './locations/defs.ts';
 import { buildRoadPath, type RoadPath } from './roadPath.ts';
@@ -9,6 +9,7 @@ import { RoadSystem } from './Roads.ts';
 import { VegetationSystem } from './Vegetation.ts';
 import { OceanSystem } from './Ocean.ts';
 import { AtmosphereSystem } from './Atmosphere.ts';
+import { TaipeiCitySystem } from './TaipeiCity.ts';
 import { buildLandmarks, type LandmarkHandle } from './locations/props.ts';
 import { ATMOSPHERES, type AtmosphereId } from './presets.ts';
 import type { EngineRenderer } from '../engine/Renderer.ts';
@@ -25,9 +26,12 @@ export class World {
 
   private terrain: TerrainSystem | null = null;
   private roadSys: RoadSystem | null = null;
+  private taipeiCity: TaipeiCitySystem | null = null;
   private flora: VegetationSystem | null = null;
   private ocean: OceanSystem | null = null;
   private landmarks: LandmarkHandle | null = null;
+  private lastFocusX = 0;
+  private lastFocusZ = 0;
 
   constructor(renderer: EngineRenderer) {
     this.renderer = renderer;
@@ -37,7 +41,11 @@ export class World {
     renderer.scene.add(this.root);
   }
 
-  load(locationId: LocationId, atmosphereId?: AtmosphereId): {
+  load(
+    locationId: LocationId,
+    atmosphereId?: AtmosphereId,
+    spawnTarget: 'default' | 'road' = 'default'
+  ): {
     spawnX: number;
     spawnY: number;
     spawnZ: number;
@@ -67,11 +75,16 @@ export class World {
     const surf = new WorldSurface(def, hf, road);
     this.surface = surf;
 
-    // 計算出生點
+    // 計算出生點（飛行優先跑道 10 頭；駕駛優先公路出生點）
     let spawnX = 0;
     let spawnZ = 0;
     let heading = 0;
-    if (def.runway) {
+    if (spawnTarget === 'road' && road) {
+      const sp = road.pointAt(road.totalLength * (def.road?.spawnFraction ?? 0.4));
+      spawnX = sp.x;
+      spawnZ = sp.z;
+      heading = sp.heading;
+    } else if (def.runway) {
       spawnX = def.runway.centerX - Math.sin(def.runway.heading) * (def.runway.length * 0.43);
       spawnZ = def.runway.centerZ + Math.cos(def.runway.heading) * (def.runway.length * 0.43);
       heading = def.runway.heading;
@@ -82,14 +95,16 @@ export class World {
       heading = sp.heading;
     }
     const spawnY = surf.sample(spawnX, spawnZ).y;
+    this.lastFocusX = spawnX;
+    this.lastFocusZ = spawnZ;
 
-    // 1. 地形
+    // 1. 雙層微法線地形
     const alpineBase = def.id === 'wuling' ? 3050 : def.id === 'songshan' ? -10 : 10;
     this.terrain = new TerrainSystem(hf, this.renderer.spec, alpineBase, def.oceanLevel ?? -999);
     this.terrain.primeAround(spawnX, spawnZ);
     this.root.add(this.terrain.group);
 
-    // 2. 公路網格
+    // 2. 主幹公路網格
     if (road) {
       this.roadSys = new RoadSystem(road, hf);
       this.root.add(this.roadSys.group);
@@ -101,15 +116,34 @@ export class World {
       this.root.add(this.ocean.mesh);
     }
 
-    // 4. 風格化植被
-    this.flora = new VegetationSystem(surf, this.renderer.spec, spawnX, spawnZ);
+    // 4. 真實大台北 3D 立體城市（97,340 棟 OSM 建築 + RCSS 37 條真實滑行道與 5 大停機坪 + 15 座地標 + 車流）
+    if (def.id === 'songshan' && def.runway) {
+      this.taipeiCity = new TaipeiCitySystem(
+        hf,
+        def.runway,
+        road,
+        this.renderer.spec.tileRadius,
+        spawnX,
+        spawnZ
+      );
+      this.root.add(this.taipeiCity.group);
+    }
+
+    // 5. 寫實多簇立體植被（內建五重跑道／道路／城市淨空鐵壁）
+    this.flora = new VegetationSystem(
+      surf,
+      this.renderer.spec,
+      spawnX,
+      spawnZ,
+      this.taipeiCity ? this.taipeiCity.mask : null
+    );
     this.root.add(this.flora.group);
 
-    // 5. 地標
+    // 6. 場景精修建築與地標
     this.landmarks = buildLandmarks(def, road, hf);
     this.root.add(this.landmarks.group);
 
-    // 6. 光影預設
+    // 7. 光影預設
     this.applyAtmosphere(atmosphereId ?? def.defaultAtmosphere);
 
     return { spawnX, spawnY, spawnZ, heading };
@@ -123,18 +157,29 @@ export class World {
     this.roadSys?.setWetness(preset.wetness);
     this.ocean?.setStyle(preset.oceanWaterColor, preset.oceanSunColor);
     this.landmarks?.setLanternGlow(preset.lanternGlow);
+    this.taipeiCity?.setNightGlow(preset.lanternGlow);
   }
 
   onQualityChanged(): void {
     if (!this.terrain) return;
     this.terrain.setQuality(this.renderer.spec);
+    this.taipeiCity?.setQualityRadius(this.renderer.spec.tileRadius);
+    this.flora?.setQuality(this.renderer.spec, this.lastFocusX, this.lastFocusZ);
   }
 
   update(focusX: number, focusY: number, focusZ: number, agl: number, dt: number): void {
+    this.lastFocusX = focusX;
+    this.lastFocusZ = focusZ;
     const preset = this.atmosphere.getPreset();
     this.atmosphere.update(focusX, focusY, focusZ, dt);
     this.terrain?.update(focusX, focusZ, agl, this.atmosphere.sunDir, preset.wetness, preset.ambientLift);
+    this.taipeiCity?.update(focusX, focusZ, dt);
+    this.flora?.update(focusX, focusZ);
     this.ocean?.update(dt);
+  }
+
+  getCityTileCount(): number {
+    return this.taipeiCity ? this.taipeiCity.group.children[1]?.children.length ?? 0 : 0;
   }
 
   private clearLocation(): void {
@@ -147,6 +192,11 @@ export class World {
       this.root.remove(this.roadSys.group);
       this.roadSys.dispose();
       this.roadSys = null;
+    }
+    if (this.taipeiCity) {
+      this.root.remove(this.taipeiCity.group);
+      this.taipeiCity.dispose();
+      this.taipeiCity = null;
     }
     if (this.flora) {
       this.root.remove(this.flora.group);
