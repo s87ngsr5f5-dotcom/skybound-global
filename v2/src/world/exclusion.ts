@@ -1,6 +1,7 @@
 // 機場跑道、滑行道、停機坪、起降航道淨空走廊、公路與城市建築空間排除守衛（純函式，可單元測試）
 import type { LocationDef, RunwayDef } from './locations/defs.ts';
 import type { RoadPath } from './roadPath.ts';
+import { isPointInRivers, type RiverPath } from './riverPath.ts';
 
 export interface RunwayLocalCoords {
   /** 沿跑道主起飛方向有號距離（m，中心為 0，朝起飛端為正） */
@@ -117,7 +118,8 @@ export function isFloraExcluded(
   z: number,
   def: LocationDef,
   road: RoadPath | null,
-  extraMask?: SpatialExclusionMask | null
+  extraMask?: SpatialExclusionMask | null,
+  rivers?: ReadonlyArray<RiverPath>
 ): boolean {
   // 1. 機場全區圍界與兩端 1350m 起降淨空走廊鐵壁保護
   if (def.runway) {
@@ -139,7 +141,10 @@ export function isFloraExcluded(
     if (hit && Math.abs(hit.lateral) <= clearance) return true;
   }
 
-  // 4. 動態註冊的建築／滑行道／地標廣場遮罩
+  // 4. 河流與溪流水域淨空（確保水面與護堤內 100% 零樹木）
+  if (rivers && rivers.length > 0 && isPointInRivers(x, z, rivers, 12)) return true;
+
+  // 5. 動態註冊的建築／滑行道／地標廣場遮罩
   if (extraMask && extraMask.isBlocked(x, z, 2.5)) return true;
 
   return false;

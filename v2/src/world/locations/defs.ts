@@ -1,6 +1,7 @@
 // 四大台灣精修場景純資料定義（高程模型、真實方位角跑道、路網控制點、光影與出生點）
 import { DEG2RAD, fbm2, ridge2, smoothstep, clamp } from '../../core/math.ts';
 import type { AtmosphereId } from '../presets.ts';
+import type { RiverDef } from '../riverPath.ts';
 
 export type LocationId = 'songshan' | 'wuling' | 'jiufen' | 'taimali';
 
@@ -33,6 +34,8 @@ export interface LocationDef {
   cloudSeaY: number;
   /** 跑道（僅機場區域） */
   runway?: RunwayDef;
+  /** 河流與溪流水系定義 */
+  rivers?: ReadonlyArray<RiverDef>;
   /** 公路定義 */
   road?: {
     id: string;
@@ -68,12 +71,7 @@ function songshanRawHeight(x: number, z: number): number {
   const southOut = smoothstep(4650, 7800, z);
   const basinEdge = clamp(Math.max(westOut, eastOut, northOut, southOut), 0, 1);
 
-  // 基隆河蜿蜒河床（位於跑道北側大直橋與民權大橋之間，對齊 OSM 水域）
-  const riverZ = -580 + Math.sin(x * 0.0011 + 0.4) * 210 + Math.sin(x * 0.0029) * 65;
-  const riverDist = Math.abs(z - riverZ);
-  const riverCarve = smoothstep(175, 65, riverDist) * (1 - smoothstep(4600, 6800, Math.abs(x)));
-
-  // 北側劍潭山／內湖金面山／陽明山系
+  // 北側劍潭山／內湖金面山／陽明山系（基隆河與淡水河河床由 Heightfield 統一依 riverPath 精準下切）
   const northMtn = northOut * (360 + 680 * ridge2(x * 0.00048, z * 0.00048, 4));
   // 東南側象山／四獸山／南港山系（襯托台北 101 天際線）
   const southMtn = southOut * (320 + 610 * ridge2(x * 0.00044 + 4.2, z * 0.00044, 4));
@@ -82,7 +80,6 @@ function songshanRawHeight(x: number, z: number): number {
 
   const micro = fbm2(x * 0.0018, z * 0.0018, 3) * 14 * basinEdge;
   let h = 4.5 + northMtn + southMtn + sideMtn + micro;
-  h -= riverCarve * 5.8;
 
   // 東北遠方北海岸外海
   const seaCut = smoothstep(8200, 10800, -z + x * 0.35);
@@ -161,6 +158,52 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
       elevation: 4.5,
       heading: 92.22 * DEG2RAD // 對齊真實 OSM 松山機場 10/28 跑道真航向 92.22°
     },
+    rivers: [
+      {
+        id: 'keelung_river',
+        name: '基隆河',
+        width: 215,
+        depth: 7.2,
+        waterY: 1.85,
+        color: 0x17627a,
+        flowSpeed: 0.18,
+        embankment: true,
+        points: [
+          { x: 7400, z: -260 },
+          { x: 5200, z: -520 },
+          { x: 3600, z: -760 },
+          { x: 2850, z: -640 },
+          { x: 1820, z: -540 },
+          { x: 780, z: -660 },
+          { x: -240, z: -615 },
+          { x: -1350, z: -660 },
+          { x: -2320, z: -480 },
+          { x: -2840, z: -180 },
+          { x: -3780, z: -340 },
+          { x: -4680, z: -780 },
+          { x: -5380, z: -1280 }
+        ]
+      },
+      {
+        id: 'tamsui_river',
+        name: '淡水河',
+        width: 440,
+        depth: 8.5,
+        waterY: 1.65,
+        color: 0x13536d,
+        flowSpeed: 0.14,
+        embankment: true,
+        points: [
+          { x: -4750, z: 6200 },
+          { x: -5180, z: 4200 },
+          { x: -5360, z: 2200 },
+          { x: -5440, z: 420 },
+          { x: -5380, z: -1280 },
+          { x: -5680, z: -3150 },
+          { x: -6350, z: -5600 }
+        ]
+      }
+    ],
     road: {
       id: 'taipei_dunhua_xinyi',
       name: '台北都會環城大道（敦化・信義 101・大直・圓山 20km 環線）',
@@ -207,6 +250,24 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     primaryMode: 'drive',
     worldExtent: 18000,
     cloudSeaY: 2760,
+    rivers: [
+      {
+        id: 'liwu_headwater',
+        name: '立霧溪高山源流',
+        width: 48,
+        depth: 7.5,
+        color: 0x1e7894,
+        flowSpeed: 0.34,
+        points: [
+          { x: 1620, z: 1680 },
+          { x: 1460, z: 620 },
+          { x: 1220, z: -480 },
+          { x: 1640, z: -1580 },
+          { x: 2680, z: -2480 },
+          { x: 3850, z: -3280 }
+        ]
+      }
+    ],
     road: {
       id: 'tw_14a_wuling',
       name: '台14甲線 合歡山・武嶺高山環線',
@@ -254,6 +315,23 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     worldExtent: 16000,
     oceanLevel: 0,
     cloudSeaY: 850,
+    rivers: [
+      {
+        id: 'jinguashi_creek',
+        name: '金瓜石溪',
+        width: 46,
+        depth: 5.8,
+        color: 0x16546a,
+        flowSpeed: 0.28,
+        points: [
+          { x: -1680, z: 540 },
+          { x: -1020, z: 460 },
+          { x: -420, z: 560 },
+          { x: 140, z: 620 },
+          { x: 560, z: 690 }
+        ]
+      }
+    ],
     road: {
       id: 'jiufen_102',
       name: '市道102 九份老街・金瓜石濱海環線',
@@ -305,6 +383,38 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     worldExtent: 24000,
     oceanLevel: 0,
     cloudSeaY: 1650,
+    rivers: [
+      {
+        id: 'taimali_river',
+        name: '太麻里溪',
+        width: 112,
+        depth: 7.2,
+        color: 0x1b7c86,
+        flowSpeed: 0.28,
+        points: [
+          { x: -2950, z: 580 },
+          { x: -1950, z: 690 },
+          { x: -960, z: 740 },
+          { x: -220, z: 770 },
+          { x: 280, z: 780 }
+        ]
+      },
+      {
+        id: 'jinlun_river',
+        name: '金崙溪',
+        width: 118,
+        depth: 7.6,
+        color: 0x197584,
+        flowSpeed: 0.26,
+        points: [
+          { x: -3050, z: 3080 },
+          { x: -1980, z: 3220 },
+          { x: -920, z: 3260 },
+          { x: -180, z: 3260 },
+          { x: 340, z: 3250 }
+        ]
+      }
+    ],
     road: {
       id: 'tw_9_taimali',
       name: '台9線 太麻里・多良・金崙山海環線',

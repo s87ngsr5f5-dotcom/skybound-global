@@ -49,8 +49,8 @@ export function generateFloraPlacements(
       const wz = (gz + 0.12 + hash2(gx - 19, gz + 29) * 0.76) * cell;
       if (Math.hypot(wx - focusX, wz - focusZ) > radius) continue;
 
-      // 第一重：五重鐵壁幾何排除守衛（跑道、滑行道、停機坪、兩端 1350m 起降淨空區、公路、台北建成區）
-      if (isFloraExcluded(wx, wz, def, surface.road, extraMask)) continue;
+      // 第一重：五重鐵壁幾何排除守衛（跑道、滑行道、停機坪、兩端 1350m 起降淨空區、公路、河流、台北建成區）
+      if (isFloraExcluded(wx, wz, def, surface.road, extraMask, surface.heightfield.rivers)) continue;
 
       // 第二重：地表材質採樣複核
       const surf = surface.sample(wx, wz);

@@ -486,7 +486,8 @@ export class Game {
         this.flightState.z,
         this.flightState.heading,
         this.world.road,
-        this.world.def.runway
+        this.world.def.runway,
+        this.world.rivers
       );
       this.audio.update({
         mode: 'flight',
@@ -526,7 +527,8 @@ export class Game {
         this.carState.z,
         this.carState.heading,
         this.world.road,
-        this.world.def.runway
+        this.world.def.runway,
+        this.world.rivers
       );
       this.audio.update({
         mode: 'drive',

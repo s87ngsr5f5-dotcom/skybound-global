@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { LOCATIONS } from '../src/world/locations/defs.ts';
 import { buildRoadPath } from '../src/world/roadPath.ts';
 import { Heightfield } from '../src/world/heightfield.ts';
+import { buildRiversForLocation, isPointInRivers } from '../src/world/riverPath.ts';
 import { WorldSurface } from '../src/world/WorldSurface.ts';
 import { generateFloraPlacements } from '../src/world/Vegetation.ts';
 import {
@@ -141,4 +142,43 @@ test('高精度 Draco 真車 GLB、解碼器與台北 97,340 棟 3D 城市 OSM �
   // 台北盆地信義 101 區域地形應為合理盆地平原而非陡峭高山
   const h101 = LOCATIONS.songshan.rawHeight(1208, 3947);
   assert.ok(h101 >= 3 && h101 <= 15, `台北 101 基底海拔應處於台北盆地平原 (3~15m)，實測 ${h101.toFixed(2)}m`);
+});
+
+test('四大場景真實河流水系：河床下切低於水面、河道 100% 零樹木且不影響松山跑道平整度', () => {
+  for (const id of ['songshan', 'wuling', 'jiufen', 'taimali'] as const) {
+    const def = LOCATIONS[id];
+    assert.ok(def.rivers && def.rivers.length > 0, `${id} 應配置至少一條河流`);
+    const rivers = buildRiversForLocation(def.rivers, def.rawHeight, def.oceanLevel);
+    const hf = new Heightfield(def, null, rivers);
+    const surf = new WorldSurface(def, hf, null);
+
+    for (const rv of rivers) {
+      assert.ok(rv.totalLength > 1500, `${rv.def.name} 長度應 > 1.5km，實際 ${rv.totalLength.toFixed(0)}m`);
+      const mid = rv.samples[Math.floor(rv.samples.length * 0.5)];
+      const bedY = hf.sample(mid.x, mid.z);
+      assert.ok(
+        bedY < mid.waterY - 1.5,
+        `${rv.def.name} 河心河床應深於水面 (${mid.waterY.toFixed(2)}m)，實測 ${bedY.toFixed(2)}m`
+      );
+
+      // 河道附近撒點植被不得落入河面內
+      const flora = generateFloraPlacements(surf, 1.35, mid.x, mid.z);
+      for (const f of flora) {
+        assert.equal(
+          isPointInRivers(f.x, f.z, rivers, 4),
+          false,
+          `${rv.def.name} 水面內不應長出樹木 (${f.x.toFixed(1)}, ${f.z.toFixed(1)})`
+        );
+      }
+    }
+
+    // 確認基隆河與淡水河不影響松山跑道平整度
+    if (def.runway) {
+      const rwY = hf.sample(def.runway.centerX, def.runway.centerZ);
+      assert.ok(
+        Math.abs(rwY - (def.runway.elevation - 0.06)) < 0.2,
+        `松山跑道中心海拔應維持 ~${def.runway.elevation}m，實測 ${rwY.toFixed(2)}m`
+      );
+    }
+  }
 });

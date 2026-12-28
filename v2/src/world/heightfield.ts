@@ -2,19 +2,27 @@
 import { lerp, smoothstep } from '../core/math.ts';
 import type { LocationDef } from './locations/defs.ts';
 import type { RoadPath } from './roadPath.ts';
+import { carveRiversHeight, isPointInRivers, type RiverPath } from './riverPath.ts';
 import { worldToRunwayLocal } from './exclusion.ts';
 
 export class Heightfield {
   readonly def: LocationDef;
   readonly road: RoadPath | null;
+  readonly rivers: ReadonlyArray<RiverPath>;
 
-  constructor(def: LocationDef, road: RoadPath | null) {
+  constructor(def: LocationDef, road: RoadPath | null, rivers: ReadonlyArray<RiverPath> = []) {
     this.def = def;
     this.road = road;
+    this.rivers = rivers;
   }
 
   sample(x: number, z: number): number {
     let h = this.def.rawHeight(x, z);
+
+    // 0. 河流河床與兩岸護坡平滑下切（在機場圍界與跨河橋下保留真實深水河槽）
+    if (this.rivers.length > 0) {
+      h = carveRiversHeight(x, z, h, this.rivers);
+    }
 
     // 1. 完整機場圍界（跑道 + 北側草坪安全帶 -195m + 南側平行滑行道與 5 大停機坪 +605m）平滑整平
     const rw = this.def.runway;
@@ -30,8 +38,8 @@ export class Heightfield {
       }
     }
 
-    // 2. 公路走廊切坡/填方（放寬過渡帶至 114m，使用 Smoothstep C1 連續過渡）
-    if (this.road) {
+    // 2. 公路走廊切坡/填方（放寬過渡帶至 114m，使用 Smoothstep C1 連續過渡；跨河段保留河床不填平）
+    if (this.road && !isPointInRivers(x, z, this.rivers, 6)) {
       const hit = this.road.queryNearest(x, z, this.road.halfWidth + 128);
       if (hit && !hit.elevated) {
         const inner = this.road.halfWidth + this.road.shoulderWidth + 1.4;

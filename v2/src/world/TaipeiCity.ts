@@ -6,6 +6,7 @@ import { DEG2RAD, clamp } from '../core/math.ts';
 import type { Heightfield } from './heightfield.ts';
 import type { RoadPath } from './roadPath.ts';
 import type { RunwayDef } from './locations/defs.ts';
+import { isPointInRivers } from './riverPath.ts';
 import {
   SpatialExclusionMask,
   isInsideAirfieldPerimeter,
@@ -1442,6 +1443,8 @@ export class TaipeiCitySystem {
       const hit = this.mainRoad.queryNearest(x, z, this.mainRoad.halfWidth + 14);
       if (hit && Math.abs(hit.lateral) < this.mainRoad.halfWidth + 11) return true;
     }
+    // 基隆河與淡水河水域與堤岸 26m 內禁止生成建築，保持清晰開闊河道
+    if (this.hf.rivers.length > 0 && isPointInRivers(x, z, this.hf.rivers, 26)) return true;
     return false;
   }
 

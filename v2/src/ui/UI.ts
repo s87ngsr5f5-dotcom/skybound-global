@@ -2,6 +2,7 @@
 import { ATMOSPHERES, ATMOSPHERE_ORDER, type AtmosphereId } from '../world/presets.ts';
 import { LOCATIONS, LOCATION_ORDER, type LocationId, type RunwayDef } from '../world/locations/defs.ts';
 import type { RoadPath } from '../world/roadPath.ts';
+import type { RiverPath } from '../world/riverPath.ts';
 import { AIRCRAFT_LIST, CAR_LIST } from '../vehicles/catalog.ts';
 import { CAMERA_MODES, type CameraMode } from '../camera/CameraRig.ts';
 import { probeCapabilities, type QualityId } from '../engine/quality.ts';
@@ -636,7 +637,8 @@ export class GameUI {
     pz: number,
     headingRad: number,
     road: RoadPath | null,
-    runway?: RunwayDef
+    runway?: RunwayDef,
+    rivers?: ReadonlyArray<RiverPath>
   ): void {
     if (this.minimapCardEl.classList.contains('hidden')) return;
     const ctx = this.minimapCanvas.getContext('2d');
@@ -672,6 +674,28 @@ export class GameUI {
     const scale = (W * 0.43) / Math.max(400, span);
     const toX = (wx: number) => W * 0.5 + (wx - cx) * scale;
     const toY = (wz: number) => H * 0.5 + (wz - cz) * scale;
+
+    // 繪製河流與溪流水系（柔和半透明亮藍，呈現基隆河／淡水河／山谷溪流脈絡）
+    if (rivers && rivers.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const rv of rivers) {
+        if (rv.samples.length < 2) continue;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+        ctx.lineWidth = Math.max(2.4, Math.min(8.5, rv.def.width * scale * 1.15));
+        ctx.beginPath();
+        for (let i = 0; i < rv.samples.length; i += 2) {
+          const sp = rv.samples[i];
+          const sx = toX(sp.x);
+          const sy = toY(sp.z);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // 繪製松山機場跑道
     if (runway) {

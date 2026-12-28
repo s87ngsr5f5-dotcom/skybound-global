@@ -8,6 +8,8 @@ import { TerrainSystem } from './Terrain.ts';
 import { RoadSystem } from './Roads.ts';
 import { VegetationSystem } from './Vegetation.ts';
 import { OceanSystem } from './Ocean.ts';
+import { buildRiversForLocation, type RiverPath } from './riverPath.ts';
+import { RiverSystem } from './Rivers.ts';
 import { AtmosphereSystem } from './Atmosphere.ts';
 import { TaipeiCitySystem } from './TaipeiCity.ts';
 import { buildLandmarks, type LandmarkHandle } from './locations/props.ts';
@@ -21,6 +23,7 @@ export class World {
 
   def!: LocationDef;
   road: RoadPath | null = null;
+  rivers: RiverPath[] = [];
   heightfield!: Heightfield;
   surface!: WorldSurface;
 
@@ -29,6 +32,7 @@ export class World {
   private taipeiCity: TaipeiCitySystem | null = null;
   private flora: VegetationSystem | null = null;
   private ocean: OceanSystem | null = null;
+  private riverSys: RiverSystem | null = null;
   private landmarks: LandmarkHandle | null = null;
   private lastFocusX = 0;
   private lastFocusZ = 0;
@@ -71,7 +75,10 @@ export class World {
       : null;
     this.road = road;
 
-    const hf = new Heightfield(def, road);
+    const rivers = buildRiversForLocation(def.rivers, def.rawHeight, def.oceanLevel);
+    this.rivers = rivers;
+
+    const hf = new Heightfield(def, road, rivers);
     this.heightfield = hf;
     const surf = new WorldSurface(def, hf, road);
     this.surface = surf;
@@ -111,10 +118,14 @@ export class World {
       this.root.add(this.roadSys.group);
     }
 
-    // 3. 海面／水域
+    // 3. 海面／河流與溪流水域
     if (def.oceanLevel !== undefined) {
       this.ocean = new OceanSystem(def.oceanLevel, def.worldExtent);
       this.root.add(this.ocean.mesh);
+    }
+    if (rivers.length > 0) {
+      this.riverSys = new RiverSystem(rivers);
+      this.root.add(this.riverSys.group);
     }
 
     // 4. 真實大台北 3D 立體城市（97,340 棟 OSM 建築 + RCSS 37 條真實滑行道與 5 大停機坪 + 15 座地標 + 車流）
@@ -157,6 +168,7 @@ export class World {
     this.renderer.setBloom(preset.bloomStrength, preset.bloomThreshold);
     this.roadSys?.setWetness(preset.wetness);
     this.ocean?.setStyle(preset.oceanWaterColor, preset.oceanSunColor);
+    this.riverSys?.setStyle(preset.oceanWaterColor, preset.oceanSunColor, preset.lanternGlow);
     this.landmarks?.setLanternGlow(preset.lanternGlow);
     this.taipeiCity?.setNightGlow(preset.lanternGlow);
   }
@@ -178,6 +190,7 @@ export class World {
     this.taipeiCity?.update(focusX, focusZ, dt);
     this.flora?.update(focusX, focusZ);
     this.ocean?.update(dt);
+    this.riverSys?.update(dt);
   }
 
   getCityTileCount(): number {
@@ -210,6 +223,12 @@ export class World {
       this.ocean.dispose();
       this.ocean = null;
     }
+    if (this.riverSys) {
+      this.root.remove(this.riverSys.group);
+      this.riverSys.dispose();
+      this.riverSys = null;
+    }
+    this.rivers = [];
     if (this.landmarks) {
       this.root.remove(this.landmarks.group);
       this.landmarks.dispose();
