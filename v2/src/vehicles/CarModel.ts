@@ -11,6 +11,7 @@ export interface CarInput {
   reverse: boolean;
   steer: number; // [-1 左, +1 右]
   handbrake?: boolean;
+  boost?: boolean;
 }
 
 export interface WheelContact {
@@ -39,6 +40,8 @@ export interface CarState {
   surface: string;
   wheels: [WheelContact, WheelContact, WheelContact, WheelContact];
   braking: boolean;
+  boosting: boolean;
+  distanceM: number;
   wheelGap: number; // 遙測：輪底與實際地表之最小間隙（正常應 ≈ 0）
 }
 
@@ -71,6 +74,8 @@ export function createCarState(
     surface: s.surface,
     wheels: [w, { ...w }, { ...w }, { ...w }],
     braking: false,
+    boosting: false,
+    distanceM: 0,
     wheelGap: 0
   };
 }
@@ -94,9 +99,11 @@ export function stepCar(
   const targetSteer = clamp(input.steer, -1, 1) * 0.56 * speedFactor;
   st.steerAngle = damp(st.steerAngle, targetSteer, 9.5, safeDt);
 
-  // 縱向動力學：煞車優先、停穩後方可入倒檔
+  // 縱向動力學：煞車優先、停穩後方可入倒檔、支援 Shift 運動氮氣增壓
   let accel = 0;
   st.braking = false;
+  st.boosting = false;
+  const maxSpd = input.boost ? spec.maxSpeed * 1.18 : spec.maxSpeed;
   if (input.brake > 0.05) {
     st.braking = true;
     if (st.speed > 0.4) {
@@ -114,13 +121,16 @@ export function stepCar(
       accel = -spec.maxPowerAccel * 0.52;
       if (st.speed < -16) accel = 0;
     }
-  } else if (input.throttle > 0.01) {
+  } else if (input.throttle > 0.01 || input.boost) {
     if (st.speed < -0.25) {
       st.braking = true;
       accel = spec.brakeDecel * 0.9;
     } else {
-      const topRatio = clamp(1 - st.speed / spec.maxSpeed, 0, 1);
-      accel = spec.maxPowerAccel * input.throttle * (0.28 + 0.72 * Math.pow(topRatio, 0.65));
+      const thr = input.boost ? 1.0 : input.throttle;
+      const boostGain = input.boost ? 1.42 : 1.0;
+      st.boosting = Boolean(input.boost);
+      const topRatio = clamp(1 - st.speed / maxSpd, 0, 1);
+      accel = spec.maxPowerAccel * boostGain * thr * (0.28 + 0.72 * Math.pow(topRatio, 0.65));
     }
   }
 
@@ -137,7 +147,7 @@ export function stepCar(
     accel -= aeroDrag + Math.sign(st.speed) * rollRes;
   }
 
-  st.speed = clamp(st.speed + accel * safeDt, -18, spec.maxSpeed);
+  st.speed = clamp(st.speed + accel * safeDt, -18, maxSpd);
   if (Math.abs(st.speed) < 0.04 && input.throttle < 0.02 && !input.reverse) {
     st.speed = 0;
   }
@@ -148,28 +158,35 @@ export function stepCar(
   const omega = clamp(rawOmega, -maxOmega, maxOmega);
   st.heading += omega * safeDt;
 
-  // 更新水平座標（護欄柔順阻擋：避免衝出山崖跌進虛空）
-  const { fx, fz, rx, rz } = headingForward(st.heading);
+  // 更新水平座標（真實鋼護欄連續物理阻擋：即使 260 km/h 衝彎亦順著護欄切線絲滑導回，絕不衝出懸崖掛在山坡上）
+  const { fx, fz } = headingForward(st.heading);
   let nx = st.x + fx * st.speed * safeDt;
   let nz = st.z + fz * st.speed * safeDt;
   const nextSurf = sample(nx, nz);
-  if (centerSurf.onRoad && nextSurf.onRoad) {
-    const limit = nextSurf.halfWidth - 0.95;
+  if (
+    !centerSurf.onRunway &&
+    nextSurf.halfWidth > 0 &&
+    nextSurf.hasGuardrail &&
+    Math.abs(centerSurf.lateral) <= nextSurf.halfWidth + 4.5
+  ) {
+    const limit = nextSurf.halfWidth - 0.85;
     if (Math.abs(nextSurf.lateral) > limit) {
       const pushBack = Math.sign(nextSurf.lateral) * (Math.abs(nextSurf.lateral) - limit);
       const roadRx = -nextSurf.uz;
       const roadRz = nextSurf.ux;
       nx -= roadRx * pushBack;
       nz -= roadRz * pushBack;
-      // 與護欄擦碰：平滑轉向沿著道路切線滑行，並按 dt 比例輕微減速（避免 120Hz 每步驟乘 0.96 把車速瞬間歸零）
-      const roadHeading = Math.atan2(nextSurf.ux, -nextSurf.uz);
+      // 支援正向或反向行駛：自動對齊車頭最接近的道路切線方向
+      const fwdDot = fx * nextSurf.ux + fz * nextSurf.uz;
+      const tUx = fwdDot >= 0 ? nextSurf.ux : -nextSurf.ux;
+      const tUz = fwdDot >= 0 ? nextSurf.uz : -nextSurf.uz;
+      const roadHeading = Math.atan2(tUx, -tUz);
       const diff = Math.atan2(Math.sin(roadHeading - st.heading), Math.cos(roadHeading - st.heading));
-      if (Math.abs(diff) < Math.PI * 0.5) {
-        st.heading += diff * Math.min(1, safeDt * 12);
-      }
-      st.speed *= Math.max(0.92, 1 - 0.35 * safeDt);
+      st.heading += diff * Math.min(1, safeDt * 14);
+      st.speed *= Math.max(0.94, 1 - 0.28 * safeDt);
     }
   }
+  st.distanceM += Math.abs(st.speed) * safeDt;
   st.x = nx;
   st.z = nz;
 

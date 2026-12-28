@@ -60,6 +60,7 @@ export class World {
       ? buildRoadPath({
           id: def.road.id,
           name: def.road.name,
+          closed: def.road.closed,
           waypoints: def.road.waypoints,
           width: def.road.width,
           shoulder: def.road.shoulder,
@@ -173,6 +174,7 @@ export class World {
     const preset = this.atmosphere.getPreset();
     this.atmosphere.update(focusX, focusY, focusZ, dt);
     this.terrain?.update(focusX, focusZ, agl, this.atmosphere.sunDir, preset.wetness, preset.ambientLift);
+    this.roadSys?.update(dt);
     this.taipeiCity?.update(focusX, focusZ, dt);
     this.flora?.update(focusX, focusZ);
     this.ocean?.update(dt);

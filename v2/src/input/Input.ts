@@ -11,19 +11,23 @@ export class InputManager {
     left: false,
     right: false,
     pitchUp: false,
-    pitchDown: false
+    pitchDown: false,
+    boost: false
   };
   onCameraCycle: (() => void) | null = null;
   onPureRoamToggle: (() => void) | null = null;
   onAtmosphereCycle: (() => void) | null = null;
   onReset: (() => void) | null = null;
+  onModeSwap: (() => void) | null = null;
+  onHeadlightToggle: (() => void) | null = null;
+  onGearToggle: (() => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       this.keys.add(e.code);
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
         e.preventDefault();
       }
       if (!e.repeat) {
@@ -31,6 +35,9 @@ export class InputManager {
         else if (e.code === 'KeyV') this.onPureRoamToggle?.();
         else if (e.code === 'KeyL') this.onAtmosphereCycle?.();
         else if (e.code === 'KeyR') this.onReset?.();
+        else if (e.code === 'Tab') this.onModeSwap?.();
+        else if (e.code === 'KeyH') this.onHeadlightToggle?.();
+        else if (e.code === 'KeyG') this.onGearToggle?.();
       }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -65,7 +72,8 @@ export class InputManager {
       brake: this.down('Space') || this.touch.brake ? 1 : 0,
       reverse: this.down('KeyS', 'ArrowDown') || this.touch.reverse,
       steer: (right ? 1 : 0) - (left ? 1 : 0),
-      handbrake: this.down('ShiftLeft', 'ShiftRight')
+      handbrake: this.down('KeyB'),
+      boost: this.down('ShiftLeft', 'ShiftRight') || this.touch.boost
     };
   }
 }

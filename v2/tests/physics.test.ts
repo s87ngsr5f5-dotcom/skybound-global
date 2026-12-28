@@ -40,6 +40,7 @@ test('四大公路場景（含台北敦化信義大道、武嶺、九份、太�
     const road = buildRoadPath({
       id: def.road!.id,
       name: def.road!.name,
+      closed: def.road!.closed,
       waypoints: def.road!.waypoints,
       width: def.road!.width,
       shoulder: def.road!.shoulder,
@@ -80,4 +81,57 @@ test('車輛高速前進時按倒車會先煞停而不會瞬間反向彈跳', ()
   stepCar(st, CAR_LIST[0], { throttle: 0, brake: 0, reverse: true, steer: 0 }, (x, z) => surf.sample(x, z), CAR_FIXED_DT);
   assert.ok(st.speed > 20, '高速前進按倒車應先進入煞車減速');
   assert.equal(st.braking, true, '應點亮煞車燈狀態');
+});
+
+test('四大場景公路均為 14km+ 無縫閉合大環線，且太麻里 240km/h 極速過彎全程受護欄保護不衝出山坡', () => {
+  for (const id of ['songshan', 'wuling', 'jiufen', 'taimali'] as const) {
+    const def = LOCATIONS[id];
+    const road = buildRoadPath({
+      id: def.road!.id,
+      name: def.road!.name,
+      closed: def.road!.closed,
+      waypoints: def.road!.waypoints,
+      width: def.road!.width,
+      shoulder: def.road!.shoulder,
+      maxGrade: def.road!.maxGrade,
+      deckOffset: def.road!.deckOffset,
+      baseHeight: def.rawHeight
+    });
+    assert.equal(road.closed, true, `${id} 應為閉合環線公路`);
+    assert.ok(road.totalLength >= 13500, `${id} 環線總長應 >= 13.5km，實測 ${(road.totalLength / 1000).toFixed(2)}km`);
+    const pStart = road.points[0];
+    const pEnd = road.points[road.points.length - 1];
+    assert.ok(Math.hypot(pStart.x - pEnd.x, pStart.z - pEnd.z) < 0.1, `${id} 首尾平面應無縫閉合`);
+    assert.ok(Math.abs(pStart.y - pEnd.y) < 0.05, `${id} 首尾高程應零台階無縫閉合`);
+  }
+
+  // 模擬玩家在太麻里海岸不打方向盤全油門 + Boost 飆至 240+ km/h 持續 45 秒（約 3 公里），驗證鋼護欄順暢導引不飛出懸崖山坡
+  const tmDef = LOCATIONS.taimali;
+  const tmRoad = buildRoadPath({
+    id: tmDef.road!.id,
+    name: tmDef.road!.name,
+    closed: tmDef.road!.closed,
+    waypoints: tmDef.road!.waypoints,
+    width: tmDef.road!.width,
+    shoulder: tmDef.road!.shoulder,
+    maxGrade: tmDef.road!.maxGrade,
+    deckOffset: tmDef.road!.deckOffset,
+    baseHeight: tmDef.rawHeight
+  });
+  const tmHf = new Heightfield(tmDef, tmRoad);
+  const tmSurf = new WorldSurface(tmDef, tmHf, tmRoad);
+  const sp = tmRoad.pointAt(tmRoad.totalLength * tmDef.road!.spawnFraction);
+  const st = createCarState(sp.x, sp.z, sp.heading, (x, z) => tmSurf.sample(x, z));
+
+  for (let i = 0; i < 120 * 45; i++) {
+    stepCar(
+      st,
+      CAR_LIST[0],
+      { throttle: 1, brake: 0, reverse: false, steer: 0, boost: true },
+      (x, z) => tmSurf.sample(x, z),
+      CAR_FIXED_DT
+    );
+    assert.equal(st.onRoad, true, `第 ${(i / 120).toFixed(2)}s 車輛不應衝出護欄掉上山坡 (x=${st.x.toFixed(1)}, z=${st.z.toFixed(1)})`);
+  }
+  assert.ok(st.distanceM > 2400, `45 秒極速行駛距離應 > 2.4km，實測 ${(st.distanceM / 1000).toFixed(2)}km`);
 });

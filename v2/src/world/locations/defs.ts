@@ -37,6 +37,7 @@ export interface LocationDef {
   road?: {
     id: string;
     name: string;
+    closed?: boolean;
     width: number;
     shoulder: number;
     maxGrade: number;
@@ -89,43 +90,52 @@ function songshanRawHeight(x: number, z: number): number {
   return h;
 }
 
-/** 合歡山・武嶺 3275m（公路沿開闊高山稜線蜿蜒，兩側俯瞰深谷與金色雲海） */
+/** 合歡山・武嶺 3275m（15.8km 閉合高山稜線環道，雙側俯瞰深谷與金色雲海） */
 function wulingRawHeight(x: number, z: number): number {
-  const base = 3090;
-  const ridgeCenterZ = Math.sin(x * 0.0014) * 180;
-  const ridgeDist = Math.abs(z - ridgeCenterZ);
-  const valleyDrop = Math.pow(smoothstep(120, 1450, ridgeDist), 1.35) * 760;
-  const softWaves = fbm2(x * 0.0012 + 2.3, z * 0.0012 - 1.1, 4) * 110;
-  const farMask = smoothstep(1400, 3800, Math.hypot(x, z));
-  const farPeaks = farMask * (180 + 520 * ridge2(x * 0.00055 - 5, z * 0.00055 + 3, 4));
+  const base = 3060;
+  const distCenter = Math.hypot(x * 0.72, z * 0.88);
+  // 環狀高山鞍部高原（半徑 ~2200m 內維持 2980~3290m 高山箭竹草甸，外圍深切雲海山谷與遠方奇萊群峰）
+  const plateauDrop = Math.pow(smoothstep(1850, 3900, distCenter), 1.35) * 680;
+  const centralPeak = Math.exp(-(x * x + z * z) / (950 * 950)) * 185;
+  const softWaves = fbm2(x * 0.0011 + 2.3, z * 0.0011 - 1.1, 4) * 125;
+  const ridges = ridge2(x * 0.00075 + 1.4, z * 0.00075 - 0.9, 4) * 135;
+  const farMask = smoothstep(3400, 6800, Math.hypot(x, z));
+  const farPeaks = farMask * (240 + 620 * ridge2(x * 0.00048 - 5, z * 0.00048 + 3, 4));
   const detail = fbm2(x * 0.0042, z * 0.0042, 3) * 18;
-  return base + softWaves - valleyDrop + farPeaks + detail;
+  return base + centralPeak + softWaves + ridges * 0.55 - plateauDrop + farPeaks + detail;
 }
 
-/** 九份老街山城夜雨（陡峭山腰面朝基隆嶼與東海） */
+/** 九份・金瓜石・陰陽海山城夜雨（14.5km 山海閉合大環線，面朝基隆嶼與東海） */
 function jiufenRawHeight(x: number, z: number): number {
-  const coastEdge = smoothstep(420, -260, x + Math.sin(z * 0.0022) * 140);
-  const slope = coastEdge * 260 + smoothstep(-200, -1800, x) * 520;
-  const spurs = ridge2(x * 0.0012 + 1.7, z * 0.0012 - 0.8, 4) * 210 * coastEdge;
-  const hills = fbm2(x * 0.0035, z * 0.0035, 3) * 26 * coastEdge;
-  const isletDist = Math.hypot(x - 1650, z + 520);
-  const islet = Math.exp(-(isletDist * isletDist) / (230 * 230)) * 182;
-  const cape = smoothstep(1400, 2600, Math.abs(z)) * smoothstep(900, -200, x) * 160;
-  return Math.max(-18, slope + spurs + hills + cape - 14) + islet;
+  const shoreX = 310 + Math.sin(z * 0.0013) * 135 + Math.cos(z * 0.0006) * 85;
+  const coastEdge = smoothstep(shoreX + 90, shoreX - 380, x);
+  const inlandClimb = smoothstep(shoreX - 180, shoreX - 2800, x) * 460;
+  const mountain = coastEdge * 145 + inlandClimb;
+  const spurs = ridge2(x * 0.001 + 1.7, z * 0.001 - 0.8, 4) * 185 * coastEdge;
+  const hills = fbm2(x * 0.0032, z * 0.0032, 3) * 24 * coastEdge;
+  const isletDist = Math.hypot(x - 2150, z + 420);
+  const islet = Math.exp(-(isletDist * isletDist) / (280 * 280)) * 195;
+  const seaFloor = -16 * (1 - coastEdge);
+  return Math.max(-20, mountain + spurs + hills + seaFloor) + islet;
 }
 
-/** 台東太麻里・海岸日出大道（西側溫潤海岸山坡 + 東側太平洋 + 跨海弧形高架段） */
+/** 台東太麻里—多良—金崙山海大環線（17.2km 閉合環島級公路：東側太平洋雙跨海大橋 + 西側海岸山脈翠綠縱谷） */
 function taimaliRawHeight(x: number, z: number): number {
-  const shoreX = 65 + Math.sin(z * 0.0019) * 55;
-  const landMask = smoothstep(shoreX + 55, shoreX - 180, x);
-  const cliff = Math.pow(smoothstep(shoreX, shoreX - 2800, x), 1.35) * 620;
-  const ridge = ridge2(x * 0.00065 - 3, z * 0.00065 + 2, 4) * 280 * landMask;
-  const coastalPlain = landMask * 10;
-  const detail = fbm2(x * 0.003, z * 0.003, 3) * 16 * landMask;
-  const islandDist = Math.hypot(x - 4600, z - 600);
-  const island = Math.exp(-(islandDist * islandDist) / (680 * 680)) * 280;
-  const bayCarve = Math.exp(-Math.pow((z - 480) / 260, 2)) * smoothstep(shoreX - 210, shoreX - 10, x);
-  const h = (coastalPlain + cliff + ridge + detail) * (1 - bayCarve * 0.92) - 10 * (1 - landMask) - bayCarve * 12;
+  const shoreX = 65 + Math.sin(z * 0.0011) * 75 + Math.sin(z * 0.0027 + 0.8) * 38;
+  const landMask = smoothstep(shoreX + 65, shoreX - 190, x);
+  // 西側海岸山脈緩升至 ~340m 後於 x ≈ -1250 形成翠綠半山腰縱谷台地，再往西拔起中央山脈高山背幕
+  const midSlope = smoothstep(shoreX, shoreX - 950, x) * 245;
+  const highBack = Math.pow(smoothstep(shoreX - 1550, shoreX - 4600, x), 1.3) * 640;
+  const ridge = ridge2(x * 0.00062 - 3, z * 0.00062 + 2, 4) * 185 * landMask;
+  const coastalPlain = landMask * 9;
+  const detail = fbm2(x * 0.003, z * 0.003, 3) * 15 * landMask;
+  const islandDist = Math.hypot(x - 5200, z - 600);
+  const island = Math.exp(-(islandDist * islandDist) / (760 * 760)) * 290;
+  // 兩處天然海灣（對應多良跨海大橋 z≈760 與金崙跨海大橋 z≈3250）
+  const bay1 = Math.exp(-Math.pow((z - 760) / 360, 2)) * smoothstep(shoreX - 240, shoreX + 20, x);
+  const bay2 = Math.exp(-Math.pow((z - 3250) / 420, 2)) * smoothstep(shoreX - 260, shoreX + 20, x);
+  const bayCarve = clamp(bay1 + bay2, 0, 1);
+  const h = (coastalPlain + midSlope + highBack + ridge + detail) * (1 - bayCarve * 0.9) - 12 * (1 - landMask) - bayCarve * 11;
   return h + island;
 }
 
@@ -153,24 +163,35 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
     },
     road: {
       id: 'taipei_dunhua_xinyi',
-      name: '敦化北路 → 信義路四・五段 → 台北 101',
+      name: '台北都會環城大道（敦化・信義 101・大直・圓山 20km 環線）',
+      closed: true,
       width: 16.0,
-      shoulder: 2.5,
-      maxGrade: 0.04,
+      shoulder: 2.8,
+      maxGrade: 0.045,
       deckOffset: 0.24,
-      spawnFraction: 0.14,
+      spawnFraction: 0.58,
       waypoints: [
-        { x: -338, z: 720 },
-        { x: -340, z: 1350 },
-        { x: -342, z: 2150 },
-        { x: -352, z: 2950 },
-        { x: -362, z: 3680 },
-        { x: -330, z: 3985 },
-        { x: -120, z: 4025 },
-        { x: 260, z: 4032 },
-        { x: 720, z: 4052 },
-        { x: 1240, z: 4062 },
-        { x: 1780, z: 4070 }
+        { x: 1960, z: 2650 },
+        { x: 2450, z: 1350 },
+        { x: 2860, z: 320 },
+        { x: 2840, z: -640, minY: 13.5 },
+        { x: 2150, z: -1060 },
+        { x: 920, z: -1120 },
+        { x: -380, z: -1080 },
+        { x: -1680, z: -1020 },
+        { x: -2760, z: -680 },
+        { x: -2840, z: 280, minY: 13.5 },
+        { x: -2350, z: 960 },
+        { x: -1250, z: 860 },
+        { x: -340, z: 820 },
+        { x: -342, z: 1650 },
+        { x: -348, z: 2650 },
+        { x: -358, z: 3680 },
+        { x: -310, z: 4010 },
+        { x: 180, z: 4035 },
+        { x: 760, z: 4052 },
+        { x: 1340, z: 4062 },
+        { x: 1860, z: 3820 }
       ]
     },
     rawHeight: songshanRawHeight,
@@ -179,113 +200,148 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   wuling: {
     id: 'wuling',
     name: '合歡山・武嶺',
-    subtitle: 'WULING · 合歡山・武嶺 3275m',
-    region: '南投仁愛 · 台14甲線台灣公路最高點',
-    badge: '3,275 m',
+    subtitle: 'WULING · 合歡山・武嶺 3275m 環山公路',
+    region: '南投仁愛 · 台14甲線 16km 高山雲海閉合環線',
+    badge: '3,275m · 16km',
     defaultAtmosphere: 'wuling_dusk',
     primaryMode: 'drive',
-    worldExtent: 12000,
-    cloudSeaY: 2820,
+    worldExtent: 18000,
+    cloudSeaY: 2760,
     road: {
       id: 'tw_14a_wuling',
-      name: '台14甲線 合歡山・武嶺',
-      width: 9.8,
+      name: '台14甲線 合歡山・武嶺高山環線',
+      closed: true,
+      width: 10.2,
       shoulder: 2.2,
-      maxGrade: 0.125,
-      deckOffset: 0.55,
-      spawnFraction: 0.44,
+      maxGrade: 0.115,
+      deckOffset: 0.52,
+      spawnFraction: 0.19,
       waypoints: [
-        { x: -1120, z: 760 },
-        { x: -860, z: 540 },
-        { x: -640, z: 620 },
-        { x: -420, z: 420 },
-        { x: -490, z: 180 },
-        { x: -240, z: 95 },
-        { x: -20, z: 10 },
-        { x: 185, z: -75 },
-        { x: 350, z: 45 },
-        { x: 560, z: -60 },
-        { x: 760, z: -260 },
-        { x: 960, z: -180 },
-        { x: 1180, z: -380 }
+        { x: -2450, z: 1480 },
+        { x: -1860, z: 1080 },
+        { x: -1320, z: 1260 },
+        { x: -860, z: 740 },
+        { x: -620, z: 260 },
+        { x: -280, z: 95 },
+        { x: 0, z: 0 },
+        { x: 340, z: -120 },
+        { x: 760, z: 65 },
+        { x: 1280, z: -240 },
+        { x: 1880, z: -640 },
+        { x: 2480, z: -1220 },
+        { x: 2320, z: -2120 },
+        { x: 1440, z: -2560 },
+        { x: 320, z: -2320 },
+        { x: -780, z: -2580 },
+        { x: -1840, z: -2140 },
+        { x: -2560, z: -1280 },
+        { x: -2860, z: -160 },
+        { x: -2820, z: 920 }
       ]
     },
     rawHeight: wulingRawHeight,
     floraStyle: 'alpine',
-    landmarkSFraction: 0.5
+    landmarkSFraction: 0.23
   },
   jiufen: {
     id: 'jiufen',
-    name: '九份老街',
-    subtitle: 'JIUFEN · 九份老街・山城夜雨',
-    region: '新北瑞芳 · 紅燈籠濕潤山道',
-    badge: '雨夜山城',
+    name: '九份・金瓜石山城',
+    subtitle: 'JIUFEN · 九份老街・金瓜石・陰陽海環線',
+    region: '新北瑞芳 · 14.5km 紅燈籠山城與濱海夜雨環線',
+    badge: '雨夜 · 14.5km',
     defaultAtmosphere: 'jiufen_rain_night',
     primaryMode: 'drive',
-    worldExtent: 10000,
+    worldExtent: 16000,
     oceanLevel: 0,
     cloudSeaY: 850,
     road: {
       id: 'jiufen_102',
-      name: '市道102 九份老街山道',
-      width: 9.2,
-      shoulder: 1.9,
-      maxGrade: 0.075,
-      deckOffset: 0.4,
-      spawnFraction: 0.36,
+      name: '市道102 九份老街・金瓜石濱海環線',
+      closed: true,
+      width: 9.6,
+      shoulder: 2.0,
+      maxGrade: 0.082,
+      deckOffset: 0.42,
+      spawnFraction: 0.14,
       wetDefault: true,
       waypoints: [
-        { x: 80, z: -860 },
-        { x: 40, z: -620 },
-        { x: -40, z: -410 },
-        { x: 20, z: -220 },
-        { x: -25, z: -40 },
-        { x: 18, z: 145 },
-        { x: -55, z: 330 },
-        { x: 15, z: 540 },
-        { x: 95, z: 740 },
-        { x: 15, z: 950 }
+        { x: -140, z: -1980 },
+        { x: 55, z: -1380 },
+        { x: 25, z: -860 },
+        { x: -35, z: -420 },
+        { x: 22, z: -40 },
+        { x: -28, z: 320 },
+        { x: 35, z: 740 },
+        { x: -45, z: 1220 },
+        { x: 85, z: 1760 },
+        { x: 285, z: 2280 },
+        { x: 395, z: 1680, minY: 9.5 },
+        { x: 410, z: 740, minY: 10.5 },
+        { x: 385, z: -280, minY: 9.5 },
+        { x: 320, z: -1280 },
+        { x: 195, z: -2120 },
+        { x: -380, z: -2460 },
+        { x: -880, z: -1820 },
+        { x: -760, z: -760 },
+        { x: -940, z: 380 },
+        { x: -740, z: 1480 },
+        { x: -1220, z: 880 },
+        { x: -1260, z: -580 },
+        { x: -940, z: -1680 }
       ]
     },
     rawHeight: jiufenRawHeight,
     floraStyle: 'subtropical',
-    landmarkSFraction: 0.48
+    landmarkSFraction: 0.18
   },
   taimali: {
     id: 'taimali',
     name: '台東太麻里海岸',
-    subtitle: 'TAIMALI · 台東太麻里・太平洋日出',
-    region: '台東太麻里 · 臨海跨海高架大道',
-    badge: '海岸大道',
+    subtitle: 'TAIMALI · 太麻里・多良・金崙山海環線',
+    region: '台東南迴 · 17.5km 雙跨海高架與海岸山脈閉合環線',
+    badge: '山海 · 17.5km',
     defaultAtmosphere: 'taimali_sunrise',
     primaryMode: 'drive',
-    worldExtent: 14000,
+    worldExtent: 24000,
     oceanLevel: 0,
     cloudSeaY: 1650,
     road: {
       id: 'tw_9_taimali',
-      name: '台9線 太麻里海岸大道',
-      width: 11.4,
+      name: '台9線 太麻里・多良・金崙山海環線',
+      closed: true,
+      width: 11.8,
       shoulder: 2.2,
-      maxGrade: 0.055,
+      maxGrade: 0.065,
       deckOffset: 0.55,
-      spawnFraction: 0.34,
+      spawnFraction: 0.145,
       waypoints: [
-        { x: -120, z: -1150 },
-        { x: -45, z: -850 },
-        { x: -15, z: -560 },
-        { x: 10, z: -280 },
-        { x: -20, z: 0 },
-        { x: 85, z: 240, minY: 9.5 },
-        { x: 155, z: 480, minY: 12.0 },
-        { x: 85, z: 720, minY: 9.5 },
-        { x: -10, z: 980 },
-        { x: -35, z: 1260 }
+        { x: -85, z: -3200 },
+        { x: -35, z: -2250 },
+        { x: -15, z: -1350 },
+        { x: 12, z: -520 },
+        { x: -14, z: 80 },
+        { x: 115, z: 460, minY: 11.0 },
+        { x: 175, z: 780, minY: 13.5 },
+        { x: 105, z: 1120, minY: 11.0 },
+        { x: -12, z: 1620 },
+        { x: 8, z: 2240 },
+        { x: 130, z: 2780, minY: 12.0 },
+        { x: 190, z: 3260, minY: 14.5 },
+        { x: 115, z: 3740, minY: 11.5 },
+        { x: -75, z: 4180 },
+        { x: -720, z: 4060 },
+        { x: -1240, z: 3220 },
+        { x: -1060, z: 2050 },
+        { x: -1340, z: 860 },
+        { x: -1120, z: -380 },
+        { x: -1380, z: -1580 },
+        { x: -1080, z: -2680 },
+        { x: -560, z: -3320 }
       ]
     },
     rawHeight: taimaliRawHeight,
     floraStyle: 'coastal',
-    landmarkSFraction: 0.62
+    landmarkSFraction: 0.2
   }
 };
 

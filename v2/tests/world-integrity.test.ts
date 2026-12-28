@@ -26,6 +26,7 @@ test('松山機場跑道、37條滑行道、5大停機坪與兩端 1350m 起降�
   const road = buildRoadPath({
     id: def.road!.id,
     name: def.road!.name,
+    closed: def.road!.closed,
     waypoints: def.road!.waypoints,
     width: def.road!.width,
     shoulder: def.road!.shoulder,
@@ -98,6 +99,7 @@ test('四大場景公路全線路面與路肩 100% 零樹木穿模', () => {
     const road = buildRoadPath({
       id: def.road!.id,
       name: def.road!.name,
+      closed: def.road!.closed,
       waypoints: def.road!.waypoints,
       width: def.road!.width,
       shoulder: def.road!.shoulder,

@@ -97,15 +97,21 @@ function makeAsphaltTextures(): {
 
 export class RoadSystem {
   readonly group = new THREE.Group();
+  private readonly road: RoadPath;
   private readonly roadMat: THREE.MeshStandardMaterial;
   private readonly textures: {
     map: THREE.CanvasTexture;
     normalMap: THREE.CanvasTexture;
     roughnessMap: THREE.CanvasTexture;
   };
+  private hwCars: THREE.InstancedMesh | null = null;
+  private hwHeads: THREE.InstancedMesh | null = null;
+  private hwTails: THREE.InstancedMesh | null = null;
+  private readonly hwAgents: Array<{ s: number; speed: number; dir: 1 | -1; lane: number }> = [];
   private readonly disposables: Array<{ dispose(): void }> = [];
 
   constructor(road: RoadPath, hf: Heightfield) {
+    this.road = road;
     this.group.name = `Road_${road.id}`;
     this.textures = makeAsphaltTextures();
     this.roadMat = new THREE.MeshStandardMaterial({
@@ -283,9 +289,144 @@ export class RoadSystem {
     addGeo(yelPos, yellowMat, undefined, false, false);
     addGeo(whtPos, whiteMat, undefined, false, false);
 
-    // 都會區大道（寬 >= 15m）改用洗練低矮路緣護墩，山海公路使用連續白色鋼護欄
+    // 都會區四車道大道：鋪設兩側立體花崗石人行道與路緣石、車道白色虛線、雙臂現代路燈與台灣綠底方向指示龍門架
     const isUrbanBoulevard = road.halfWidth >= 7.5;
-    if (!isUrbanBoulevard) {
+    if (isUrbanBoulevard) {
+      const swPos: number[] = [];
+      const dashPos: number[] = [];
+      const swW = 2.8;
+      const curbH = 0.17;
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        // 四車道分隔白虛線（偶數段繪製）
+        if (i % 2 === 0) {
+          for (const laneOff of [-hw * 0.48, hw * 0.48]) {
+            const c0 = laneOff - 0.06;
+            const c1 = laneOff + 0.06;
+            pushQuad(
+              dashPos,
+              [s.ax + s.nx * c0, s.ay + 0.032, s.az + s.nz * c0],
+              [s.ax + s.nx * c1, s.ay + 0.032, s.az + s.nz * c1],
+              [s.bx + s.nx * c1, s.by + 0.032, s.bz + s.nz * c1],
+              [s.bx + s.nx * c0, s.by + 0.032, s.bz + s.nz * c0]
+            );
+          }
+        }
+        // 左右兩側立體人行道頂面與路緣石立面
+        for (const side of [-1, 1]) {
+          const inOff = side * hw;
+          const outOff = side * (hw + swW);
+          const ix0 = s.ax + s.nx * inOff, iz0 = s.az + s.nz * inOff;
+          const ox0 = s.ax + s.nx * outOff, oz0 = s.az + s.nz * outOff;
+          const ix1 = s.bx + s.nx * inOff, iz1 = s.bz + s.nz * inOff;
+          const ox1 = s.bx + s.nx * outOff, oz1 = s.bz + s.nz * outOff;
+          if (side > 0) {
+            pushQuad(swPos, [ix0, s.ay + curbH, iz0], [ox0, s.ay + curbH, oz0], [ox1, s.by + curbH, oz1], [ix1, s.by + curbH, iz1]);
+            pushQuad(swPos, [ix0, s.ay, iz0], [ix0, s.ay + curbH, iz0], [ix1, s.by + curbH, iz1], [ix1, s.by, iz1]);
+          } else {
+            pushQuad(swPos, [ox0, s.ay + curbH, oz0], [ix0, s.ay + curbH, iz0], [ix1, s.by + curbH, iz1], [ox1, s.by + curbH, oz1]);
+            pushQuad(swPos, [ix1, s.by, iz1], [ix1, s.by + curbH, iz1], [ix0, s.ay + curbH, iz0], [ix0, s.ay, iz0]);
+          }
+        }
+      }
+      const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x8e949c, roughness: 0.85, metalness: 0.04 });
+      this.disposables.push(sidewalkMat);
+      addGeo(swPos, sidewalkMat, undefined, false, true);
+      addGeo(dashPos, whiteMat, undefined, false, false);
+
+      // 都會大道現代銀灰路燈桿列與台灣綠底白字方向指示龍門架
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.62 });
+      const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff1cf });
+      const poleGeo = new THREE.CylinderGeometry(0.11, 0.16, 9.2, 8);
+      const armGeo = new THREE.BoxGeometry(2.4, 0.12, 0.14);
+      const lampHeadGeo = new THREE.BoxGeometry(0.65, 0.14, 0.28);
+      this.disposables.push(poleMat, lampGlowMat, poleGeo, armGeo, lampHeadGeo);
+
+      const lampStep = 4;
+      const lampTotal = Math.ceil(segs.length / lampStep) * 2;
+      const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampTotal);
+      const armInst = new THREE.InstancedMesh(armGeo, poleMat, lampTotal);
+      const headInst = new THREE.InstancedMesh(lampHeadGeo, lampGlowMat, lampTotal);
+      const dL = new THREE.Object3D();
+      let lCount = 0;
+      for (let i = 0; i < segs.length; i += lampStep) {
+        const s = segs[i];
+        const yaw = Math.atan2(s.ux, s.uz);
+        for (const side of [-1, 1]) {
+          const px = s.ax + s.nx * side * (hw + 0.75);
+          const pz = s.az + s.nz * side * (hw + 0.75);
+          dL.position.set(px, s.ay + 4.6, pz);
+          dL.rotation.set(0, yaw, 0);
+          dL.updateMatrix();
+          poleInst.setMatrixAt(lCount, dL.matrix);
+
+          dL.position.set(px - s.nx * side * 1.1, s.ay + 9.05, pz - s.nz * side * 1.1);
+          dL.rotation.set(0, yaw + Math.PI * 0.5, 0);
+          dL.updateMatrix();
+          armInst.setMatrixAt(lCount, dL.matrix);
+
+          dL.position.set(px - s.nx * side * 2.05, s.ay + 8.95, pz - s.nz * side * 2.05);
+          dL.updateMatrix();
+          headInst.setMatrixAt(lCount, dL.matrix);
+          lCount++;
+        }
+      }
+      poleInst.count = armInst.count = headInst.count = lCount;
+      poleInst.instanceMatrix.needsUpdate = true;
+      armInst.instanceMatrix.needsUpdate = true;
+      headInst.instanceMatrix.needsUpdate = true;
+      this.group.add(poleInst, armInst, headInst);
+
+      // 台灣標準綠底白字交通指示龍門架
+      const gantryLabels = [
+        '↑ 信義商圈 · 台北 101   ｜   仁愛圓環 ↗',
+        '↑ 松山機場 RCSS   ｜   敦化北路林蔭大道 ↑',
+        '↑ 大直橋 · 美麗華   ｜   內湖園區 ↗',
+        '↑ 圓山大飯店   ｜   中山北路大道 ↑'
+      ];
+      const signMats = gantryLabels.map((txt) => {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 112;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#0c6b45';
+        ctx.fillRect(0, 0, 512, 112);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(6, 6, 500, 100);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 26px "Noto Sans TC", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, 256, 58);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
+        this.disposables.push(tex, m);
+        return m;
+      });
+      const gStep = Math.max(24, Math.floor(segs.length / 10));
+      let gIdx = 0;
+      for (let i = 10; i < segs.length - 6; i += gStep) {
+        const s = segs[i];
+        const gGrp = new THREE.Group();
+        gGrp.position.set(s.ax, s.ay, s.az);
+        gGrp.rotation.y = Math.atan2(s.ux, s.uz);
+        const spanW = hw * 2 + 1.8;
+        for (const side of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.6, 8), poleMat);
+          leg.position.set(side * (hw + 0.9), 3.8, 0);
+          gGrp.add(leg);
+        }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(spanW, 0.28, 0.28), poleMat);
+        beam.position.y = 7.3;
+        const board = new THREE.Mesh(new THREE.BoxGeometry(Math.min(13.5, spanW - 2.4), 2.15, 0.16), signMats[gIdx % signMats.length]);
+        board.position.y = 7.1;
+        gGrp.add(beam, board);
+        this.group.add(gGrp);
+        gIdx++;
+      }
+    } else {
       const dummy = new THREE.Object3D();
       const railGeo = new THREE.BoxGeometry(0.16, 0.36, 1.0);
       const postGeo = new THREE.BoxGeometry(0.12, 0.92, 0.12);
@@ -329,7 +470,63 @@ export class RoadSystem {
       postInst.instanceMatrix.needsUpdate = true;
       refInst.instanceMatrix.needsUpdate = true;
       this.group.add(railInst, postInst, refInst);
+
+      // 山海彎道外側自動佈設台灣公路黃底黑箭頭反光彎道導標牌（預警前方彎道方向）
+      const chevTex = (() => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.moveTo(28, 16);
+        ctx.lineTo(72, 16);
+        ctx.lineTo(106, 64);
+        ctx.lineTo(72, 112);
+        ctx.lineTo(28, 112);
+        ctx.lineTo(62, 64);
+        ctx.closePath();
+        ctx.fill();
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      })();
+      const chevMat = new THREE.MeshStandardMaterial({ map: chevTex, roughness: 0.35 });
+      const chevGeo = new THREE.BoxGeometry(0.92, 0.92, 0.08);
+      const chevPts: { x: number; y: number; z: number; yaw: number }[] = [];
+      for (let i = 1; i < segs.length - 1; i += 2) {
+        const prev = segs[i - 1];
+        const cur = segs[i];
+        const cross = prev.ux * cur.uz - prev.uz * cur.ux;
+        if (Math.abs(cross) > 0.038) {
+          const outSide = cross > 0 ? -1 : 1;
+          chevPts.push({
+            x: cur.ax + cur.nx * outSide * (hw + 0.55),
+            y: cur.ay + 1.35,
+            z: cur.az + cur.nz * outSide * (hw + 0.55),
+            yaw: Math.atan2(cur.ux, cur.uz)
+          });
+        }
+      }
+      if (chevPts.length) {
+        const chevInst = new THREE.InstancedMesh(chevGeo, chevMat, chevPts.length);
+        for (let i = 0; i < chevPts.length; i++) {
+          const cp = chevPts[i];
+          dummy.position.set(cp.x, cp.y, cp.z);
+          dummy.rotation.set(0, cp.yaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          chevInst.setMatrixAt(i, dummy.matrix);
+        }
+        chevInst.instanceMatrix.needsUpdate = true;
+        this.group.add(chevInst);
+      }
+      this.disposables.push(chevTex, chevMat, chevGeo);
     }
+
+    this.initHighwayTraffic();
 
     // 跨海高架橋墩
     const dummyPier = new THREE.Object3D();
@@ -362,6 +559,110 @@ export class RoadSystem {
       piers.receiveShadow = true;
       this.group.add(piers);
     }
+  }
+
+  /** 全線閉合環道雙向動態流線轎車／小黃車流（讓 15~20km 山海與都會環線處處充滿鮮活生機） */
+  private initHighwayTraffic(): void {
+    if (this.road.totalLength < 600) return;
+    const count = Math.min(44, Math.max(18, Math.round(this.road.totalLength / 450)));
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const q = (
+      ax: number, ay: number, az: number,
+      bx: number, by: number, bz: number,
+      cx: number, cy: number, cz: number,
+      dx: number, dy: number, dz: number
+    ) => {
+      const ux = bx - ax, uy = by - ay, uz = bz - az;
+      const vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
+      for (let k = 0; k < 6; k++) nor.push(nx, ny, nz);
+    };
+    const hull = (wB: number, wT: number, y0: number, y1: number, zF0: number, zF1: number, zR0: number, zR1: number) => {
+      const xB = wB * 0.5, xT = wT * 0.5;
+      q(-xT, y1, zR1, xT, y1, zR1, xT, y1, zF1, -xT, y1, zF1);
+      q(-xB, y0, zF0, xB, y0, zF0, xB, y0, zR0, -xB, y0, zR0);
+      q(-xB, y0, zF0, -xT, y1, zF1, xT, y1, zF1, xB, y0, zF0);
+      q(xB, y0, zR0, xT, y1, zR1, -xT, y1, zR1, -xB, y0, zR0);
+      q(xB, y0, zF0, xT, y1, zF1, xT, y1, zR1, xB, y0, zR0);
+      q(-xB, y0, zR0, -xT, y1, zR1, -xT, y1, zF1, -xB, y0, zF0);
+    };
+    hull(1.8, 1.76, 0.24, 0.78, 2.2, 2.1, -2.2, -2.14);
+    hull(1.62, 1.36, 0.78, 1.28, 0.9, 0.34, -1.24, -0.76);
+    const carGeo = new THREE.BufferGeometry();
+    carGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    carGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+
+    const carMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.45, clearcoat: 0.92 });
+    const lampGeo = new THREE.BoxGeometry(1.42, 0.2, 0.14);
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c8 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2824 });
+
+    this.hwCars = new THREE.InstancedMesh(carGeo, carMat, count);
+    this.hwHeads = new THREE.InstancedMesh(lampGeo, headMat, count);
+    this.hwTails = new THREE.InstancedMesh(lampGeo, tailMat, count);
+    this.hwCars.frustumCulled = false;
+    this.hwHeads.frustumCulled = false;
+    this.hwTails.frustumCulled = false;
+
+    const colors = [0xf5b800, 0xf1f5f9, 0x334155, 0xdc2626, 0x1d4ed8, 0xcbd5e1, 0xf5b800];
+    const col = new THREE.Color();
+    const isWide = this.road.halfWidth >= 7.5;
+    for (let i = 0; i < count; i++) {
+      col.setHex(colors[i % colors.length]);
+      this.hwCars.setColorAt(i, col);
+      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      const lane = isWide ? (i % 4 < 2 ? 2.4 : 5.4) : Math.min(2.45, this.road.halfWidth * 0.46);
+      this.hwAgents.push({
+        // 避開玩家初始出生點前後 120m
+        s: ((i + 0.5) / count) * this.road.totalLength,
+        speed: (isWide ? 15 : 13) + (i % 5) * 1.9,
+        dir,
+        lane
+      });
+    }
+    if (this.hwCars.instanceColor) this.hwCars.instanceColor.needsUpdate = true;
+    this.group.add(this.hwCars, this.hwHeads, this.hwTails);
+    this.disposables.push(carGeo, carMat, lampGeo, headMat, tailMat);
+    this.update(0);
+  }
+
+  update(dt: number): void {
+    if (!this.hwCars || !this.hwHeads || !this.hwTails) return;
+    const total = this.road.totalLength;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < this.hwAgents.length; i++) {
+      const ag = this.hwAgents[i];
+      ag.s = (((ag.s + ag.dir * ag.speed * dt) % total) + total) % total;
+      const p = this.road.pointAt(ag.s);
+      // heading: 0 = -Z, PI/2 = +X -> 前進向量 (sin(h), -cos(h))，右法線 (cos(h), sin(h))
+      const fx = Math.sin(p.heading) * ag.dir;
+      const fz = -Math.cos(p.heading) * ag.dir;
+      const rx = Math.cos(p.heading) * ag.dir;
+      const rz = Math.sin(p.heading) * ag.dir;
+      const cx = p.x + rx * ag.lane;
+      const cz = p.z + rz * ag.lane;
+      const yaw = Math.atan2(fx, fz);
+
+      dummy.position.set(cx, p.y + 0.02, cz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.updateMatrix();
+      this.hwCars.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(cx + fx * 2.18, p.y + 0.62, cz + fz * 2.18);
+      dummy.updateMatrix();
+      this.hwHeads.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(cx - fx * 2.18, p.y + 0.68, cz - fz * 2.18);
+      dummy.updateMatrix();
+      this.hwTails.setMatrixAt(i, dummy.matrix);
+    }
+    this.hwCars.instanceMatrix.needsUpdate = true;
+    this.hwHeads.instanceMatrix.needsUpdate = true;
+    this.hwTails.instanceMatrix.needsUpdate = true;
   }
 
   setWetness(wetness: number): void {

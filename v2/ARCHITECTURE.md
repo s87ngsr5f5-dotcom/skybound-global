@@ -25,25 +25,25 @@ src/
 │  ├─ TaipeiCity.ts         真實大台北 3D 立體城市：近身優先串流 177 塊 OSM 瓦片（97,340 棟多邊形建築 + 4 套台灣本土立面 PBR 材質 + 斜頂/退台塔冠 + 19,335 條街道高架橋 + RCSS 37 條滑行道與 5 大停機坪 + 15 座地標 + 流線車流）
 │  ├─ exclusion.ts          五重空間淨空遮罩（跑道帶、機場周界、兩端 1350 m 起降走廊、公路路肩、3D 建築包圍盒 100% 零樹木）
 │  ├─ heightfield.ts        最終高程 = 原始地形 + 跑道整平 + 公路走廊切填（與路面同源，杜絕縫隙）
-│  ├─ roadPath.ts           Catmull-Rom 樣條、坡度限制縱斷面、空間雜湊最近點查詢（純函式）
-│  ├─ WorldSurface.ts       統一地表查詢 sample(x,z) → {y, onRoad, surface, grip, roadName}
+│  ├─ roadPath.ts           閉合環線 Catmull-Rom 樣條（四大 14.5–20 km 環線無死路）、循環坡度限制與空間雜湊最近點查詢（純函式）
+│  ├─ WorldSurface.ts       統一地表查詢 sample(x,z) → {y, onRoad, hasGuardrail, surface, grip, roadName}
 │  ├─ Terrain.ts            陸空雙層地形：遠景大網格 + 近景串流瓦片（跑到哪讀到哪，每幀限量建構）
-│  ├─ terrainShader.ts      高空「衛星拼塊」層 ↔ 低空「海拔/坡度程序化 PBR」層，依 AGL 平滑過渡
-│  ├─ Roads.ts              貼地公路網格：柏油微紋理、雙黃線、白邊線、鋼護欄、切坡路堤裙邊、跨海橋墩
+│  ├─ terrainShader.ts      高空「衛星拼塊」層 ↔ 低空「都市瀝青格網／山坡露岩程序化 PBR」層，依 AGL 平滑過渡
+│  ├─ Roads.ts              貼地閉環公路網格：柏油微紋理、四線道與雙黃線、花崗岩人行道、雙臂路燈、綠底門架、彎道反光標、鋼護欄、雙向 AI 車流
 │  ├─ Vegetation.ts         依瓦片串流的 InstancedMesh 樹林／箭竹／草叢
 │  ├─ Ocean.ts              海面（High+ 反射水面；Low 為輕量 PBR 動態法線）
-│  ├─ Atmosphere.ts         Preetham 大氣散射天空、太陽/半球光、霧、星空銀河、雲海、雨、天燈、月亮
-│  ├─ presets.ts            四套電影光影：太麻里日出／武嶺黃昏／星空銀河雲海／九份雨夜
+│  ├─ Atmosphere.ts         抗眩光軟肩壓縮大氣散射天空、柔金太陽精靈、霧、星空銀河、雲海、雨、天燈、月亮
+│  ├─ presets.ts            四套電影光影：太麻里日出／武嶺黃昏／星空銀河雲海／九份雨夜（支援即時亮度倍率）
 │  └─ World.ts              場景載入／卸載協調
 ├─ vehicles/
-│  ├─ FlightModel.ts        純物理：客機／戰機／直升機（升力、阻力、推力、失速、地面滑跑、抬輪、墜毀判定）
-│  ├─ CarModel.ts           純物理：120 Hz 固定步長、自行車模型輪胎側滑、四輪貼地懸吊、檔位與轉速
+│  ├─ FlightModel.ts        純物理：客機／戰機／直升機（升力、阻力、推力、失速、地面滑跑、抬輪、起落架收放、墜毀判定）
+│  ├─ CarModel.ts           純物理：120 Hz 固定步長、防高速穿出護欄回彈、NITRO 增壓、四輪貼地懸吊、檔位轉速與里程
 │  ├─ ProceduralAircraft.ts 超橢圓放樣機身、環繞式曲面風擋、翼型剖面機翼、22 葉渦扇、單/雙輪起落架、F-16V 與 H145
 │  ├─ catalog.ts            機型與車款參數（對應 Draco 真車 GLB 與真機規格）
 │  ├─ Aircraft.ts / Car.ts  寫實載具組裝（多層金屬清漆、雙樞軸轉向自轉輪組、3D 十輻鍛造輪圈、接觸陰影、台灣車牌、小黃頂燈）
 ├─ camera/CameraRig.ts      阻尼追尾、駕駛艙、高角航拍、前 3/4、低位貼地、純淨漫遊自動運鏡
-├─ input/Input.ts           鍵盤 / 觸控搖桿 / 手把
-├─ ui/                      玻璃質感主選單、飛行 HUD、駕駛 HUD、純淨漫遊膠囊、設定頁、3D 機庫車庫
+├─ input/Input.ts           鍵盤（含 Tab 陸空換乘 / Shift 增壓 / H 車燈 / G 起落架）/ 觸控搖桿 / 手把
+├─ ui/                      玻璃質感主選單、飛行/駕駛 HUD、右上即時 GPS 環線小地圖、⇄ 換乘與亮度即時抽屜、設定頁、3D 機庫車庫
 └─ game/Game.ts             狀態機：menu → flight / drive / studio，純淨漫遊與 QA 預設
 ```
 

@@ -21,6 +21,8 @@ export class EngineRenderer {
   private drsScale = 1.0;
   private fpsSamples: number[] = [];
   private drsTimer = 0;
+  private baseExposure = 0.5;
+  private userBrightness = 1.0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -87,7 +89,17 @@ export class EngineRenderer {
   }
 
   setExposure(exposure: number): void {
-    this.gl.toneMappingExposure = exposure;
+    this.baseExposure = exposure;
+    this.gl.toneMappingExposure = this.baseExposure * this.userBrightness;
+  }
+
+  setUserBrightness(mult: number): void {
+    this.userBrightness = clamp(mult, 0.55, 1.45);
+    this.gl.toneMappingExposure = this.baseExposure * this.userBrightness;
+  }
+
+  getUserBrightness(): number {
+    return this.userBrightness;
   }
 
   resize(): void {

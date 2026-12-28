@@ -307,14 +307,125 @@ button.active {
 }
 .speed-unit { font-size: 9px; color: var(--muted); margin-top: 1px; }
 
-.drive-meta { display: flex; flex-direction: column; gap: 3px; }
+.drive-meta { display: flex; flex-direction: column; gap: 3px; min-width: 145px; }
+.drive-gear-row { display: flex; align-items: center; gap: 8px; }
 .drive-gear {
   font-size: 12px;
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.08em;
 }
-.drive-road { font-size: 13px; color: var(--text); font-weight: 600; }
+.drive-odo { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nitro-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.28);
+  border: 1px solid #fb923c;
+  color: #fed7aa;
+}
+.rpm-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  margin: 1px 0;
+}
+.rpm-fill {
+  height: 100%;
+  width: 18%;
+  background: linear-gradient(90deg, #60a5fa 0%, #f6c968 72%, #ef4444 100%);
+  transition: width 0.06s linear;
+}
+.drive-road { font-size: 12.5px; color: var(--text); font-weight: 600; max-width: 265px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== 右上即時 GPS 環線雷達導航圖 ===== */
+.minimap-card {
+  position: fixed;
+  top: 62px;
+  right: 14px;
+  width: 146px;
+  padding: 8px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.minimap-card canvas {
+  width: 128px;
+  height: 128px;
+  border-radius: 11px;
+  background: rgba(6, 12, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: block;
+}
+.minimap-caption {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}
+
+/* ===== 遊玩中一鍵換乘／路線／亮度快捷浮動抽屜 ===== */
+.quick-drawer {
+  position: fixed;
+  top: 62px;
+  right: 170px;
+  width: min(328px, calc(100vw - 28px));
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 25;
+}
+.qd-title {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.qd-swap-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(246, 201, 104, 0.24), rgba(124, 196, 255, 0.22));
+  border-color: rgba(246, 201, 104, 0.55);
+  color: #fef3c7;
+  text-align: center;
+}
+.qd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.qd-chips button {
+  padding: 5px 9px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+.qd-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.qd-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: #f6c968;
+  cursor: pointer;
+}
 
 /* ===== 純淨漫遊字幕條（電影級） ===== */
 .cinema-subtitle {
@@ -449,7 +560,12 @@ button.active {
   .drive-hud { left: 12px; bottom: 82px; padding: 6px 12px 6px 8px; gap: 8px; }
   .speed-ring { width: 48px; height: 48px; }
   .speed-val { font-size: 15px; }
-  .drive-road { font-size: 11.5px; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drive-meta { min-width: 112px; }
+  .drive-road { font-size: 11px; max-width: 136px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .minimap-card { top: 52px; right: 10px; width: 92px; padding: 5px; border-radius: 12px; }
+  .minimap-card canvas { width: 80px; height: 80px; border-radius: 8px; }
+  .minimap-caption { font-size: 8.5px; }
+  .quick-drawer { top: 52px; right: 10px; left: 10px; width: auto; }
 
   .cinema-subtitle { left: 16px; bottom: 24px; }
   .touch-pad { display: flex; }

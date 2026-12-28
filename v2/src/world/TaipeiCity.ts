@@ -1003,24 +1003,76 @@ export class TaipeiCitySystem {
     }
   }
 
-  /** 建構 14 座大台北真實經緯度 3D 地標建築 + 基隆河大直斜張橋 */
+  /** 建構 14 座大台北真實經緯度 3D 地標建築 + 基隆河大直斜張橋 + 信義／敦北立體霓虹商業招牌廊帶 */
   private buildMajorLandmarks(): void {
+    const makeSkyscraperCurtainTex = (baseHex: string, mullionHex: string) => {
+      const dayC = document.createElement('canvas');
+      const emC = document.createElement('canvas');
+      dayC.width = emC.width = 256;
+      dayC.height = emC.height = 512;
+      const d = dayC.getContext('2d')!;
+      const e = emC.getContext('2d')!;
+      d.fillStyle = baseHex;
+      d.fillRect(0, 0, 256, 512);
+      e.fillStyle = '#050a10';
+      e.fillRect(0, 0, 256, 512);
+      const rnd = makePrng(778899);
+      const cols = 16;
+      const rows = 32;
+      const cw = 256 / cols;
+      const ch = 512 / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = c * cw;
+          const y = r * ch;
+          const g = d.createLinearGradient(x, y, x + cw, y + ch);
+          g.addColorStop(0, rnd() > 0.4 ? 'rgba(210,242,255,0.42)' : 'rgba(140,196,220,0.28)');
+          g.addColorStop(1, 'rgba(28,56,74,0.45)');
+          d.fillStyle = g;
+          d.fillRect(x + 1.5, y + 2, cw - 3, ch - 3.5);
+          if (rnd() > 0.42) {
+            e.fillStyle = rnd() > 0.3 ? '#ffe4b5' : '#cbe8ff';
+            e.fillRect(x + 2, y + 3, cw - 4, ch - 5);
+          }
+        }
+        d.fillStyle = mullionHex;
+        d.fillRect(0, r * ch, 256, 2.2);
+      }
+      for (let c = 0; c < cols; c++) {
+        d.fillStyle = mullionHex;
+        d.fillRect(c * cw, 0, 1.5, 512);
+      }
+      const map = repeatTex(dayC, true);
+      map.repeat.set(3, 5);
+      const emissiveMap = repeatTex(emC, true);
+      emissiveMap.repeat.set(3, 5);
+      this.disposables.push(map, emissiveMap);
+      return { map, emissiveMap };
+    };
+
+    const tex101 = makeSkyscraperCurtainTex('#3f7f8f', '#89abb8');
+    const texOffice = makeSkyscraperCurtainTex('#2b526e', '#6d8aa0');
+
     const glass101 = new THREE.MeshPhysicalMaterial({
-      color: 0x5696a6,
+      color: 0xd9f2f7,
+      map: tex101.map,
+      emissiveMap: tex101.emissiveMap,
       roughness: 0.16,
-      metalness: 0.62,
-      clearcoat: 0.9,
-      emissive: 0x1a4b5c,
-      emissiveIntensity: 0.35,
-      envMapIntensity: 1.35
+      metalness: 0.54,
+      clearcoat: 0.92,
+      emissive: 0xffe4b8,
+      emissiveIntensity: 0.28,
+      envMapIntensity: 1.2
     });
     const officeGlass = new THREE.MeshPhysicalMaterial({
-      color: 0x3d6682,
+      color: 0xd2e8f8,
+      map: texOffice.map,
+      emissiveMap: texOffice.emissiveMap,
       roughness: 0.18,
-      metalness: 0.72,
+      metalness: 0.58,
       clearcoat: 0.95,
-      emissive: 0x22384a,
-      emissiveIntensity: 0.28,
+      emissive: 0xffdfad,
+      emissiveIntensity: 0.24,
       envMapIntensity: 1.35
     });
     const stone = new THREE.MeshStandardMaterial({ color: 0xc8c6ba, roughness: 0.78 });
@@ -1210,6 +1262,78 @@ export class TaipeiCitySystem {
       dazhiGroup.add(line);
     }
     this.landmarksGroup.add(dazhiGroup);
+
+    // 台北都會大道兩側台灣街頭靈魂立體發光垂直商業霓虹招牌群
+    if (this.mainRoad) {
+      const neonBrands: Array<[string, string, string]> = [
+        ['誠品生活', '#0f3d2e', '#f8fafc'],
+        ['鼎泰豐', '#991b1b', '#fef08a'],
+        ['台灣牛肉麵', '#7c2d12', '#fde68a'],
+        ['珍珠奶茶', '#1e3a8a', '#f8fafc'],
+        ['信義新天地', '#312e81', '#fde047'],
+        ['星巴克咖啡', '#065f46', '#ffffff'],
+        ['7-ELEVEN', '#14532d', '#fb923c'],
+        ['康是美藥妝', '#be123c', '#ffffff'],
+        ['永和豆漿', '#b45309', '#fffbeb'],
+        ['微風信義', '#1e293b', '#facc15']
+      ];
+      const neonMats = neonBrands.map(([title, bg, fg]) => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 320;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 128, 320);
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(6, 6, 116, 308);
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 34px "Noto Sans TC", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const chars = [...title];
+        const stepY = 260 / Math.max(1, chars.length);
+        chars.forEach((ch, idx) => {
+          ctx.fillText(ch, 64, 38 + stepY * (idx + 0.5));
+        });
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.52,
+          roughness: 0.34
+        });
+        this.glowMats.push(m);
+        this.disposables.push(tex, m);
+        return m;
+      });
+      const signGeo = new THREE.BoxGeometry(1.4, 5.0, 0.34);
+      const bracketGeo = new THREE.BoxGeometry(1.15, 0.16, 0.16);
+      this.disposables.push(signGeo, bracketGeo);
+      const totalLen = this.mainRoad.totalLength;
+      let sIdx = 0;
+      for (let frac = 0.54; frac <= 0.96; frac += 0.009) {
+        const pt = this.mainRoad.pointAt(totalLen * frac);
+        if (pt.elevated) continue;
+        const rx = Math.cos(pt.heading);
+        const rz = Math.sin(pt.heading);
+        for (const side of [-1, 1]) {
+          const sx = pt.x + rx * side * (this.mainRoad.halfWidth + 4.4);
+          const sz = pt.z + rz * side * (this.mainRoad.halfWidth + 4.4);
+          const hY = pt.y + 6.4 + ((sIdx * 3) % 5) * 1.8;
+          const sign = new THREE.Mesh(signGeo, neonMats[sIdx % neonMats.length]);
+          sign.position.set(sx, hY, sz);
+          sign.rotation.y = -pt.heading;
+          const arm = new THREE.Mesh(bracketGeo, metal);
+          arm.position.set(sx + rx * side * 0.85, hY + 1.3, sz + rz * side * 0.85);
+          arm.rotation.y = -pt.heading;
+          this.landmarksGroup.add(sign, arm);
+          sIdx++;
+        }
+      }
+    }
   }
 
   private initTrafficInstancing(): void {

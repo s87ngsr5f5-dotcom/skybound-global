@@ -39,6 +39,7 @@ export interface RoadSample {
 export interface RoadPath {
   id: string;
   name: string;
+  closed: boolean;
   halfWidth: number;
   shoulderWidth: number;
   segments: RoadSegment[];
@@ -53,6 +54,7 @@ export interface BuildRoadOptions {
   id: string;
   name: string;
   waypoints: ReadonlyArray<{ x: number; z: number; minY?: number }>;
+  closed?: boolean;
   width: number;
   shoulder?: number;
   subdivisions?: number;
@@ -87,12 +89,16 @@ export function buildRoadPath(opts: BuildRoadOptions): RoadPath {
   const smoothPasses = opts.smoothPasses ?? 10;
   const bridgeClearance = opts.bridgeClearance ?? 3.0;
 
+  const closed = Boolean(opts.closed && wps.length >= 3);
+
   const raw: { x: number; z: number; minY?: number }[] = [];
-  for (let i = 0; i < wps.length - 1; i++) {
-    const p0 = wps[Math.max(0, i - 1)];
+  const segCount = closed ? wps.length : wps.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    const n = wps.length;
+    const p0 = closed ? wps[(i - 1 + n) % n] : wps[Math.max(0, i - 1)];
     const p1 = wps[i];
-    const p2 = wps[i + 1];
-    const p3 = wps[Math.min(wps.length - 1, i + 2)];
+    const p2 = closed ? wps[(i + 1) % n] : wps[i + 1];
+    const p3 = closed ? wps[(i + 2) % n] : wps[Math.min(n - 1, i + 2)];
     for (let s = 0; s < subs; s++) {
       const t = s / subs;
       const minY =
@@ -110,8 +116,8 @@ export function buildRoadPath(opts: BuildRoadOptions): RoadPath {
       });
     }
   }
-  const last = wps[wps.length - 1];
-  raw.push({ x: last.x, z: last.z, minY: last.minY });
+  const endPt = closed ? wps[0] : wps[wps.length - 1];
+  raw.push({ x: endPt.x, z: endPt.z, minY: endPt.minY });
 
   // 按等距離近似重採樣（約 12m 一段），保證縱斷面平滑且護欄均勻
   const resampled: { x: number; z: number; minY?: number; s: number }[] = [];
@@ -151,22 +157,50 @@ export function buildRoadPath(opts: BuildRoadOptions): RoadPath {
   const ys = baseFloors.slice();
 
   for (let pass = 0; pass < smoothPasses; pass++) {
-    for (let i = 1; i < ys.length - 1; i++) {
-      const avg = ys[i - 1] * 0.25 + ys[i] * 0.5 + ys[i + 1] * 0.25;
-      ys[i] = Math.max(avg, baseFloors[i]);
-    }
-    // 雙向坡度限制：僅向上抬高凹谷（以高點平滑牽引低點），絕不把路面壓進山體底下
-    for (let i = 1; i < ys.length; i++) {
-      const ds = Math.max(0.5, resampled[i].s - resampled[i - 1].s);
-      const maxD = ds * maxGrade;
-      if (ys[i] < ys[i - 1] - maxD) ys[i] = ys[i - 1] - maxD;
-      ys[i] = Math.max(ys[i], baseFloors[i]);
-    }
-    for (let i = ys.length - 2; i >= 0; i--) {
-      const ds = Math.max(0.5, resampled[i + 1].s - resampled[i].s);
-      const maxD = ds * maxGrade;
-      if (ys[i] < ys[i + 1] - maxD) ys[i] = ys[i + 1] - maxD;
-      ys[i] = Math.max(ys[i], baseFloors[i]);
+    if (closed && ys.length >= 4) {
+      const ringN = ys.length - 1; // ys[ringN] 與 ys[0] 為同一閉合端點
+      for (let i = 0; i < ringN; i++) {
+        const prev = ys[(i - 1 + ringN) % ringN];
+        const next = ys[(i + 1) % ringN];
+        const avg = prev * 0.25 + ys[i] * 0.5 + next * 0.25;
+        ys[i] = Math.max(avg, baseFloors[i]);
+      }
+      ys[ringN] = ys[0];
+      for (let step = 0; step < ringN * 2; step++) {
+        const i = (step + 1) % ringN;
+        const prev = (i - 1 + ringN) % ringN;
+        const ds = Math.max(0.5, stepM);
+        const maxD = ds * maxGrade;
+        if (ys[i] < ys[prev] - maxD) ys[i] = ys[prev] - maxD;
+        ys[i] = Math.max(ys[i], baseFloors[i]);
+      }
+      for (let step = ringN * 2 - 1; step >= 0; step--) {
+        const i = step % ringN;
+        const next = (i + 1) % ringN;
+        const ds = Math.max(0.5, stepM);
+        const maxD = ds * maxGrade;
+        if (ys[i] < ys[next] - maxD) ys[i] = ys[next] - maxD;
+        ys[i] = Math.max(ys[i], baseFloors[i]);
+      }
+      ys[ringN] = ys[0];
+    } else {
+      for (let i = 1; i < ys.length - 1; i++) {
+        const avg = ys[i - 1] * 0.25 + ys[i] * 0.5 + ys[i + 1] * 0.25;
+        ys[i] = Math.max(avg, baseFloors[i]);
+      }
+      // 雙向坡度限制：僅向上抬高凹谷（以高點平滑牽引低點），絕不把路面壓進山體底下
+      for (let i = 1; i < ys.length; i++) {
+        const ds = Math.max(0.5, resampled[i].s - resampled[i - 1].s);
+        const maxD = ds * maxGrade;
+        if (ys[i] < ys[i - 1] - maxD) ys[i] = ys[i - 1] - maxD;
+        ys[i] = Math.max(ys[i], baseFloors[i]);
+      }
+      for (let i = ys.length - 2; i >= 0; i--) {
+        const ds = Math.max(0.5, resampled[i + 1].s - resampled[i].s);
+        const maxD = ds * maxGrade;
+        if (ys[i] < ys[i + 1] - maxD) ys[i] = ys[i + 1] - maxD;
+        ys[i] = Math.max(ys[i], baseFloors[i]);
+      }
     }
   }
 
@@ -289,7 +323,7 @@ export function buildRoadPath(opts: BuildRoadOptions): RoadPath {
   }
 
   function pointAt(s: number) {
-    const cs = clamp(s, 0, accS);
+    const cs = closed && accS > 0 ? ((s % accS) + accS) % accS : clamp(s, 0, accS);
     let idx = 0;
     while (idx < segments.length - 1 && segments[idx].s1 < cs) idx++;
     const seg = segments[idx];
@@ -306,6 +340,7 @@ export function buildRoadPath(opts: BuildRoadOptions): RoadPath {
   return {
     id: opts.id,
     name: opts.name,
+    closed,
     halfWidth,
     shoulderWidth,
     segments,

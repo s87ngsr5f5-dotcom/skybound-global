@@ -121,36 +121,56 @@ export function createTerrainMaterial(
         float nStrata = tNoise(vec2(vWPos.y * 0.14 + nMacro * 3.2, (vWPos.x + vWPos.z) * 0.015));
 
         vec3 colSand = vec3(0.44, 0.39, 0.28);
-        vec3 colUrbanPark = vec3(0.17, 0.25, 0.13);
-        vec3 colLowGrass = vec3(0.15, 0.27, 0.095);
-        vec3 colForest = vec3(0.06, 0.145, 0.055);
-        vec3 colBamboo = vec3(0.26, 0.32, 0.12);
-        vec3 colAlpineRock = vec3(0.28, 0.27, 0.255);
-        vec3 colMarbleCliff = vec3(0.39, 0.38, 0.36);
+        vec3 colUrbanPave = vec3(0.165, 0.175, 0.192);
+        vec3 colUrbanBlock = vec3(0.225, 0.232, 0.245);
+        vec3 colUrbanPark = vec3(0.15, 0.23, 0.115);
+        vec3 colLowGrass = vec3(0.145, 0.26, 0.095);
+        vec3 colDryGrass = vec3(0.24, 0.25, 0.11);
+        vec3 colForest = vec3(0.058, 0.142, 0.052);
+        vec3 colBamboo = vec3(0.25, 0.31, 0.115);
+        vec3 colAlpineRock = vec3(0.26, 0.252, 0.238);
+        vec3 colMarbleCliff = vec3(0.40, 0.388, 0.365);
 
         vec3 groundCol;
         if (uAlpineBase > 1500.0) {
           float rel = hAbs - uAlpineBase;
           float meadowW = smoothstep(-280.0, 60.0, rel);
-          float crestW = smoothstep(210.0, 540.0, rel);
+          float crestW = smoothstep(180.0, 480.0, rel);
           vec3 valley = mix(colForest * 1.06, colBamboo * 0.84, nMacro * 0.65);
-          vec3 meadow = mix(colBamboo * 0.82, colBamboo * 1.18, nMid);
+          vec3 meadow = mix(colBamboo * 0.80, mix(colBamboo * 1.18, colDryGrass, nFine * 0.45), nMid);
           groundCol = mix(valley, meadow, meadowW);
-          groundCol = mix(groundCol, colAlpineRock * (0.84 + 0.32 * nStrata), crestW * 0.68);
+          groundCol = mix(groundCol, colAlpineRock * (0.82 + 0.36 * nStrata), crestW * 0.74);
+        } else if (uAlpineBase < 0.0) {
+          // 大台北都會盆地建成區：真實深灰瀝青街廓底板 + 55m 街區混凝土鋪裝肌理 + 鄰里綠地微斑，郊山自然過渡回蒼翠山林
+          float cityBasin = (1.0 - smoothstep(11.0, 26.0, hAbs)) * smoothstep(0.8, 3.2, hAbs)
+                          * (1.0 - smoothstep(5200.0, 7200.0, abs(vWPos.x)))
+                          * (1.0 - smoothstep(4200.0, 5600.0, max(-vWPos.z - 2200.0, vWPos.z)));
+          vec2 blk = abs(fract(vWPos.xz / 56.0) - 0.5);
+          float alleyLine = 1.0 - smoothstep(0.035, 0.075, min(blk.x, blk.y));
+          vec3 urbanBase = mix(colUrbanBlock, colUrbanPave * 0.78, alleyLine);
+          urbanBase = mix(urbanBase, colUrbanPark, smoothstep(0.66, 0.82, nMid) * 0.38);
+          urbanBase *= 0.90 + 0.18 * nMicro;
+
+          float forestW = smoothstep(22.0, 145.0, hSea);
+          vec3 subHill = mix(colLowGrass * 0.92, colForest * 1.15, forestW);
+          groundCol = mix(subHill, urbanBase, cityBasin);
         } else {
-          float sandW = uAlpineBase < 0.0 ? 0.0 : (1.0 - smoothstep(1.0, 7.5, hSea));
-          float forestW = smoothstep(32.0, 195.0, hSea);
-          vec3 baseGrass = uAlpineBase < 0.0 ? colUrbanPark : colLowGrass;
-          vec3 hillGrass = mix(baseGrass * 0.88, baseGrass * 1.18, nMacro * 0.7 + nMid * 0.3);
-          vec3 forest = mix(colForest * 0.85, colForest * 1.24, nMid);
+          float sandW = 1.0 - smoothstep(1.2, 8.5, hSea);
+          float forestW = smoothstep(28.0, 185.0, hSea);
+          vec3 hillGrass = mix(colLowGrass * 0.86, mix(colLowGrass * 1.16, colDryGrass, nMacro * 0.5), nMid);
+          vec3 forest = mix(colForest * 0.84, colForest * 1.26, nMid * 0.7 + nMicro * 0.3);
           groundCol = mix(hillGrass, forest, forestW);
-          groundCol = mix(groundCol, colSand * (0.88 + 0.22 * nMid), sandW);
+          // 海岸潮間帶礁石與沙灘自然交錯
+          vec3 shoreMix = mix(colSand * (0.86 + 0.24 * nMid), colAlpineRock * 0.85, smoothstep(0.48, 0.72, nMicro));
+          groundCol = mix(groundCol, shoreMix, sandW);
         }
 
-        // 陡峭岩壁自動露出寫實層狀岩脈與裂隙色差
-        float cliffW = smoothstep(0.20, 0.48, slope);
-        vec3 cliff = mix(colAlpineRock, colMarbleCliff, nStrata) * (0.78 + 0.36 * nMicro);
-        groundCol = mix(groundCol, cliff, cliffW * 0.94);
+        // 陡峭山坡（>22°）自然露出寫實層狀板岩／大理石節理與碎石坡肌理，徹底告別光滑綠塑膠斜坡
+        float cliffW = smoothstep(0.075, 0.30, slope);
+        float screeW = smoothstep(0.04, 0.16, slope) * (1.0 - cliffW);
+        vec3 cliff = mix(colAlpineRock * 0.88, colMarbleCliff, nStrata) * (0.72 + 0.48 * nMicro);
+        groundCol = mix(groundCol, mix(groundCol, colAlpineRock, 0.45), screeW * nMicro);
+        groundCol = mix(groundCol, cliff, cliffW * 0.95);
 
         // 近景超細緻草葉與碎石顆粒對比
         float microGain = mix(1.0, 0.76 + 0.36 * nMicro + 0.16 * nFine + 0.12 * (nMid - 0.5), closeMask * detailBlend);
@@ -172,12 +192,12 @@ export function createTerrainMaterial(
         float bWeight = (1.0 - smoothstep(140.0, 1450.0, bDist));
         if (bWeight > 0.01) {
           float bSlope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
-          float bCliff = smoothstep(0.20, 0.48, bSlope);
-          float eps = 0.42;
+          float bCliff = smoothstep(0.075, 0.30, bSlope);
+          float eps = 0.38;
           float hC = tMicroField(vWPos, bCliff);
           float hX = tMicroField(vWPos + vec3(eps, 0.0, 0.0), bCliff);
           float hZ = tMicroField(vWPos + vec3(0.0, 0.0, eps), bCliff);
-          float amp = mix(0.24, 0.68, bCliff) * bWeight;
+          float amp = mix(0.32, 0.92, bCliff) * bWeight;
           vec3 wPerturb = vec3(-(hX - hC) / eps, 0.0, -(hZ - hC) / eps) * amp;
           vec3 vPerturb = normalize(mat3(viewMatrix) * (vWNorm + wPerturb));
           normal = normalize(mix(normal, vPerturb, 0.82 * bWeight));

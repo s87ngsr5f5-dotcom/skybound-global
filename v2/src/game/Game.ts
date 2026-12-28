@@ -41,6 +41,7 @@ export class Game {
   private flightState: FlightState | null = null;
   private carState: CarState | null = null;
   private carAccum = 0;
+  private headlightsManual: boolean | null = null;
   private lastTime = performance.now();
   private readonly errors: string[] = [];
 
@@ -61,6 +62,10 @@ export class Game {
       {
         startFlight: (id, atmo) => this.startFlight(id, atmo),
         startDrive: (loc, carId) => this.startDrive(loc, carId),
+        hotSwapVehicle: (kind, id) => this.hotSwapVehicle(kind, id),
+        swapAirGround: () => this.swapAirGround(),
+        startFinalApproach: () => this.startFinalApproach(),
+        setBrightness: (mult) => this.renderer.setUserBrightness(mult),
         openStudio: (kind) => this.openStudio(kind),
         selectStudioItem: (kind, id) => {
           if (kind === 'car') void this.studio.showCar(getCarSpec(id));
@@ -90,6 +95,20 @@ export class Game {
       if (this.mode === 'flight' || this.mode === 'drive') this.togglePureRoam();
     };
     this.input.onAtmosphereCycle = () => this.cycleAtmosphere();
+    this.input.onModeSwap = () => {
+      if (this.mode === 'flight' || this.mode === 'drive') this.swapAirGround();
+    };
+    this.input.onHeadlightToggle = () => {
+      if (this.mode === 'drive') {
+        const cur = this.headlightsManual ?? this.world.atmosphere.getPreset().carLights;
+        this.headlightsManual = !cur;
+      }
+    };
+    this.input.onGearToggle = () => {
+      if (this.mode === 'flight' && this.flightState && !this.flightState.onGround) {
+        this.flightState.gearDown = !this.flightState.gearDown;
+      }
+    };
     this.input.onReset = () => {
       if (this.mode === 'flight') this.startFlight(this.ui.getSelectedAircraft(), this.atmoId);
       else if (this.mode === 'drive') this.startDrive(this.locationId, this.ui.getSelectedCar());
@@ -269,6 +288,7 @@ export class Game {
     this.carState = createCarState(sp.spawnX + rx * 2.15, sp.spawnZ + rz * 2.15, sp.heading, (x, z) =>
       this.world.surface.sample(x, z, this.world.atmosphere.getPreset().wetness)
     );
+    this.headlightsManual = null;
     this.carAccum = 0;
     this.aircraftVisual.group.visible = false;
     this.carVisual.group.visible = true;
@@ -319,6 +339,98 @@ export class Game {
     this.ui.setMode(this.mode, this.locationId, this.pureRoam);
   }
 
+  /** 遊玩中無縫秒換座駕或機型（保留當前位置、朝向與速度，無需退回選單） */
+  hotSwapVehicle(kind: 'car' | 'aircraft', id: string): void {
+    if (kind === 'car' && this.mode === 'drive') {
+      void this.carVisual.loadSpec(getCarSpec(id), this.assets);
+    } else if (kind === 'aircraft' && this.mode === 'flight') {
+      void this.aircraftVisual.loadSpec(getAircraftSpec(id), this.assets);
+    }
+  }
+
+  /** 陸空無縫一鍵換乘（Tab 鍵）：開車時原地升空駕駛直升機俯瞰環線，飛行時隨時落地換乘跑車馳騁 */
+  swapAirGround(): void {
+    this.audio.unlock();
+    if (this.mode === 'drive' && this.carState) {
+      const cx = this.carState.x;
+      const cy = this.carState.y;
+      const cz = this.carState.z;
+      const hdg = this.carState.heading;
+      this.mode = 'flight';
+      this.pureRoam = false;
+      this.ui.setSelectedAircraft('h145');
+      const spec = getAircraftSpec('h145');
+      this.flightState = createFlightState(cx, cy + 48, cz, hdg);
+      this.flightState.onGround = false;
+      this.flightState.throttle = 0.56;
+      this.flightState.speed = 32;
+      this.flightState.agl = 48;
+      this.carVisual.group.visible = false;
+      this.aircraftVisual.group.visible = true;
+      void this.aircraftVisual.loadSpec(spec, this.assets);
+      this.aircraftVisual.sync(this.flightState);
+      this.cameraRig.mode = 'chase';
+      this.cameraRig.reset();
+      this.ui.updateCameraLabel('chase');
+      this.ui.setMode('flight', this.locationId, false);
+    } else if (this.mode === 'flight' && this.flightState) {
+      let tx = this.flightState.x;
+      let tz = this.flightState.z;
+      let th = this.flightState.heading;
+      if (this.world.road) {
+        const near = this.world.road.queryNearest(tx, tz, 24000);
+        if (near) {
+          const pt = this.world.road.pointAt(near.s);
+          tx = pt.x + Math.cos(pt.heading) * 2.2;
+          tz = pt.z + Math.sin(pt.heading) * 2.2;
+          th = pt.heading;
+        }
+      }
+      this.mode = 'drive';
+      this.pureRoam = false;
+      this.headlightsManual = null;
+      const spec = getCarSpec(this.ui.getSelectedCar());
+      this.carState = createCarState(tx, tz, th, (x, z) =>
+        this.world.surface.sample(x, z, this.world.atmosphere.getPreset().wetness)
+      );
+      this.carState.speed = 18;
+      this.aircraftVisual.group.visible = false;
+      this.carVisual.group.visible = true;
+      void this.carVisual.loadSpec(spec, this.assets);
+      this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
+      this.cameraRig.mode = 'chase';
+      this.cameraRig.reset();
+      this.ui.updateCameraLabel('chase');
+      this.ui.setMode('drive', this.locationId, false);
+    }
+  }
+
+  /** 一鍵對準松山機場 10 跑道五邊進近降落下滑道 */
+  startFinalApproach(): void {
+    if (this.locationId !== 'songshan') {
+      this.startFlight(this.ui.getSelectedAircraft(), this.atmoId);
+    }
+    const rw = this.world.def.runway;
+    if (!rw || !this.flightState) return;
+    const fx = Math.sin(rw.heading);
+    const fz = -Math.cos(rw.heading);
+    this.flightState.x = rw.centerX - fx * 2650;
+    this.flightState.z = rw.centerZ - fz * 2650;
+    this.flightState.y = rw.elevation + 165;
+    this.flightState.heading = rw.heading;
+    this.flightState.pitch = -0.045;
+    this.flightState.roll = 0;
+    this.flightState.speed = 72;
+    this.flightState.vy = -3.4;
+    this.flightState.throttle = 0.36;
+    this.flightState.onGround = false;
+    this.flightState.gearDown = true;
+    this.flightState.agl = 165;
+    this.cameraRig.mode = 'chase';
+    this.cameraRig.reset();
+    this.ui.updateCameraLabel('chase');
+  }
+
   private frame(now: number): void {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
@@ -366,7 +478,15 @@ export class Game {
         this.flightState.heading,
         this.flightState.pitch,
         this.flightState.roll,
-        this.flightState.throttle
+        this.flightState.throttle,
+        this.flightState.gearDown
+      );
+      this.ui.updateMinimap(
+        this.flightState.x,
+        this.flightState.z,
+        this.flightState.heading,
+        this.world.road,
+        this.world.def.runway
       );
       this.audio.update({
         mode: 'flight',
@@ -384,7 +504,8 @@ export class Game {
         stepCar(this.carState, spec, cIn, (x, z) => this.world.surface.sample(x, z, wetness), CAR_FIXED_DT);
         this.carAccum -= CAR_FIXED_DT;
       }
-      this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
+      const lightsOn = this.headlightsManual ?? this.world.atmosphere.getPreset().carLights;
+      this.carVisual.sync(this.carState, lightsOn);
       this.cameraRig.updateCar(
         this.renderer.camera,
         this.carState,
@@ -392,7 +513,21 @@ export class Game {
         dt
       );
       this.world.update(this.carState.x, this.carState.y, this.carState.z, 2, dt);
-      this.ui.updateDriveHUD(this.carState.speed, this.carState.gear, this.carState.roadName);
+      this.ui.updateDriveHUD(
+        this.carState.speed,
+        this.carState.gear,
+        this.carState.roadName,
+        this.carState.rpm,
+        this.carState.distanceM,
+        this.carState.boosting
+      );
+      this.ui.updateMinimap(
+        this.carState.x,
+        this.carState.z,
+        this.carState.heading,
+        this.world.road,
+        this.world.def.runway
+      );
       this.audio.update({
         mode: 'drive',
         throttle: cIn.throttle,

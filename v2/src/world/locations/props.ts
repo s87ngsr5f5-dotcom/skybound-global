@@ -326,8 +326,8 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
   }
 
   if (def.id === 'wuling' && road) {
-    // 合歡山・武嶺 3275m 立體觀景台、木欄杆、石碑牌樓與重簷六角木涼亭
-    const pt = road.pointAt(road.totalLength * 0.52);
+    // 合歡山・武嶺 3275m 立體觀景台、木欄杆、石碑牌樓與重簷六角木涼亭（對齊 16km 環線 0.225 最高點，並於 0.62 增設松雪樓高山觀雲驛站）
+    const pt = road.pointAt(road.totalLength * 0.225);
     const yaw = -pt.heading;
     const plaza = new THREE.Group();
     const nx = Math.cos(pt.heading);
@@ -402,6 +402,24 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
       plaza.add(colMesh);
     }
     group.add(plaza);
+
+    // 環線北段 0.62：松雪樓／合歡山莊斜頂高山景觀旅館驛站
+    const lodgePt = road.pointAt(road.totalLength * 0.62);
+    const lnx = Math.cos(lodgePt.heading);
+    const lnz = Math.sin(lodgePt.heading);
+    const lodge = new THREE.Group();
+    lodge.position.set(lodgePt.x - lnx * 16.5, lodgePt.y - 0.1, lodgePt.z - lnz * 16.5);
+    lodge.rotation.y = -lodgePt.heading;
+    const lodgePlinth = new THREE.Mesh(new THREE.BoxGeometry(18, 9, 32), stoneMat);
+    lodgePlinth.position.y = -4.2;
+    const lodgeBody = new THREE.Mesh(new THREE.BoxGeometry(14, 9.6, 28), new THREE.MeshStandardMaterial({ color: 0xe2dcd0, roughness: 0.78 }));
+    lodgeBody.position.y = 4.8;
+    const lodgeRoof = new THREE.Mesh(new THREE.ConeGeometry(16, 4.8, 4).rotateY(Math.PI / 4), new THREE.MeshStandardMaterial({ color: 0x244c6e, roughness: 0.55 }));
+    lodgeRoof.scale.set(0.85, 1, 1.55);
+    lodgeRoof.position.y = 11.8;
+    lodge.add(lodgePlinth, lodgeBody, lodgeRoof);
+    group.add(lodge);
+
     disposables.push(stoneMat, deckMat, woodMat, roofMat, steleTex, steleFrontMat);
   }
 
@@ -500,8 +518,8 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
     const hw = road.halfWidth;
     const dummy = new THREE.Object3D();
 
-    const start = Math.floor(segs.length * 0.18);
-    const end = Math.floor(segs.length * 0.82);
+    const start = Math.floor(segs.length * 0.06);
+    const end = Math.floor(segs.length * 0.86);
     let lightCount = 0;
 
     // 雙坡黑瓦斜屋頂共用幾何
@@ -513,6 +531,11 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
 
     for (let i = start; i < end; i++) {
       const s = segs[i];
+      if (s.elevated) continue; // 陰陽海跨海高架段不放置山城茶樓，保持純淨壯闊海景
+      const fracS = i / segs.length;
+      // 九份老街核心段 (0.07..0.34) 與金瓜石祈堂山城段 (0.56..0.82)
+      const inTown = (fracS >= 0.07 && fracS <= 0.34) || (fracS >= 0.56 && fracS <= 0.82);
+      if (!inTown) continue;
       const yaw = Math.atan2(s.ux, s.uz);
 
       if (i % 2 === 0) {
@@ -699,8 +722,8 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
       group.add(pInst, bInst);
     }
 
-    // 太麻里／多良風格海景高架車站月台與經典朱紅欄杆（位於出生點左前方山海交界黃金視角）
-    const stPt = road.pointAt(road.totalLength * 0.385);
+    // 太麻里／多良雙海景高架車站月台與經典朱紅欄杆（分別位於第一與第二跨海弧形大橋前黃金海景位）
+    const stPt = road.pointAt(road.totalLength * 0.172);
     const stGroup = new THREE.Group();
     const nx = Math.cos(stPt.heading);
     const nz = Math.sin(stPt.heading);
@@ -743,6 +766,39 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
     stBoard.position.set(2.4, 2.4, -4);
     stGroup.add(shelter, stBoard);
     group.add(stGroup);
+
+    // 金崙海景觀景月台（位於第二跨海長橋北端 0.34 處）
+    const st2Pt = road.pointAt(road.totalLength * 0.34);
+    const st2 = stGroup.clone();
+    const nx2 = Math.cos(st2Pt.heading);
+    const nz2 = Math.sin(st2Pt.heading);
+    st2.position.set(st2Pt.x - nx2 * (hw + 11.5), st2Pt.y + 2.8, st2Pt.z - nz2 * (hw + 11.5));
+    st2.rotation.y = -st2Pt.heading;
+    group.add(st2);
+
+    // 太平洋潮間帶天然海岸礁石群（點綴整條 8km 海岸線，消除平直單調水岸線）
+    const rockGeo = new THREE.DodecahedronGeometry(3.2, 1);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x3f4348, roughness: 0.88 });
+    const rockCount = 96;
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    for (let r = 0; r < rockCount; r++) {
+      const rFrac = (r / rockCount) * 0.48;
+      const rp = road.pointAt(road.totalLength * rFrac);
+      const rnx = Math.cos(rp.heading);
+      const rnz = Math.sin(rp.heading);
+      const seaOff = hw + 14 + hash2(r, 41) * 48;
+      const rx = rp.x - rnx * seaOff;
+      const rz = rp.z - rnz * seaOff;
+      const ry = Math.max(-0.8, hf.sample(rx, rz));
+      dummy.position.set(rx, ry + 0.4, rz);
+      dummy.rotation.set(hash2(r, 11), hash2(r, 23) * Math.PI, hash2(r, 37));
+      dummy.scale.set(0.8 + hash2(r, 59) * 1.6, 0.5 + hash2(r, 67) * 0.8, 0.8 + hash2(r, 79) * 1.5);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(r, dummy.matrix);
+    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    group.add(rockInst);
+    disposables.push(rockGeo, rockMat);
 
     // 海岸山腳東台灣臨海聚落民居（26 棟白牆紅／灰斜瓦立體小屋）
     const houseWallMat = new THREE.MeshStandardMaterial({ color: 0xebe8e0, roughness: 0.82 });

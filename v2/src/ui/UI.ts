@@ -1,6 +1,7 @@
-// 全新極簡現代 UI / HUD：主選單、飛行抬頭顯示、駕駛檔位時速環、純淨漫遊膠囊、3D 機庫車庫與手機觸控
+// 全新現代 UI / HUD：主選單、即時 GPS 環線雷達圖、一鍵陸空無縫換乘抽屜、飛行抬頭顯示、駕駛轉速里程儀表、3D 機庫車庫與手機觸控
 import { ATMOSPHERES, ATMOSPHERE_ORDER, type AtmosphereId } from '../world/presets.ts';
-import { LOCATIONS, LOCATION_ORDER, type LocationId } from '../world/locations/defs.ts';
+import { LOCATIONS, LOCATION_ORDER, type LocationId, type RunwayDef } from '../world/locations/defs.ts';
+import type { RoadPath } from '../world/roadPath.ts';
 import { AIRCRAFT_LIST, CAR_LIST } from '../vehicles/catalog.ts';
 import { CAMERA_MODES, type CameraMode } from '../camera/CameraRig.ts';
 import { probeCapabilities, type QualityId } from '../engine/quality.ts';
@@ -11,6 +12,10 @@ export type AppMode = 'menu' | 'flight' | 'drive' | 'studio';
 export interface UICallbacks {
   startFlight(aircraftId: string, atmo?: AtmosphereId): void;
   startDrive(locationId: LocationId, carId: string): void;
+  hotSwapVehicle(kind: 'car' | 'aircraft', id: string): void;
+  swapAirGround(): void;
+  startFinalApproach(): void;
+  setBrightness(mult: number): void;
   openStudio(kind: 'car' | 'aircraft'): void;
   selectStudioItem(kind: 'car' | 'aircraft', id: string): void;
   setAtmosphere(id: AtmosphereId): void;
@@ -38,16 +43,25 @@ export class GameUI {
   private touchPadEl!: HTMLElement;
   private keyHintEl!: HTMLElement;
   private cornerMetaEl!: HTMLElement;
+  private minimapCardEl!: HTMLElement;
+  private minimapCanvas!: HTMLCanvasElement;
+  private minimapInfoEl!: HTMLElement;
+  private quickDrawerEl!: HTMLElement;
+  private quickBtn!: HTMLButtonElement;
 
   // 高頻更新節點
   private svgHorizon!: SVGGElement;
   private spdEl!: HTMLElement;
   private altEl!: HTMLElement;
   private hdgEl!: HTMLElement;
+  private gearBadgeEl!: HTMLElement;
   private thrFill!: HTMLElement;
   private ringArc!: SVGCircleElement;
   private carSpdEl!: HTMLElement;
   private carGearEl!: HTMLElement;
+  private carOdoEl!: HTMLElement;
+  private carNitroEl!: HTMLElement;
+  private rpmFillEl!: HTMLElement;
   private carRoadEl!: HTMLElement;
   private atmoBtn!: HTMLButtonElement;
   private camBtn!: HTMLButtonElement;
@@ -61,6 +75,9 @@ export class GameUI {
   private activeSub: 'none' | 'roads' | 'settings' = 'none';
   private studioTab: 'car' | 'aircraft' = 'car';
   private currentMode: AppMode = 'menu';
+  private currentLoc: LocationId = 'taimali';
+  private drawerOpen = false;
+  private brightnessPct = 100;
 
   constructor(container: HTMLElement, cb: UICallbacks, input: InputManager) {
     this.root = container;
@@ -86,7 +103,7 @@ export class GameUI {
               <span class="chev">→</span>
             </button>
             <button type="button" class="menu-item" data-act="roads">
-              <span><strong>台灣公路漫遊</strong><small>台北信義 101・武嶺 3275m・九份雨夜・太麻里</small></span>
+              <span><strong>台灣環線公路漫遊</strong><small>台北 20km・武嶺 16km・九份 14.5km・太麻里 17.5km</small></span>
               <span class="chev">▾</span>
             </button>
             <button type="button" class="menu-item" data-act="studio">
@@ -111,11 +128,22 @@ export class GameUI {
       </div>
 
       <div class="top-capsule glass interactive hidden" id="v2TopCapsule">
-        <button type="button" id="v2CamBtn">鏡頭：追尾</button>
+        <button type="button" id="v2QuickBtn">⇄ 換乘</button>
+        <button type="button" id="v2CamBtn">阻尼追尾</button>
         <button type="button" id="v2AtmoBtn">🌅 日出</button>
-        <button type="button" id="v2PureBtn">純淨漫遊</button>
+        <button type="button" id="v2PureBtn">純淨</button>
         <button type="button" id="v2MuteBtn" title="靜音">🔊</button>
       </div>
+
+      <div class="minimap-card glass hidden" id="v2MinimapCard">
+        <canvas id="v2Minimap" width="160" height="160"></canvas>
+        <div class="minimap-caption">
+          <span>GPS 環線</span>
+          <span id="v2MinimapInfo">17.5 km</span>
+        </div>
+      </div>
+
+      <div class="quick-drawer glass interactive hidden" id="v2QuickDrawer"></div>
 
       <div class="flight-hud hidden" id="v2FlightHud">
         <svg class="attitude-svg" viewBox="-120 -90 240 180">
@@ -131,6 +159,7 @@ export class GameUI {
           <div class="metric"><span>SPD kt</span><strong id="v2Spd">0</strong></div>
           <div class="metric"><span>ALT m</span><strong id="v2Alt">0</strong></div>
           <div class="metric"><span>HDG</span><strong id="v2Hdg">090°</strong></div>
+          <div class="metric"><span>GEAR</span><strong id="v2GearBadge" style="font-size:13px;color:#86efac">DN</strong></div>
           <div class="metric">
             <span>THR</span>
             <div class="throttle-bar"><div class="throttle-fill" id="v2Thr"></div></div>
@@ -150,7 +179,12 @@ export class GameUI {
           </div>
         </div>
         <div class="drive-meta">
-          <div class="drive-gear" id="v2CarGear">GEAR 1</div>
+          <div class="drive-gear-row">
+            <span class="drive-gear" id="v2CarGear">GEAR 1</span>
+            <span class="drive-odo" id="v2CarOdo">0.0 km</span>
+            <span class="nitro-badge hidden" id="v2CarNitro">NITRO</span>
+          </div>
+          <div class="rpm-track"><div class="rpm-fill" id="v2RpmFill"></div></div>
           <div class="drive-road" id="v2CarRoad">台14甲線 合歡山・武嶺</div>
         </div>
       </div>
@@ -168,7 +202,7 @@ export class GameUI {
         <div class="studio-desc" id="v2StudioDesc">拖拽畫面環視・滾輪縮放</div>
       </div>
 
-      <div class="key-hint hidden" id="v2KeyHint">W/S 油門煞車 · A/D 轉向 · ↑/↓ 俯仰 · C 鏡頭 · L 光影 · V 純淨漫遊 · R 重置</div>
+      <div class="key-hint hidden" id="v2KeyHint">W/S 油門煞車 · Shift 增壓 · Tab 陸空換乘 · H 車燈/G 起落架 · C 鏡頭 · L 光影 · V 純淨</div>
 
       <div class="touch-pad hidden" id="v2TouchPad">
         <div class="touch-group">
@@ -190,16 +224,25 @@ export class GameUI {
     this.touchPadEl = this.q('#v2TouchPad');
     this.keyHintEl = this.q('#v2KeyHint');
     this.cornerMetaEl = this.q('#v2CornerMeta');
-    this.cornerMetaEl.textContent = 'THREE.JS WEBGL2 PBR · 120 HZ';
+    this.minimapCardEl = this.q('#v2MinimapCard');
+    this.minimapCanvas = this.q('#v2Minimap') as HTMLCanvasElement;
+    this.minimapInfoEl = this.q('#v2MinimapInfo');
+    this.quickDrawerEl = this.q('#v2QuickDrawer');
+    this.quickBtn = this.q('#v2QuickBtn') as HTMLButtonElement;
+    this.cornerMetaEl.textContent = 'THREE.JS WEBGL2 4X MSAA PBR · 120 HZ';
 
     this.svgHorizon = this.q('#v2Horizon') as unknown as SVGGElement;
     this.spdEl = this.q('#v2Spd');
     this.altEl = this.q('#v2Alt');
     this.hdgEl = this.q('#v2Hdg');
+    this.gearBadgeEl = this.q('#v2GearBadge');
     this.thrFill = this.q('#v2Thr');
     this.ringArc = this.q('#v2RingArc') as unknown as SVGCircleElement;
     this.carSpdEl = this.q('#v2CarSpd');
     this.carGearEl = this.q('#v2CarGear');
+    this.carOdoEl = this.q('#v2CarOdo');
+    this.carNitroEl = this.q('#v2CarNitro');
+    this.rpmFillEl = this.q('#v2RpmFill');
     this.carRoadEl = this.q('#v2CarRoad');
     this.atmoBtn = this.q('#v2AtmoBtn') as HTMLButtonElement;
     this.camBtn = this.q('#v2CamBtn') as HTMLButtonElement;
@@ -229,6 +272,7 @@ export class GameUI {
       if ((e.target as HTMLElement).closest('[data-act="menu"]')) this.cb.backToMenu();
     });
 
+    this.quickBtn.addEventListener('click', () => this.toggleQuickDrawer());
     this.camBtn.addEventListener('click', () => this.cb.cycleCamera());
     this.atmoBtn.addEventListener('click', () => this.cb.cycleAtmosphere());
     this.pureBtn.addEventListener('click', () => this.cb.togglePureRoam());
@@ -326,6 +370,12 @@ export class GameUI {
         <div class="chip-grid" style="grid-template-columns:repeat(4,1fr)">
           ${tiers.map((t) => `<button type="button" class="chip ${t.id === this.activeQuality ? 'active' : ''}" data-q="${t.id}" style="text-align:center">${t.label}</button>`).join('')}
         </div>
+        <div style="font-size:11.5px;color:var(--muted)">太陽／螢幕柔和亮度</div>
+        <div class="qd-slider-row">
+          <span>☀</span>
+          <input type="range" min="60" max="135" value="${this.brightnessPct}" id="v2MenuBright" />
+          <span id="v2MenuBrightVal">${this.brightnessPct}%</span>
+        </div>
         <div style="font-size:11.5px;color:var(--muted)">光影氛圍</div>
         <div class="chip-grid">
           ${ATMOSPHERE_ORDER.map((id) => {
@@ -344,7 +394,106 @@ export class GameUI {
       this.subPanelEl.querySelectorAll<HTMLButtonElement>('[data-atmo]').forEach((b) => {
         b.onclick = () => this.cb.setAtmosphere(b.dataset.atmo as AtmosphereId);
       });
+      const brSlider = this.subPanelEl.querySelector<HTMLInputElement>('#v2MenuBright');
+      const brVal = this.subPanelEl.querySelector<HTMLElement>('#v2MenuBrightVal');
+      if (brSlider && brVal) {
+        brSlider.oninput = () => {
+          this.brightnessPct = Number(brSlider.value);
+          brVal.textContent = `${this.brightnessPct}%`;
+          this.cb.setBrightness(this.brightnessPct / 100);
+        };
+      }
     }
+  }
+
+  private toggleQuickDrawer(forceClose = false): void {
+    this.drawerOpen = forceClose ? false : !this.drawerOpen;
+    this.quickBtn.classList.toggle('active', this.drawerOpen);
+    this.quickDrawerEl.classList.toggle('hidden', !this.drawerOpen);
+    if (this.drawerOpen) this.renderQuickDrawer();
+  }
+
+  private renderQuickDrawer(): void {
+    const isFlight = this.currentMode === 'flight';
+    const vehList = isFlight ? AIRCRAFT_LIST : CAR_LIST;
+    const curVeh = isFlight ? this.selectedAircraft : this.selectedCar;
+    const swapLabel = isFlight
+      ? '🚗 落地換乘跑車漫遊公路 (Tab)'
+      : '🚁 原地升空切換直升機／戰機 (Tab)';
+
+    this.quickDrawerEl.innerHTML = `
+      <div class="qd-title">
+        <span>即時換乘與環線導航</span>
+        <button type="button" data-qd-close="1" style="padding:2px 8px;font-size:11px">✕</button>
+      </div>
+      <button type="button" class="qd-swap-btn" data-qd-swap="1">${swapLabel}</button>
+      ${
+        isFlight
+          ? `<button type="button" class="chip" data-qd-ils="1" style="text-align:center;border-color:rgba(134,239,172,0.5);color:#bbf7d0">🛬 一鍵對準松山 10 跑道五邊進近降落</button>`
+          : ''
+      }
+      <div style="font-size:11px;color:var(--muted)">原地秒換${isFlight ? '機型' : '座駕'}</div>
+      <div class="qd-chips">
+        ${vehList
+          .map(
+            (v) =>
+              `<button type="button" class="${v.id === curVeh ? 'active' : ''}" data-qd-veh="${v.id}">${v.id === 'tw_taxi' ? '台灣小黃' : v.name.split(' ').slice(0, 2).join(' ')}</button>`
+          )
+          .join('')}
+      </div>
+      <div style="font-size:11px;color:var(--muted)">瞬移台灣四大環線景點</div>
+      <div class="qd-chips">
+        ${LOCATION_ORDER.map(
+          (id) =>
+            `<button type="button" class="${!isFlight && id === this.currentLoc ? 'active' : ''}" data-qd-loc="${id}">${LOCATIONS[id].name}</button>`
+        ).join('')}
+      </div>
+      <div class="qd-slider-row">
+        <span>☀ 亮度</span>
+        <input type="range" min="60" max="135" value="${this.brightnessPct}" id="v2QdBright" />
+        <span id="v2QdBrightVal">${this.brightnessPct}%</span>
+      </div>
+    `;
+
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-close]')!.onclick = () => this.toggleQuickDrawer(true);
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-swap]')!.onclick = () => {
+      this.toggleQuickDrawer(true);
+      this.cb.swapAirGround();
+    };
+    const ilsBtn = this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-ils]');
+    if (ilsBtn) {
+      ilsBtn.onclick = () => {
+        this.toggleQuickDrawer(true);
+        this.cb.startFinalApproach();
+      };
+    }
+    this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-qd-veh]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.qdVeh!;
+        if (isFlight) {
+          this.selectedAircraft = id;
+          this.cb.hotSwapVehicle('aircraft', id);
+        } else {
+          this.selectedCar = id;
+          this.cb.hotSwapVehicle('car', id);
+        }
+        this.renderQuickDrawer();
+      };
+    });
+    this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-qd-loc]').forEach((b) => {
+      b.onclick = () => {
+        const loc = b.dataset.qdLoc as LocationId;
+        this.toggleQuickDrawer(true);
+        this.cb.startDrive(loc, this.selectedCar);
+      };
+    });
+    const slider = this.quickDrawerEl.querySelector<HTMLInputElement>('#v2QdBright')!;
+    const valEl = this.quickDrawerEl.querySelector<HTMLElement>('#v2QdBrightVal')!;
+    slider.oninput = () => {
+      this.brightnessPct = Number(slider.value);
+      valEl.textContent = `${this.brightnessPct}%`;
+      this.cb.setBrightness(this.brightnessPct / 100);
+    };
   }
 
   renderStudioItems(kind: 'car' | 'aircraft'): void {
@@ -375,15 +524,18 @@ export class GameUI {
 
   setMode(mode: AppMode, locationId: LocationId, pureRoam: boolean): void {
     this.currentMode = mode;
+    this.currentLoc = locationId;
     const isMenu = mode === 'menu';
     const isStudio = mode === 'studio';
     const isFlight = mode === 'flight';
     const isDrive = mode === 'drive';
 
+    this.toggleQuickDrawer(true);
     this.menuEl.classList.toggle('hidden', !isMenu);
     this.cornerMetaEl.classList.toggle('hidden', !isMenu);
     this.topLeftEl.classList.toggle('hidden', isMenu || pureRoam);
     this.topCapsuleEl.classList.toggle('hidden', isMenu || isStudio);
+    this.minimapCardEl.classList.toggle('hidden', !(isFlight || isDrive) || pureRoam);
     this.flightHudEl.classList.toggle('hidden', !isFlight || pureRoam);
     this.driveHudEl.classList.toggle('hidden', !isDrive || pureRoam);
     this.studioBarEl.classList.toggle('hidden', !isStudio);
@@ -434,26 +586,146 @@ export class GameUI {
     this.camBtn.textContent = label;
   }
 
-  updateFlightHUD(speedMs: number, altM: number, headingRad: number, pitchRad: number, rollRad: number, throttle: number): void {
+  updateFlightHUD(
+    speedMs: number,
+    altM: number,
+    headingRad: number,
+    pitchRad: number,
+    rollRad: number,
+    throttle: number,
+    gearDown = true
+  ): void {
     if (this.currentMode !== 'flight') return;
     this.spdEl.textContent = String(Math.round(speedMs * 1.94384));
     this.altEl.textContent = String(Math.round(altM));
     const hdg = ((Math.round((headingRad * 180) / Math.PI) % 360) + 360) % 360;
     this.hdgEl.textContent = `${String(hdg).padStart(3, '0')}°`;
+    this.gearBadgeEl.textContent = gearDown ? 'DN' : 'UP';
+    this.gearBadgeEl.style.color = gearDown ? '#86efac' : '#93c5fd';
     this.thrFill.style.width = `${Math.round(throttle * 100)}%`;
     const pitchPx = Math.max(-52, Math.min(52, pitchRad * 110));
     const rollDeg = -(rollRad * 180) / Math.PI;
     this.svgHorizon.setAttribute('transform', `rotate(${rollDeg.toFixed(1)}) translate(0 ${pitchPx.toFixed(1)})`);
   }
 
-  updateDriveHUD(speedMs: number, gear: number, roadName: string): void {
+  updateDriveHUD(
+    speedMs: number,
+    gear: number,
+    roadName: string,
+    rpm = 1200,
+    distanceM = 0,
+    boosting = false
+  ): void {
     if (this.currentMode !== 'drive') return;
     const kmh = Math.round(Math.abs(speedMs) * 3.6);
     this.carSpdEl.textContent = String(kmh);
     this.carGearEl.textContent = gear < 0 ? 'GEAR R' : `GEAR ${gear}`;
+    this.carOdoEl.textContent = `${(distanceM / 1000).toFixed(1)} km`;
+    this.carNitroEl.classList.toggle('hidden', !boosting);
+    this.ringArc.setAttribute('stroke', boosting ? '#fb923c' : '#f6c968');
+    const rpmFrac = Math.max(0.08, Math.min(1, (rpm - 900) / 7000));
+    this.rpmFillEl.style.width = `${Math.round(rpmFrac * 100)}%`;
     this.carRoadEl.textContent = roadName;
-    const frac = Math.min(1, kmh / 260);
+    const frac = Math.min(1, kmh / 280);
     this.ringArc.setAttribute('stroke-dashoffset', String((176 * (1 - frac)).toFixed(1)));
+  }
+
+  /** 即時繪製右上角 GPS 環線全景雷達小地圖（清晰呈現完整 14~20km 閉合環線、機場跑道與玩家車頭朝向） */
+  updateMinimap(
+    px: number,
+    pz: number,
+    headingRad: number,
+    road: RoadPath | null,
+    runway?: RunwayDef
+  ): void {
+    if (this.minimapCardEl.classList.contains('hidden')) return;
+    const ctx = this.minimapCanvas.getContext('2d');
+    if (!ctx) return;
+    const W = this.minimapCanvas.width;
+    const H = this.minimapCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // 雷達極暗海藍底與同心距離環
+    ctx.fillStyle = 'rgba(7, 13, 24, 0.86)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 1;
+    for (const r of [28, 56]) {
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 計算全局環線包圍盒：完整顯示整條 15~20km 閉合大環線，讓玩家直觀看到整圈環島級路網
+    let cx = px;
+    let cz = pz;
+    let span = this.currentMode === 'flight' ? 9500 : 4800;
+    if (road && road.points.length > 2) {
+      const b = road.bounds;
+      cx = (b.minX + b.maxX) * 0.5;
+      cz = (b.minZ + b.maxZ) * 0.5;
+      span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.54;
+      this.minimapInfoEl.textContent = `${(road.totalLength / 1000).toFixed(1)} km 環線`;
+    } else {
+      this.minimapInfoEl.textContent = 'RCSS 空域';
+    }
+    const scale = (W * 0.43) / Math.max(400, span);
+    const toX = (wx: number) => W * 0.5 + (wx - cx) * scale;
+    const toY = (wz: number) => H * 0.5 + (wz - cz) * scale;
+
+    // 繪製松山機場跑道
+    if (runway) {
+      const dx = Math.sin(runway.heading) * runway.length * 0.5;
+      const dz = -Math.cos(runway.heading) * runway.length * 0.5;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(toX(runway.centerX - dx), toY(runway.centerZ - dz));
+      ctx.lineTo(toX(runway.centerX + dx), toY(runway.centerZ + dz));
+      ctx.stroke();
+    }
+
+    // 繪製完整閉合大環線公路（跨海高架段顯示亮青色，陸地段顯示暖金色）
+    if (road && road.points.length > 2) {
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = 'rgba(246, 201, 104, 0.85)';
+      ctx.beginPath();
+      for (let i = 0; i < road.points.length; i += 2) {
+        const pt = road.points[i];
+        const sx = toX(pt.x);
+        const sy = toY(pt.z);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      if (road.closed) ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 繪製玩家位置與朝向發光箭頭
+    const ux = Math.max(10, Math.min(W - 10, toX(px)));
+    const uy = Math.max(10, Math.min(H - 10, toY(pz)));
+    ctx.save();
+    ctx.translate(ux, uy);
+    ctx.rotate(headingRad);
+    ctx.fillStyle = '#34d399';
+    ctx.shadowColor = '#34d399';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(0, -7.5);
+    ctx.lineTo(5.5, 5.5);
+    ctx.lineTo(0, 2.5);
+    ctx.lineTo(-5.5, 5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  setSelectedCar(id: string): void {
+    this.selectedCar = id;
+  }
+
+  setSelectedAircraft(id: string): void {
+    this.selectedAircraft = id;
   }
 
   getSelectedAircraft(): string {

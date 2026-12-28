@@ -26,6 +26,7 @@ export class AtmosphereSystem {
   readonly sunDir = new THREE.Vector3(0.5, 0.4, 0.5).normalize();
 
   private readonly stars: THREE.Points;
+  private readonly sunOrb: THREE.Sprite;
   private readonly moon: THREE.Sprite;
   private readonly cloudSea: THREE.Mesh;
   private readonly rainLines: THREE.LineSegments;
@@ -42,10 +43,46 @@ export class AtmosphereSystem {
     this.preset = initial;
     this.group.name = 'Atmosphere';
 
-    // 1. Preetham 大氣散射天空 + 動態雲層
+    // 1. Preetham 大氣散射天空 + 動態雲層 + HDR 高光軟肩壓縮（徹底消除太陽周邊慘白過曝大光斑）
     this.sky = new Sky();
     this.sky.scale.setScalar(26000);
+    const skyMat = this.sky.material;
+    skyMat.fragmentShader = skyMat.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `// 柔和壓縮太陽方向超高 HDR 峰值，保留蔚藍天頂與琥珀晚霞色彩飽和度，杜絕整片天空燒成死白
+       gl_FragColor.rgb = (gl_FragColor.rgb * 0.92) / (vec3(1.0) + gl_FragColor.rgb * 0.64);
+       #include <dithering_fragment>`
+    );
+    skyMat.needsUpdate = true;
     this.group.add(this.sky);
+
+    // 1b. 溫潤柔和暖金太陽圓盤 Sprite（取代刺眼過曝白斑，直視亦柔和舒適）
+    const sunTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const ctx = c.getContext('2d')!;
+      const g = ctx.createRadialGradient(64, 64, 3, 64, 64, 62);
+      g.addColorStop(0, 'rgba(255, 244, 214, 0.92)');
+      g.addColorStop(0.22, 'rgba(255, 206, 132, 0.72)');
+      g.addColorStop(0.55, 'rgba(255, 158, 82, 0.22)');
+      g.addColorStop(1, 'rgba(255, 130, 60, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const sunOrbMat = new THREE.SpriteMaterial({
+      map: sunTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      fog: false
+    });
+    this.sunOrb = new THREE.Sprite(sunOrbMat);
+    this.sunOrb.scale.set(1650, 1650, 1);
+    this.group.add(this.sunOrb);
+    this.disposables.push(sunTex, sunOrbMat);
 
     // 2. 主光源（太陽／月光）與柔和陰影
     this.sun = new THREE.DirectionalLight(0xffffff, 2.8);
@@ -231,12 +268,20 @@ export class AtmosphereSystem {
 
     const u = this.sky.material.uniforms;
     u['sunPosition'].value.copy(skySun);
+    if (u['turbidity']) u['turbidity'].value = preset.skyTurbidity;
+    if (u['showSunDisc']) u['showSunDisc'].value = 0;
     u['rayleigh'].value = preset.skyRayleigh;
     u['mieCoefficient'].value = preset.skyMie;
     u['mieDirectionalG'].value = preset.skyMieG;
     u['cloudCoverage'].value = preset.cloudCoverage;
     u['cloudDensity'].value = preset.cloudDensity;
     u['cloudElevation'].value = preset.cloudElevation;
+
+    const isDaySun = preset.sunElevationDeg > 0;
+    this.sunOrb.visible = isDaySun;
+    (this.sunOrb.material as THREE.SpriteMaterial).color.setHex(preset.sunColor);
+    (this.sunOrb.material as THREE.SpriteMaterial).opacity = preset.sunElevationDeg < 15 ? 0.88 : 0.76;
+    this.sunOrb.position.set(skySun.x * 11500, skySun.y * 11500, skySun.z * 11500);
 
     this.sun.color.setHex(preset.sunColor);
     this.sun.intensity = preset.sunIntensity;
@@ -271,6 +316,7 @@ export class AtmosphereSystem {
     envSky.scale.setScalar(200);
     const eu = envSky.material.uniforms;
     eu['sunPosition'].value.copy(skySun);
+    if (eu['turbidity']) eu['turbidity'].value = preset.skyTurbidity;
     eu['rayleigh'].value = preset.skyRayleigh;
     eu['mieCoefficient'].value = preset.skyMie;
     eu['mieDirectionalG'].value = preset.skyMieG;
@@ -314,6 +360,15 @@ export class AtmosphereSystem {
 
     if (this.stars.visible) {
       this.stars.position.set(focusX, 0, focusZ);
+    }
+    if (this.sunOrb.visible) {
+      const el = this.preset.sunElevationDeg * DEG2RAD;
+      const az = this.preset.sunAzimuthDeg * DEG2RAD;
+      this.sunOrb.position.set(
+        focusX + Math.cos(el) * Math.sin(az) * 11500,
+        focusY + Math.sin(el) * 11500,
+        focusZ - Math.cos(el) * Math.cos(az) * 11500
+      );
     }
     if (this.moon.visible) {
       this.moon.position.set(

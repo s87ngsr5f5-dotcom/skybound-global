@@ -10,6 +10,7 @@ export interface SurfaceSample {
   y: number;
   onRoad: boolean;
   onRunway: boolean;
+  hasGuardrail?: boolean;
   surface: SurfaceKind;
   grip: number;
   roadName: string;
@@ -68,25 +69,32 @@ export class WorldSurface {
       }
     }
 
-    // 2. 公路網格檢測（精確使用 roadPath 的 deckY，保證輪胎永不沉地）
+    // 2. 公路網格檢測（精確使用 roadPath 的 deckY，並在護欄走廊內持續回傳 lateral 以確保高速絕不衝出護欄）
+    let nearRoadHit: ReturnType<RoadPath['queryNearest']> = null;
     if (this.road) {
-      const hit = this.road.queryNearest(x, z, this.road.halfWidth + this.road.shoulderWidth + 0.5);
-      if (hit && Math.abs(hit.lateral) <= this.road.halfWidth + this.road.shoulderWidth * 0.72) {
-        const y = Math.max(terrainY, hit.deckY);
+      nearRoadHit = this.road.queryNearest(x, z, this.road.halfWidth + 16);
+      if (nearRoadHit && Math.abs(nearRoadHit.lateral) <= this.road.halfWidth + this.road.shoulderWidth * 0.72) {
+        const y = Math.max(terrainY, nearRoadHit.deckY);
+        const isUrban = this.road.halfWidth >= 7.5 && !nearRoadHit.elevated;
         return {
           y,
           onRoad: true,
           onRunway: false,
-          surface: hit.elevated ? 'bridge' : 'asphalt',
-          grip: (hit.elevated ? 1.02 : 1.0) * wetPenalty,
+          hasGuardrail: !isUrban,
+          surface: nearRoadHit.elevated ? 'bridge' : 'asphalt',
+          grip: (nearRoadHit.elevated ? 1.02 : 1.0) * wetPenalty,
           roadName: this.road.name,
-          lateral: hit.lateral,
+          lateral: nearRoadHit.lateral,
           halfWidth: this.road.halfWidth,
-          ux: hit.ux,
-          uz: hit.uz
+          ux: nearRoadHit.ux,
+          uz: nearRoadHit.uz
         };
       }
     }
+
+    const corridorGuardrail = Boolean(
+      this.road && nearRoadHit && (this.road.halfWidth < 7.5 || nearRoadHit.elevated)
+    );
 
     // 3. 海面與自然地形分類
     const ocean = this.def.oceanLevel;
@@ -95,13 +103,14 @@ export class WorldSurface {
         y: ocean,
         onRoad: false,
         onRunway: false,
+        hasGuardrail: corridorGuardrail,
         surface: 'water',
         grip: 0.25,
         roadName: '台灣水域',
-        lateral: 0,
-        halfWidth: 0,
-        ux: 0,
-        uz: -1
+        lateral: nearRoadHit ? nearRoadHit.lateral : 0,
+        halfWidth: this.road && nearRoadHit ? this.road.halfWidth : 0,
+        ux: nearRoadHit ? nearRoadHit.ux : 0,
+        uz: nearRoadHit ? nearRoadHit.uz : -1
       };
     }
 
@@ -120,13 +129,14 @@ export class WorldSurface {
       y: terrainY,
       onRoad: false,
       onRunway: false,
+      hasGuardrail: corridorGuardrail,
       surface,
       grip: grip * wetPenalty,
       roadName: this.def.name,
-      lateral: 0,
-      halfWidth: 0,
-      ux: 0,
-      uz: -1
+      lateral: nearRoadHit ? nearRoadHit.lateral : 0,
+      halfWidth: this.road && nearRoadHit ? this.road.halfWidth : 0,
+      ux: nearRoadHit ? nearRoadHit.ux : 0,
+      uz: nearRoadHit ? nearRoadHit.uz : -1
     };
   }
 }
