@@ -218,6 +218,9 @@ export class RoadSystem {
     const embPos: number[] = [];
     const yelPos: number[] = [];
     const whtPos: number[] = [];
+    const redStripPos: number[] = [];
+    const jointPos: number[] = [];
+    const bridgeWallPos: number[] = [];
     const deckUnderPos: number[] = [];
 
     const pushQuad = (
@@ -278,6 +281,46 @@ export class RoadSystem {
           [lx1, s.by - d, lz1],
           [rx1, s.by - d, rz1]
         );
+        // 高架橋兩側厚實混凝土防撞護欄牆（紐澤西護欄感）
+        const wH = 0.92;
+        const wT = 0.36;
+        for (const side of [-1, 1]) {
+          const inOff = (hw - wT) * side;
+          const outOff = (hw + 0.08) * side;
+          const aInX = s.ax + s.nx * inOff, aInZ = s.az + s.nz * inOff;
+          const aOutX = s.ax + s.nx * outOff, aOutZ = s.az + s.nz * outOff;
+          const bInX = s.bx + s.nx * inOff, bInZ = s.bz + s.nz * inOff;
+          const bOutX = s.bx + s.nx * outOff, bOutZ = s.bz + s.nz * outOff;
+          // 頂面
+          pushQuad(
+            bridgeWallPos,
+            [aInX, s.ay + wH, aInZ],
+            [aOutX, s.ay + wH, aOutZ],
+            [bOutX, s.by + wH, bOutZ],
+            [bInX, s.by + wH, bInZ]
+          );
+          // 內側面（面對車道）
+          if (side > 0) {
+            pushQuad(bridgeWallPos, [aInX, s.ay, aInZ], [aInX, s.ay + wH, aInZ], [bInX, s.by + wH, bInZ], [bInX, s.by, bInZ]);
+            pushQuad(bridgeWallPos, [aOutX, s.ay + wH, aOutZ], [aOutX, s.ay, aOutZ], [bOutX, s.by, bOutZ], [bOutX, s.by + wH, bOutZ]);
+          } else {
+            pushQuad(bridgeWallPos, [aInX, s.ay + wH, aInZ], [aInX, s.ay, aInZ], [bInX, s.by, bInZ], [bInX, s.by + wH, bInZ]);
+            pushQuad(bridgeWallPos, [aOutX, s.ay, aOutZ], [aOutX, s.ay + wH, aOutZ], [bOutX, s.by + wH, bOutZ], [bOutX, s.by, bOutZ]);
+          }
+        }
+        // 每 36m 一條金屬齒狀橋面伸縮縫
+        if (i % 3 === 0) {
+          const jL = 0.42;
+          const jx0 = s.ax - s.nx * (hw - 0.35), jz0 = s.az - s.nz * (hw - 0.35);
+          const jx1 = s.ax + s.nx * (hw - 0.35), jz1 = s.az + s.nz * (hw - 0.35);
+          pushQuad(
+            jointPos,
+            [jx0, s.ay + 0.032, jz0],
+            [jx1, s.ay + 0.032, jz1],
+            [jx1 + s.ux * jL, s.ay + 0.032, jz1 + s.uz * jL],
+            [jx0 + s.ux * jL, s.ay + 0.032, jz0 + s.uz * jL]
+          );
+        }
       } else {
         const out = road.shoulderWidth + 1.8;
         const drop = 6.0;
@@ -321,6 +364,32 @@ export class RoadSystem {
           [s.bx + s.nx * c0, s.by + 0.035, s.bz + s.nz * c0]
         );
       }
+
+      // 急彎前自動鋪設台灣公路紅白警示減速震動標線（Rumble Strips）
+      if (i > 0 && i < segs.length - 1 && i % 2 === 0) {
+        const prev = segs[i - 1];
+        const curv = Math.abs(prev.ux * s.uz - prev.uz * s.ux);
+        if (curv > 0.048) {
+          for (let r = 0; r < 3; r++) {
+            const t0 = r * 0.28 + 0.08;
+            const t1 = t0 + 0.09;
+            const ax = s.ax + (s.bx - s.ax) * t0;
+            const az = s.az + (s.bz - s.az) * t0;
+            const ay = s.ay + (s.by - s.ay) * t0 + 0.038;
+            const bx = s.ax + (s.bx - s.ax) * t1;
+            const bz = s.az + (s.bz - s.az) * t1;
+            const by = s.ay + (s.by - s.ay) * t1 + 0.038;
+            const rw = hw - 0.65;
+            pushQuad(
+              redStripPos,
+              [ax - s.nx * rw, ay, az - s.nz * rw],
+              [ax + s.nx * rw, ay, az + s.nz * rw],
+              [bx + s.nx * rw, by, bz + s.nz * rw],
+              [bx - s.nx * rw, by, bz - s.nz * rw]
+            );
+          }
+        }
+      }
     }
 
     const addGeo = (pos: number[], mat: THREE.Material, uv?: number[], cast = false, recv = true) => {
@@ -336,11 +405,19 @@ export class RoadSystem {
       this.group.add(mesh);
     };
 
+    const redStripMat = new THREE.MeshStandardMaterial({ color: 0xc93b34, roughness: 0.72, metalness: 0.02 });
+    const jointMat = new THREE.MeshStandardMaterial({ color: 0x3f4650, roughness: 0.45, metalness: 0.65 });
+    const bridgeWallMat = new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.82, metalness: 0.06 });
+    this.disposables.push(redStripMat, jointMat, bridgeWallMat);
+
     addGeo(roadPos, this.roadMat, roadUv, false, true);
     addGeo(embPos, embMat, undefined, false, true);
     addGeo(deckUnderPos, bridgeMat, undefined, true, true);
+    addGeo(bridgeWallPos, bridgeWallMat, undefined, true, true);
+    addGeo(jointPos, jointMat, undefined, false, true);
     addGeo(yelPos, yellowMat, undefined, false, false);
     addGeo(whtPos, whiteMat, undefined, false, false);
+    addGeo(redStripPos, redStripMat, undefined, false, false);
 
     // 都會區四車道大道：鋪設兩側立體花崗石人行道與路緣石、車道白色虛線、雙臂現代路燈與台灣綠底方向指示龍門架
     const isUrbanBoulevard = road.halfWidth >= 7.5;

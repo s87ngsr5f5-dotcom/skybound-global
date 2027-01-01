@@ -6,6 +6,7 @@ import { Heightfield } from './heightfield.ts';
 import { WorldSurface } from './WorldSurface.ts';
 import { TerrainSystem } from './Terrain.ts';
 import { RoadSystem } from './Roads.ts';
+import { RoadFurnitureSystem } from './RoadFurniture.ts';
 import { VegetationSystem } from './Vegetation.ts';
 import { OceanSystem } from './Ocean.ts';
 import { buildRiversForLocation, type RiverPath } from './riverPath.ts';
@@ -31,6 +32,7 @@ export class World {
 
   private terrain: TerrainSystem | null = null;
   private roadSys: RoadSystem | null = null;
+  private roadFurniture: RoadFurnitureSystem | null = null;
   private taipeiCity: TaipeiCitySystem | null = null;
   private flora: VegetationSystem | null = null;
   private ocean: OceanSystem | null = null;
@@ -114,12 +116,14 @@ export class World {
     this.terrain.primeAround(spawnX, spawnZ);
     this.root.add(this.terrain.group);
 
-    // 2. 主幹公路網格與地平線式開放世界玩法（測速照相 / 漂移區間 / 檢查點 / GPS 發光導航線）
+    // 2. 主幹公路網格、完整台灣道路設施（標線/十字路口紅綠燈/明隧道/里程盾/測速預告牌）與地平線玩法
     if (road) {
       this.roadSys = new RoadSystem(road, hf);
       this.root.add(this.roadSys.group);
       this.horizon = new HorizonEventsSystem(road, def.name);
       this.root.add(this.horizon.group);
+      this.roadFurniture = new RoadFurnitureSystem(def.id, road, this.horizon.traps);
+      this.root.add(this.roadFurniture.group);
     }
 
     // 3. 海面／河流與溪流水域
@@ -171,6 +175,7 @@ export class World {
     this.renderer.setExposure(preset.exposure);
     this.renderer.setBloom(preset.bloomStrength, preset.bloomThreshold);
     this.roadSys?.setWetness(preset.wetness);
+    this.roadFurniture?.setNightGlow(preset.lanternGlow);
     this.ocean?.setStyle(preset.oceanWaterColor, preset.oceanSunColor);
     this.riverSys?.setStyle(preset.oceanWaterColor, preset.oceanSunColor, preset.lanternGlow);
     this.landmarks?.setLanternGlow(preset.lanternGlow);
@@ -191,6 +196,7 @@ export class World {
     this.atmosphere.update(focusX, focusY, focusZ, dt);
     this.terrain?.update(focusX, focusZ, agl, this.atmosphere.sunDir, preset.wetness, preset.ambientLift);
     this.roadSys?.update(dt);
+    this.roadFurniture?.update(dt);
     this.taipeiCity?.update(focusX, focusZ, dt);
     this.flora?.update(focusX, focusZ);
     this.ocean?.update(dt);
@@ -211,6 +217,11 @@ export class World {
       this.root.remove(this.roadSys.group);
       this.roadSys.dispose();
       this.roadSys = null;
+    }
+    if (this.roadFurniture) {
+      this.root.remove(this.roadFurniture.group);
+      this.roadFurniture.dispose();
+      this.roadFurniture = null;
     }
     if (this.horizon) {
       this.root.remove(this.horizon.group);
