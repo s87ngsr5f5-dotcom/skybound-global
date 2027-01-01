@@ -137,7 +137,7 @@ export class GameUI {
               <span class="chev">→</span>
             </button>
             <button type="button" class="menu-item" data-act="roads">
-              <span><strong>台灣環線公路漫遊</strong><small>台北 20km・武嶺 16km・九份 14.5km・太麻里 17.5km</small></span>
+              <span><strong>台灣 8 大公路漫遊</strong><small>北宜・蘇花・136・台7乙・台北・武嶺・九份・太麻里</small></span>
               <span class="chev">▾</span>
             </button>
             <button type="button" class="menu-item" data-act="studio">
@@ -732,7 +732,7 @@ export class GameUI {
           )
           .join('')}
       </div>
-      <div style="font-size:11px;color:var(--muted)">瞬移台灣四大環線景點</div>
+      <div style="font-size:11px;color:var(--muted)">瞬移台灣 8 大經典環線與跑山名道</div>
       <div class="qd-chips">
         ${LOCATION_ORDER.map(
           (id) =>

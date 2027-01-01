@@ -842,6 +842,178 @@ export function buildLandmarks(def: LocationDef, road: RoadPath | null, hf: Heig
       concreteMat, redRailMat, canopyMat, stationTex, stationSignMat,
       houseWallMat, tileRoofMat, houseGeo, roofGeo
     );
+  } else if (def.id === 'beiyi' && road) {
+    // 北宜公路（台9線 56.5K 石牌縣界公園「金面大觀」牌樓石碑 + 海倫咖啡餐車觀景台 + 坪林翠綠茶園梯田）
+    const sp = road.pointAt(road.totalLength * 0.252);
+    const rnx = Math.cos(sp.heading);
+    const rnz = Math.sin(sp.heading);
+    const hw = road.halfWidth;
+    const gx = sp.x + rnx * (hw + 7.5);
+    const gz = sp.z + rnz * (hw + 7.5);
+
+    const plaza = new THREE.Group();
+    plaza.position.set(gx, sp.y, gz);
+    plaza.rotation.y = -sp.heading;
+
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x6b513b, roughness: 0.85 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.8 });
+    const truckMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.35, metalness: 0.2 });
+    const roofRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 });
+    const steleTex = makeTextPlate(['北宜公路 56.5K', '石牌縣界・金面大觀 538M'], '#1b352a', '#fde68a', '#f59e0b');
+    const steleMat = new THREE.MeshStandardMaterial({ map: steleTex, emissiveMap: steleTex, emissive: 0xffffff, emissiveIntensity: 0.22 });
+    const cafeTex = makeTextPlate(['海倫咖啡', '北宜跑山車友聖地'], '#3b1d12', '#fef08a', '#fb923c');
+    const cafeMat = new THREE.MeshStandardMaterial({ map: cafeTex, emissiveMap: cafeTex, emissive: 0xffffff, emissiveIntensity: 0.32 });
+    glowMats.push({ mat: steleMat, scale: 0.28 }, { mat: cafeMat, scale: 0.45 });
+
+    const woodDeck = new THREE.Mesh(new THREE.BoxGeometry(12, 1.4, 24), deckMat);
+    woodDeck.position.set(0, -0.5, 0);
+    const stele = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 4.8), stoneMat);
+    stele.position.set(-2.2, 2.2, -5.5);
+    const stelePlate = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.8), steleMat);
+    stelePlate.position.set(-2.78, 2.6, -5.5);
+    stelePlate.rotation.y = -Math.PI / 2;
+
+    // 海倫咖啡車友餐車與遮陽棚
+    const van = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.5, 5.4), truckMat);
+    van.position.set(1.2, 1.45, 3.2);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 5.6), roofRed);
+    awning.position.set(-0.6, 2.5, 3.2);
+    awning.rotation.z = 0.22;
+    const cafeSign = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.25), cafeMat);
+    cafeSign.position.set(-0.15, 3.25, 3.2);
+    cafeSign.rotation.y = -Math.PI / 2;
+    plaza.add(woodDeck, stele, stelePlate, van, awning, cafeSign);
+    group.add(plaza);
+
+    // 坪林山坡層層茶園綠籬（InstancedMesh 整齊茶樹帶）
+    const teaGeo = new THREE.BoxGeometry(24, 1.15, 2.4);
+    const teaMat = new THREE.MeshStandardMaterial({ color: 0x3b6e28, roughness: 0.9 });
+    const teaRows = 54;
+    const teaInst = new THREE.InstancedMesh(teaGeo, teaMat, teaRows);
+    const dummy = new THREE.Object3D();
+    for (let k = 0; k < teaRows; k++) {
+      const f = 0.03 + (k / teaRows) * 0.2;
+      const p = road.pointAt(road.totalLength * f);
+      const tx = p.x - Math.cos(p.heading) * (hw + 16 + (k % 3) * 9);
+      const tz = p.z - Math.sin(p.heading) * (hw + 16 + (k % 3) * 9);
+      dummy.position.set(tx, hf.sample(tx, tz) + 0.45, tz);
+      dummy.rotation.set(0, -p.heading, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      teaInst.setMatrixAt(k, dummy.matrix);
+    }
+    teaInst.instanceMatrix.needsUpdate = true;
+    group.add(teaInst);
+    disposables.push(deckMat, stoneMat, truckMat, roofRed, steleTex, steleMat, cafeTex, cafeMat, teaGeo, teaMat);
+  } else if (def.id === 'suhua' && road) {
+    // 蘇花公路：「台灣八景・清水斷崖」花蓮白大理石巨碑 + 匯德觀景涼亭 + 海岸巨礁
+    const sp = road.pointAt(road.totalLength * 0.168);
+    const hw = road.halfWidth;
+    const rx = Math.cos(sp.heading);
+    const rz = Math.sin(sp.heading);
+    const spot = new THREE.Group();
+    spot.position.set(sp.x + rx * (hw + 6.5), sp.y, sp.z + rz * (hw + 6.5));
+    spot.rotation.y = -sp.heading;
+
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.62, metalness: 0.05 });
+    const pavMat = new THREE.MeshStandardMaterial({ color: 0x3f4c59, roughness: 0.72 });
+    const signTex = makeTextPlate(['臺灣八景・清水斷崖', 'QINGSHUI CLIFF · 台9丁線'], '#1f2937', '#f8fafc', '#38bdf8');
+    const signMat = new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: 0xffffff, emissiveIntensity: 0.25 });
+    glowMats.push({ mat: signMat, scale: 0.32 });
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(10, 4.5, 20), pavMat);
+    deck.position.set(0, -2.15, 0);
+    const monolith = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.2, 2.8), marbleMat);
+    monolith.position.set(-1.5, 2.6, -2.5);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.3), signMat);
+    plaque.position.set(-2.34, 3.1, -2.5);
+    plaque.rotation.y = -Math.PI / 2;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 1.6, 6), pavMat);
+    roof.position.set(0.6, 4.5, 4.8);
+    spot.add(deck, monolith, plaque, roof);
+    for (const [px, pz] of [[-1.6, 3.0], [2.6, 3.0], [-1.6, 6.6], [2.6, 6.6]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.8, 8), marbleMat);
+      col.position.set(px, 1.9, pz);
+      spot.add(col);
+    }
+    group.add(spot);
+    disposables.push(marbleMat, pavMat, signTex, signMat);
+  } else if (def.id === 'tw136' && road) {
+    // 136 縣道太平跑山聖地：「赤崁頂 1175m」經典紅底白字地標石碑 + 弧形觀景護牆與車友休憩棚
+    const sp = road.pointAt(road.totalLength * 0.242);
+    const hw = road.halfWidth;
+    const rx = Math.cos(sp.heading);
+    const rz = Math.sin(sp.heading);
+    const summit = new THREE.Group();
+    summit.position.set(sp.x + rx * (hw + 7.2), sp.y, sp.z + rz * (hw + 7.2));
+    summit.rotation.y = -sp.heading;
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.86 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
+    const steleTex = makeTextPlate(['赤 崁 頂', '136 縣道 · 海拔 1175M'], '#991b1b', '#ffffff', '#fde047');
+    const steleMat = new THREE.MeshStandardMaterial({ map: steleTex, emissiveMap: steleTex, emissive: 0xffffff, emissiveIntensity: 0.3 });
+    glowMats.push({ mat: steleMat, scale: 0.38 });
+
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(12, 3.6, 22), concreteMat);
+    pad.position.set(0, -1.7, 0);
+    const monument = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.4, 3.8), concreteMat);
+    monument.position.set(-2.2, 2.2, 0);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.9), steleMat);
+    face.position.set(-2.95, 2.5, 0);
+    face.rotation.y = -Math.PI / 2;
+    const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 8.2), redMat);
+    shelterRoof.position.set(1.8, 3.4, 5.2);
+    summit.add(pad, monument, face, shelterRoof);
+    for (const [px, pz] of [[0, 1.6], [3.4, 1.6], [0, 8.6], [3.4, 8.6]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.3, 8), concreteMat);
+      col.position.set(px, 1.65, pz);
+      summit.add(col);
+    }
+    group.add(summit);
+    disposables.push(concreteMat, redMat, steleTex, steleMat);
+  } else if (def.id === 'tw7b' && road) {
+    // 台7乙線 8.2K 追焦聖地：車友萊爾富休憩便利站 + 8.2K 追焦攝影師剪影與三腳架 + 減速注意重機黃牌
+    const sp = road.pointAt(road.totalLength * 0.232);
+    const hw = road.halfWidth;
+    const rx = Math.cos(sp.heading);
+    const rz = Math.sin(sp.heading);
+    const hub = new THREE.Group();
+    hub.position.set(sp.x + rx * (hw + 8.8), sp.y, sp.z + rz * (hw + 8.8));
+    hub.rotation.y = -sp.heading;
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72 });
+    const blueBar = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 });
+    const redBar = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+    const shopTex = makeTextPlate(['Hi-Life 萊爾富', '台7乙五寮車友驛站'], '#1e3a8a', '#ffffff', '#ef4444');
+    const shopMat = new THREE.MeshStandardMaterial({ map: shopTex, emissiveMap: shopTex, emissive: 0xffffff, emissiveIntensity: 0.55 });
+    const camSpotTex = makeTextPlate(['台7乙 8.2K 追焦彎', '減速慢行・小心對向來車'], '#facc15', '#111827', '#dc2626');
+    const camSpotMat = new THREE.MeshStandardMaterial({ map: camSpotTex, emissiveMap: camSpotTex, emissive: 0xffffff, emissiveIntensity: 0.22 });
+    glowMats.push({ mat: shopMat, scale: 0.55 }, { mat: camSpotMat, scale: 0.26 });
+
+    const shop = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.2, 13.5), wallMat);
+    shop.position.set(1.8, 2.1, 0);
+    const trimB = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.55, 13.7), blueBar);
+    trimB.position.set(1.8, 4.05, 0);
+    const trimR = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.32, 13.7), redBar);
+    trimR.position.set(1.8, 3.6, 0);
+    const fascia = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 1.45), shopMat);
+    fascia.position.set(-1.92, 3.55, 0);
+    fascia.rotation.y = -Math.PI / 2;
+
+    // 路旁 8.2K 追焦彎黃牌與攝影師＋三腳架剪影
+    const warnBoard = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.5), camSpotMat);
+    warnBoard.position.set(-3.4, 2.8, -8.5);
+    warnBoard.rotation.y = -Math.PI / 2;
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const tripod = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 3), darkMat);
+    tripod.position.set(-4.2, 0.68, -6.2);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.62, 8), darkMat);
+    lens.rotation.z = Math.PI / 2;
+    lens.position.set(-4.35, 1.42, -6.2);
+
+    hub.add(shop, trimB, trimR, fascia, warnBoard, tripod, lens);
+    group.add(hub);
+    disposables.push(wallMat, blueBar, redBar, shopTex, shopMat, camSpotTex, camSpotMat, darkMat);
   }
 
   return {

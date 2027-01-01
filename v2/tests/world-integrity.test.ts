@@ -94,8 +94,8 @@ test('松山機場跑道、37條滑行道、5大停機坪與兩端 1350m 起降�
   }
 });
 
-test('四大場景公路全線路面與路肩 100% 零樹木穿模', () => {
-  for (const id of ['songshan', 'wuling', 'jiufen', 'taimali'] as const) {
+test('台灣 8 大經典公路全線路面與路肩 100% 零樹木穿模（含北宜・蘇花・136・台7乙）', () => {
+  for (const id of ['songshan', 'beiyi', 'suhua', 'tw136', 'tw7b', 'wuling', 'jiufen', 'taimali'] as const) {
     const def = LOCATIONS[id];
     const road = buildRoadPath({
       id: def.road!.id,
@@ -144,8 +144,8 @@ test('高精度 Draco 真車 GLB、解碼器與台北 97,340 棟 3D 城市 OSM �
   assert.ok(h101 >= 3 && h101 <= 15, `台北 101 基底海拔應處於台北盆地平原 (3~15m)，實測 ${h101.toFixed(2)}m`);
 });
 
-test('四大場景真實河流水系：河床下切低於水面、河道 100% 零樹木且不影響松山跑道平整度', () => {
-  for (const id of ['songshan', 'wuling', 'jiufen', 'taimali'] as const) {
+test('台灣 8 大場景真實河流水系：河床下切低於水面、河道 100% 零樹木且不影響松山跑道平整度', () => {
+  for (const id of ['songshan', 'beiyi', 'suhua', 'tw136', 'tw7b', 'wuling', 'jiufen', 'taimali'] as const) {
     const def = LOCATIONS[id];
     assert.ok(def.rivers && def.rivers.length > 0, `${id} 應配置至少一條河流`);
     const rivers = buildRiversForLocation(def.rivers, def.rawHeight, def.oceanLevel);

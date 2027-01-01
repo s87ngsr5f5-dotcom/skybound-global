@@ -204,8 +204,17 @@ export class RoadFurnitureSystem {
     } else {
       this.buildScenicTurnouts(road);
       this.buildCurveMirrors(road);
-      if (locationId === 'taimali' || locationId === 'wuling') {
+      if (
+        locationId === 'taimali' ||
+        locationId === 'wuling' ||
+        locationId === 'suhua' ||
+        locationId === 'beiyi' ||
+        locationId === 'tw136'
+      ) {
         this.buildRockfallGalleries(locationId, road);
+      }
+      if (locationId === 'beiyi' || locationId === 'tw7b' || locationId === 'tw136') {
+        this.buildCenterDelineators(road);
       }
     }
   }
@@ -217,11 +226,19 @@ export class RoadFurnitureSystem {
     const code =
       locationId === 'taimali'
         ? ['台9線', '70']
-        : locationId === 'wuling'
-          ? ['台14甲', '40']
-          : locationId === 'jiufen'
-            ? ['市102', '40']
-            : ['慢', '50'];
+        : locationId === 'beiyi'
+          ? ['台9線', '40']
+          : locationId === 'suhua'
+            ? ['台9丁', '50']
+            : locationId === 'tw136'
+              ? ['市136', '40']
+              : locationId === 'tw7b'
+                ? ['台7乙', '50']
+                : locationId === 'wuling'
+                  ? ['台14甲', '40']
+                  : locationId === 'jiufen'
+                    ? ['市102', '40']
+                    : ['慢', '50'];
     const limitTex = makeRoadTextMarkingTex(code);
 
     const mkMat = (map: THREE.CanvasTexture) =>
@@ -329,16 +346,42 @@ export class RoadFurnitureSystem {
 
   /** 3. 台灣省道／市道藍盾里程碑牌（每 520m 一處） */
   private buildRouteMilestones(locationId: LocationId, road: RoadPath): void {
-    const isBlue = locationId === 'taimali' || locationId === 'wuling';
+    const isBlue =
+      locationId === 'taimali' ||
+      locationId === 'wuling' ||
+      locationId === 'beiyi' ||
+      locationId === 'suhua' ||
+      locationId === 'tw7b';
     const routeCode =
-      locationId === 'taimali'
+      locationId === 'taimali' || locationId === 'beiyi'
         ? '台9'
-        : locationId === 'wuling'
-          ? '14甲'
-          : locationId === 'jiufen'
-            ? '102'
-            : '台北';
-    const baseKm = locationId === 'taimali' ? 392 : locationId === 'wuling' ? 24 : locationId === 'jiufen' ? 12 : 1;
+        : locationId === 'suhua'
+          ? '台9丁'
+          : locationId === 'tw7b'
+            ? '台7乙'
+            : locationId === 'tw136'
+              ? '136'
+              : locationId === 'wuling'
+                ? '14甲'
+                : locationId === 'jiufen'
+                  ? '102'
+                  : '台北';
+    const baseKm =
+      locationId === 'taimali'
+        ? 392
+        : locationId === 'beiyi'
+          ? 34
+          : locationId === 'suhua'
+            ? 168
+            : locationId === 'tw136'
+              ? 30
+              : locationId === 'tw7b'
+                ? 4
+                : locationId === 'wuling'
+                  ? 24
+                  : locationId === 'jiufen'
+                    ? 12
+                    : 1;
 
     const poleMat = new THREE.MeshStandardMaterial({ color: 0xb4bec8, metalness: 0.7, roughness: 0.35 });
     const poleGeo = new THREE.CylinderGeometry(0.055, 0.065, 2.7, 7);
@@ -568,8 +611,17 @@ export class RoadFurnitureSystem {
     const segs = road.segments;
     const hw = road.halfWidth;
     const clearH = 6.4; // 高於車頂與追尾鏡頭，鑽入明隧道視野寬闊絕不擋鏡頭
-    // 在非高架的山壁路段挑選 2 段建造 90~115m 明隧道
-    const targetFracs = locationId === 'taimali' ? [0.06, 0.72] : [0.38, 0.78];
+    // 在非高架的山壁路段挑選經典段建造 90~120m 防落石明隧道（蘇花清水斷崖特設 4 座連續經典明隧道！）
+    const targetFracs =
+      locationId === 'suhua'
+        ? [0.06, 0.175, 0.34, 0.56]
+        : locationId === 'taimali'
+          ? [0.06, 0.72]
+          : locationId === 'beiyi'
+            ? [0.54]
+            : locationId === 'tw136'
+              ? [0.46]
+              : [0.38, 0.78];
 
     const colGeo = new THREE.BoxGeometry(0.68, clearH, 0.68);
     const lampGeo = new THREE.BoxGeometry(0.95, 0.16, 0.35);
@@ -719,6 +771,46 @@ export class RoadFurnitureSystem {
       g.add(pole, rim, glass, glassB);
       this.group.add(g);
     }
+  }
+
+  /** 9. 台灣跑山彎道經典「雙黃線中線橘白反光防撞軟柱」（北宜財茂彎／台7乙 8.2K 追焦彎／136 髮夾彎靈魂設施） */
+  private buildCenterDelineators(road: RoadPath): void {
+    const postGeo = new THREE.CylinderGeometry(0.055, 0.075, 0.76, 8);
+    const bandGeo = new THREE.CylinderGeometry(0.061, 0.061, 0.14, 8);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    const bandMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    this.disposables.push(postGeo, bandGeo, postMat, bandMat);
+
+    const pts: Array<{ x: number; y: number; z: number }> = [];
+    const segs = road.segments;
+    for (let i = 2; i < segs.length - 2; i++) {
+      const prev = segs[i - 1];
+      const cur = segs[i];
+      if (cur.elevated) continue;
+      const curv = Math.abs(prev.ux * cur.uz - prev.uz * cur.ux);
+      if (curv > 0.032) {
+        pts.push({ x: cur.ax, y: cur.ay, z: cur.az });
+        pts.push({ x: (cur.ax + cur.bx) * 0.5, y: (cur.ay + cur.by) * 0.5, z: (cur.az + cur.bz) * 0.5 });
+      }
+    }
+    if (!pts.length) return;
+    const postInst = new THREE.InstancedMesh(postGeo, postMat, pts.length);
+    const bandInst = new THREE.InstancedMesh(bandGeo, bandMat, pts.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      dummy.position.set(p.x, p.y + 0.38, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = p.y + 0.56;
+      dummy.updateMatrix();
+      bandInst.setMatrixAt(i, dummy.matrix);
+    }
+    postInst.instanceMatrix.needsUpdate = true;
+    bandInst.instanceMatrix.needsUpdate = true;
+    this.group.add(postInst, bandInst);
   }
 
   /** 即時驅動台北十字路口紅綠燈週期切換（綠 7s → 黃 2s → 紅 7s） */

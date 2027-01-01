@@ -151,6 +151,8 @@ button.active {
   flex-direction: column;
   gap: 10px;
   padding-top: 10px;
+  max-height: 310px;
+  overflow-y: auto;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 

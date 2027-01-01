@@ -289,6 +289,18 @@ export class Game {
           this.cameraRig.reset();
         }
         break;
+      case 'beiyi':
+        this.startDrive('beiyi', 'supra', 'taimali_sunrise');
+        break;
+      case 'suhua':
+        this.startDrive('suhua', 'ferrari_296', 'taimali_sunrise');
+        break;
+      case 'tw136':
+        this.startDrive('tw136', 'civic_r', 'wuling_dusk');
+        break;
+      case 'tw7b':
+        this.startDrive('tw7b', 'gt3rs', 'wuling_dusk');
+        break;
       case 'wuling':
         this.startDrive('wuling', 'ferrari_296', 'wuling_dusk');
         break;

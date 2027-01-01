@@ -3,7 +3,17 @@ import { DEG2RAD, fbm2, ridge2, smoothstep, clamp } from '../../core/math.ts';
 import type { AtmosphereId } from '../presets.ts';
 import type { RiverDef } from '../riverPath.ts';
 
-export type LocationId = 'songshan' | 'wuling' | 'jiufen' | 'taimali';
+import { TOUGE_LOCATIONS } from './tougeDefs.ts';
+
+export type LocationId =
+  | 'songshan'
+  | 'beiyi'
+  | 'suhua'
+  | 'tw136'
+  | 'tw7b'
+  | 'wuling'
+  | 'jiufen'
+  | 'taimali';
 
 export interface RunwayDef {
   id: string;
@@ -137,6 +147,7 @@ function taimaliRawHeight(x: number, z: number): number {
 }
 
 export const LOCATIONS: Record<LocationId, LocationDef> = {
+  ...TOUGE_LOCATIONS,
   songshan: {
     id: 'songshan',
     name: '台北松山・信義都會',
@@ -455,7 +466,16 @@ export const LOCATIONS: Record<LocationId, LocationDef> = {
   }
 };
 
-export const LOCATION_ORDER: LocationId[] = ['songshan', 'wuling', 'jiufen', 'taimali'];
+export const LOCATION_ORDER: LocationId[] = [
+  'songshan',
+  'beiyi',
+  'suhua',
+  'tw136',
+  'tw7b',
+  'wuling',
+  'jiufen',
+  'taimali'
+];
 
 export function getLocationSafeFloor(def: LocationDef): number {
   return def.oceanLevel !== undefined ? def.oceanLevel + 0.5 : clamp(2400, 0, 4000);
