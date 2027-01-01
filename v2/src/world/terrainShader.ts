@@ -141,15 +141,28 @@ export function createTerrainMaterial(
           groundCol = mix(valley, meadow, meadowW);
           groundCol = mix(groundCol, colAlpineRock * (0.82 + 0.36 * nStrata), crestW * 0.74);
         } else if (uAlpineBase < 0.0) {
-          // 大台北都會盆地建成區：真實深灰瀝青街廓底板 + 55m 街區混凝土鋪裝肌理 + 鄰里綠地微斑，郊山自然過渡回蒼翠山林
+          // 大台北都會盆地建成區：有機不規則台灣都會航拍肌理（多尺度街廓屋頂色塊 + 公園綠斑 + 柔和街道紋理，徹底杜絕棋盤方格網）
           float cityBasin = (1.0 - smoothstep(11.0, 26.0, hAbs)) * smoothstep(0.8, 3.2, hAbs)
                           * (1.0 - smoothstep(5200.0, 7200.0, abs(vWPos.x)))
                           * (1.0 - smoothstep(4200.0, 5600.0, max(-vWPos.z - 2200.0, vWPos.z)));
-          vec2 blk = abs(fract(vWPos.xz / 56.0) - 0.5);
-          float alleyLine = 1.0 - smoothstep(0.035, 0.075, min(blk.x, blk.y));
-          vec3 urbanBase = mix(colUrbanBlock, colUrbanPave * 0.78, alleyLine);
-          urbanBase = mix(urbanBase, colUrbanPark, smoothstep(0.66, 0.82, nMid) * 0.38);
-          urbanBase *= 0.90 + 0.18 * nMicro;
+          vec2 jitterPos = vWPos.xz + vec2(nMacro - 0.5, nMid - 0.5) * 42.0;
+          vec2 cellId = floor(jitterPos / 78.0);
+          float cellRnd = tHash(cellId);
+          float cellRnd2 = tHash(cellId + vec2(17.3, 9.1));
+          // 模擬台灣都市屋頂與街廓的多樣低飽和暖灰／米白／淺鐵皮綠／暗瀝青色調
+          vec3 roofWarm = vec3(0.28, 0.265, 0.245);
+          vec3 roofCool = vec3(0.21, 0.225, 0.245);
+          vec3 roofTile = vec3(0.27, 0.23, 0.205);
+          vec3 blockTint = mix(roofCool, roofWarm, cellRnd);
+          blockTint = mix(blockTint, roofTile, smoothstep(0.65, 0.92, cellRnd2) * 0.45);
+
+          // 柔和淡出的細碎街巷紋理（高空遠處自動融合成真實都市航拍顆粒，絕不形成僵硬棋盤線）
+          vec2 fineUv = abs(fract(jitterPos / 39.0) - 0.5);
+          float softAlley = (1.0 - smoothstep(0.02, 0.08, min(fineUv.x, fineUv.y))) * (0.28 * detailBlend + 0.12);
+          vec3 urbanBase = mix(blockTint, colUrbanPave * 0.85, softAlley);
+          // 河濱與大安森林公園式自然綠斑
+          urbanBase = mix(urbanBase, colUrbanPark * 1.05, smoothstep(0.62, 0.78, nMid * 0.65 + nMacro * 0.35) * 0.52);
+          urbanBase *= 0.86 + 0.24 * nMicro + 0.08 * nFine;
 
           float forestW = smoothstep(22.0, 145.0, hSea);
           vec3 subHill = mix(colLowGrass * 0.92, colForest * 1.15, forestW);

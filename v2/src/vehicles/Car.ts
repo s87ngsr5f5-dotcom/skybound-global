@@ -634,6 +634,7 @@ export function assembleRealisticCar(rawGlb: THREE.Group, spec: CarSpec): Assemb
 
 export class CarVisual {
   readonly group = new THREE.Group();
+  readonly fxGroup = new THREE.Group();
   spec: CarSpec;
   private rig: AssembledCarRig | null = null;
   private currentTuning: CarTuning | null = null;
@@ -641,11 +642,23 @@ export class CarVisual {
   private readonly headSpotR: THREE.SpotLight;
   private readonly headTargetL = new THREE.Object3D();
   private readonly headTargetR = new THREE.Object3D();
+  private readonly nitroFlameL: THREE.Mesh;
+  private readonly nitroFlameR: THREE.Mesh;
+  private readonly smokeMesh: THREE.InstancedMesh;
+  private readonly smokePool: Array<{
+    x: number; y: number; z: number;
+    vx: number; vy: number; vz: number;
+    age: number; life: number; size: number;
+  }> = [];
+  private smokeCursor = 0;
+  private smokeSpawnAccum = 0;
+  private fxElapsed = 0;
   private loadSeq = 0;
 
   constructor(spec: CarSpec) {
     this.spec = spec;
     this.group.name = 'PlayerCar';
+    this.fxGroup.name = 'PlayerCarFX';
 
     // 真實左右雙車頭燈光束（照亮武嶺黃昏與九份雨夜濕柏油路面）
     this.headSpotL = new THREE.SpotLight(0xfff2d8, 0, 68, Math.PI * 0.21, 0.52, 1.3);
@@ -657,6 +670,46 @@ export class CarVisual {
     this.group.add(this.headSpotL, this.headSpotR, this.headTargetL, this.headTargetR);
     this.headSpotL.target = this.headTargetL;
     this.headSpotR.target = this.headTargetR;
+
+    // 雙排氣管氮氣藍金回火尾焰（Shift 增壓時高速閃爍噴射）
+    const flameGeo = new THREE.ConeGeometry(0.11, 0.92, 8);
+    flameGeo.rotateX(Math.PI * 0.5);
+    flameGeo.translate(0, 0, 0.46);
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.nitroFlameL = new THREE.Mesh(flameGeo, flameMat);
+    this.nitroFlameR = new THREE.Mesh(flameGeo, flameMat);
+    this.nitroFlameL.position.set(-0.46, 0.28, 2.15);
+    this.nitroFlameR.position.set(0.46, 0.28, 2.15);
+    this.nitroFlameL.visible = false;
+    this.nitroFlameR.visible = false;
+    this.group.add(this.nitroFlameL, this.nitroFlameR);
+
+    // 漂移雙後輪實時立體胎煙粒子池（36 顆零 GC 實例化柔霧球）
+    const smokeCount = 36;
+    const smokeGeo = new THREE.IcosahedronGeometry(0.48, 1);
+    const smokeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 1,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false
+    });
+    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, smokeCount);
+    this.smokeMesh.frustumCulled = false;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < smokeCount; i++) {
+      this.smokePool.push({ x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, age: 99, life: 1, size: 1 });
+      this.smokeMesh.setMatrixAt(i, zero);
+    }
+    this.smokeMesh.instanceMatrix.needsUpdate = true;
+    this.fxGroup.add(this.smokeMesh);
   }
 
   async loadSpec(spec: CarSpec, assets: AssetStore): Promise<void> {
@@ -706,7 +759,8 @@ export class CarVisual {
     });
   }
 
-  sync(st: CarState, lightsOn: boolean): void {
+  sync(st: CarState, lightsOn: boolean, dt = 1 / 60): void {
+    this.fxElapsed += dt;
     this.group.position.set(st.x, st.y, st.z);
     this.group.rotation.order = 'YXZ';
     this.group.rotation.set(st.pitch, -st.heading, -st.roll);
@@ -725,6 +779,67 @@ export class CarVisual {
         m.emissiveIntensity = st.braking ? 3.4 : lightsOn ? 1.85 : 0.55;
       }
     }
+
+    // 氮氣雙排氣管尾焰脈動
+    const halfLen = this.spec.targetLength * 0.48;
+    this.nitroFlameL.visible = st.boosting;
+    this.nitroFlameR.visible = st.boosting;
+    if (st.boosting) {
+      const flick = 0.85 + Math.sin(this.fxElapsed * 55) * 0.25 + Math.cos(this.fxElapsed * 91) * 0.12;
+      this.nitroFlameL.position.set(-0.44, 0.28, halfLen);
+      this.nitroFlameR.position.set(0.44, 0.28, halfLen);
+      this.nitroFlameL.scale.set(0.95, 0.95, flick * 1.25);
+      this.nitroFlameR.scale.set(0.95, 0.95, flick * 1.15);
+    }
+
+    // 漂移雙後輪實時胎煙生成與演進
+    if (st.drifting && st.driftIntensity > 0.08) {
+      this.smokeSpawnAccum += dt * (18 + st.driftIntensity * 28);
+      while (this.smokeSpawnAccum >= 1) {
+        this.smokeSpawnAccum -= 1;
+        for (const wIdx of [2, 3]) {
+          const w = st.wheels[wIdx];
+          const p = this.smokePool[this.smokeCursor];
+          this.smokeCursor = (this.smokeCursor + 1) % this.smokePool.length;
+          p.x = w.x + (Math.random() - 0.5) * 0.25;
+          p.y = w.y + 0.22;
+          p.z = w.z + (Math.random() - 0.5) * 0.25;
+          p.vx = (Math.random() - 0.5) * 1.6;
+          p.vy = 0.9 + Math.random() * 0.9;
+          p.vz = (Math.random() - 0.5) * 1.6;
+          p.age = 0;
+          p.life = 0.65 + Math.random() * 0.45;
+          p.size = 0.45 + st.driftIntensity * 0.45;
+        }
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+    let anySmoke = false;
+    for (let i = 0; i < this.smokePool.length; i++) {
+      const p = this.smokePool[i];
+      if (p.age < p.life) {
+        anySmoke = true;
+        p.age += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        const frac = p.age / p.life;
+        const s = p.size * (0.6 + frac * 2.1) * (1 - Math.max(0, (frac - 0.68) / 0.32));
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.scale.setScalar(Math.max(0, s));
+        dummy.rotation.set(frac * 2, frac * 3, 0);
+        dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, dummy.matrix);
+      } else if (p.y > -900) {
+        p.y = -999;
+        dummy.position.set(0, -999, 0);
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, dummy.matrix);
+      }
+    }
+    if (anySmoke || st.drifting) this.smokeMesh.instanceMatrix.needsUpdate = true;
 
     const beamPower = lightsOn ? 115 : 0;
     this.headSpotL.intensity = beamPower;

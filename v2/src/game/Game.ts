@@ -50,6 +50,7 @@ export class Game {
   private flightState: FlightState | null = null;
   private carState: CarState | null = null;
   private carTuning: CarTuning = { ...DEFAULT_CAR_TUNING };
+  private carPaintMap: Record<string, { paintHex: string | null; rimHex: string | null }> = {};
   private carAccum = 0;
   private headlightsManual: boolean | null = null;
   private lastTime = performance.now();
@@ -65,7 +66,8 @@ export class Game {
     this.carVisual = new CarVisual(getCarSpec('gt3rs'));
     this.aircraftVisual.group.visible = false;
     this.carVisual.group.visible = false;
-    this.renderer.scene.add(this.aircraftVisual.group, this.carVisual.group);
+    this.carVisual.fxGroup.visible = false;
+    this.renderer.scene.add(this.aircraftVisual.group, this.carVisual.group, this.carVisual.fxGroup);
 
     this.ui = new GameUI(
       uiRoot,
@@ -98,10 +100,22 @@ export class Game {
         },
         backToMenu: () => this.enterMenu(),
         updateCarTuning: (tuning) => {
+          const curCarId = this.ui.getSelectedCar();
+          this.carPaintMap[curCarId] = { paintHex: tuning.paintHex, rimHex: tuning.rimHex };
           this.carTuning = { ...tuning };
           this.carVisual.applyTuning(this.carTuning);
           try {
-            localStorage.setItem('skybound_v2_tuning', JSON.stringify(this.carTuning));
+            localStorage.setItem(
+              'skybound_v2_tuning_v2',
+              JSON.stringify({
+                abs: tuning.abs,
+                tcs: tuning.tcs,
+                driftAssist: tuning.driftAssist,
+                suspStiffness: tuning.suspStiffness,
+                rideHeightOffset: tuning.rideHeightOffset,
+                paints: this.carPaintMap
+              })
+            );
           } catch {
             // 忽略隱私模式存儲限制
           }
@@ -133,13 +147,22 @@ export class Game {
       this.input
     );
 
-    // 載入已保存的車輛改裝與電控設定
+    // 載入已保存的車輛改裝與分車獨立塗裝設定
     try {
-      const saved = localStorage.getItem('skybound_v2_tuning');
+      const saved = localStorage.getItem('skybound_v2_tuning_v2');
       if (saved) {
-        this.carTuning = { ...DEFAULT_CAR_TUNING, ...(JSON.parse(saved) as Partial<CarTuning>) };
-        this.ui.setCarTuning(this.carTuning);
-        this.carVisual.applyTuning(this.carTuning);
+        const parsed = JSON.parse(saved) as Partial<CarTuning> & {
+          paints?: Record<string, { paintHex: string | null; rimHex: string | null }>;
+        };
+        this.carPaintMap = parsed.paints ?? {};
+        this.carTuning = {
+          ...DEFAULT_CAR_TUNING,
+          abs: parsed.abs ?? DEFAULT_CAR_TUNING.abs,
+          tcs: parsed.tcs ?? DEFAULT_CAR_TUNING.tcs,
+          driftAssist: parsed.driftAssist ?? DEFAULT_CAR_TUNING.driftAssist,
+          suspStiffness: parsed.suspStiffness ?? DEFAULT_CAR_TUNING.suspStiffness,
+          rideHeightOffset: parsed.rideHeightOffset ?? DEFAULT_CAR_TUNING.rideHeightOffset
+        };
       }
     } catch {
       // 忽略異常快取
@@ -328,6 +351,7 @@ export class Game {
     const spec = getAircraftSpec(aircraftId);
     this.flightState = createFlightState(sp.spawnX, sp.spawnY, sp.spawnZ, sp.heading);
     this.carVisual.group.visible = false;
+    this.carVisual.fxGroup.visible = false;
     this.aircraftVisual.group.visible = true;
     void this.aircraftVisual.loadSpec(spec, this.assets);
     this.aircraftVisual.sync(this.flightState);
@@ -361,6 +385,8 @@ export class Game {
     this.carAccum = 0;
     this.aircraftVisual.group.visible = false;
     this.carVisual.group.visible = true;
+    this.carVisual.fxGroup.visible = true;
+    this.syncTuningForCar(carId);
     void this.carVisual.loadSpec(spec, this.assets);
     this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
 
@@ -378,6 +404,7 @@ export class Game {
     this.world.atmosphere.group.visible = false;
     this.aircraftVisual.group.visible = false;
     this.carVisual.group.visible = false;
+    this.carVisual.fxGroup.visible = false;
     this.studio.enter(this.renderer.scene, this.renderer.pmrem);
     this.renderer.setExposure(0.8);
     this.renderer.setBloom(0.03, 1.55);
@@ -408,9 +435,21 @@ export class Game {
     this.ui.setMode(this.mode, this.locationId, this.pureRoam);
   }
 
+  private syncTuningForCar(carId: string): void {
+    const paint = this.carPaintMap[carId] ?? { paintHex: null, rimHex: null };
+    this.carTuning = {
+      ...this.carTuning,
+      paintHex: paint.paintHex,
+      rimHex: paint.rimHex
+    };
+    this.ui.setCarTuning(this.carTuning);
+    this.carVisual.applyTuning(this.carTuning);
+  }
+
   /** 遊玩中無縫秒換座駕或機型（保留當前位置、朝向與速度，無需退回選單） */
   hotSwapVehicle(kind: 'car' | 'aircraft', id: string): void {
     if (kind === 'car' && this.mode === 'drive') {
+      this.syncTuningForCar(id);
       void this.carVisual.loadSpec(getCarSpec(id), this.assets);
     } else if (kind === 'aircraft' && this.mode === 'flight') {
       void this.aircraftVisual.loadSpec(getAircraftSpec(id), this.assets);
@@ -435,6 +474,7 @@ export class Game {
       this.flightState.speed = 32;
       this.flightState.agl = 48;
       this.carVisual.group.visible = false;
+      this.carVisual.fxGroup.visible = false;
       this.aircraftVisual.group.visible = true;
       void this.aircraftVisual.loadSpec(spec, this.assets);
       this.aircraftVisual.sync(this.flightState);
@@ -465,6 +505,8 @@ export class Game {
       this.carState.speed = 18;
       this.aircraftVisual.group.visible = false;
       this.carVisual.group.visible = true;
+      this.carVisual.fxGroup.visible = true;
+      this.syncTuningForCar(spec.id);
       void this.carVisual.loadSpec(spec, this.assets);
       this.carVisual.sync(this.carState, this.world.atmosphere.getPreset().carLights);
       this.cameraRig.mode = 'chase';
@@ -589,7 +631,7 @@ export class Game {
       this.input.rumble(this.carState.rumbleStrength);
 
       const lightsOn = this.headlightsManual ?? this.world.atmosphere.getPreset().carLights;
-      this.carVisual.sync(this.carState, lightsOn);
+      this.carVisual.sync(this.carState, lightsOn, dt);
       this.cameraRig.updateCar(
         this.renderer.camera,
         this.carState,

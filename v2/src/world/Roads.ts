@@ -106,6 +106,8 @@ export class RoadSystem {
     roughnessMap: THREE.CanvasTexture;
   };
   private hwCars: THREE.InstancedMesh | null = null;
+  private hwGlass: THREE.InstancedMesh | null = null;
+  private hwWheels: THREE.InstancedMesh | null = null;
   private hwHeads: THREE.InstancedMesh | null = null;
   private hwTails: THREE.InstancedMesh | null = null;
   private readonly hwAgents: Array<{ s: number; speed: number; dir: 1 | -1; lane: number }> = [];
@@ -165,10 +167,13 @@ export class RoadSystem {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            if (uPuddleWetness > 0.05) {
-             float pn = roadNoise(vRoadWorldPos.xz * 0.065) * 0.65 + roadNoise(vRoadWorldPos.xz * 0.19) * 0.35;
-             float puddle = smoothstep(0.58 - uPuddleWetness * 0.24, 0.72 - uPuddleWetness * 0.16, pn) * uPuddleWetness;
-             roughnessFactor = mix(roughnessFactor, 0.04, puddle * 0.92);
-             diffuseColor.rgb *= mix(1.0, 0.62, puddle);
+             float pn = roadNoise(vRoadWorldPos.xz * 0.055) * 0.62 + roadNoise(vRoadWorldPos.xz * 0.17) * 0.38;
+             float puddle = smoothstep(0.56 - uPuddleWetness * 0.24, 0.70 - uPuddleWetness * 0.18, pn) * uPuddleWetness;
+             roughnessFactor = mix(roughnessFactor, 0.03, puddle * 0.96);
+             diffuseColor.rgb *= mix(1.0, 0.52, puddle);
+             // 濕潤水窪微弱倒映路燈／紅燈籠暖光與天色波光（讓雨夜路面真實反光）
+             float glint = roadNoise(vRoadWorldPos.xz * 0.34) * puddle;
+             diffuseColor.rgb += vec3(0.14, 0.085, 0.055) * glint * smoothstep(0.45, 0.95, uPuddleWetness);
            }`
         );
     };
@@ -576,19 +581,27 @@ export class RoadSystem {
 
     this.initHighwayTraffic();
 
-    // 跨海高架橋墩
+    // 跨海高架橋墩 + 頂部混凝土承重蓋梁橫梁（Pier Cap）
     const dummyPier = new THREE.Object3D();
     const pierGeo = new THREE.CylinderGeometry(1.15, 1.45, 1, 12);
-    this.disposables.push(pierGeo);
+    const capGeo = new THREE.BoxGeometry(hw * 1.92, 1.45, 2.6);
+    this.disposables.push(pierGeo, capGeo);
     const pierPositions: { x: number; topY: number; botY: number; z: number }[] = [];
+    const capPositions: { x: number; y: number; z: number; yaw: number }[] = [];
     for (let i = 0; i < segs.length; i += 3) {
       const s = segs[i];
       if (!s.elevated) continue;
+      capPositions.push({
+        x: s.ax,
+        y: s.ay - 1.55,
+        z: s.az,
+        yaw: Math.atan2(s.ux, s.uz)
+      });
       for (const side of [-1, 1]) {
         const px = s.ax + s.nx * side * (hw * 0.56);
         const pz = s.az + s.nz * side * (hw * 0.56);
         const botY = Math.min(hf.sample(px, pz) - 4, -8);
-        pierPositions.push({ x: px, topY: s.ay - 1.5, botY, z: pz });
+        pierPositions.push({ x: px, topY: s.ay - 1.9, botY, z: pz });
       }
     }
     if (pierPositions.length) {
@@ -607,56 +620,87 @@ export class RoadSystem {
       piers.receiveShadow = true;
       this.group.add(piers);
     }
+    if (capPositions.length) {
+      const caps = new THREE.InstancedMesh(capGeo, bridgeMat, capPositions.length);
+      for (let i = 0; i < capPositions.length; i++) {
+        const c = capPositions[i];
+        dummyPier.position.set(c.x, c.y, c.z);
+        dummyPier.rotation.set(0, c.yaw, 0);
+        dummyPier.scale.set(1, 1, 1);
+        dummyPier.updateMatrix();
+        caps.setMatrixAt(i, dummyPier.matrix);
+      }
+      caps.instanceMatrix.needsUpdate = true;
+      caps.receiveShadow = true;
+      this.group.add(caps);
+    }
   }
 
-  /** 全線閉合環道雙向動態流線轎車／小黃車流（讓 15~20km 山海與都會環線處處充滿鮮活生機） */
+  /** 全線閉合環道雙向立體轎車車流（獨立金屬車身、深色反光玻璃座艙、四顆黑輪與前後雙燈） */
   private initHighwayTraffic(): void {
     if (this.road.totalLength < 600) return;
     const count = Math.min(44, Math.max(18, Math.round(this.road.totalLength / 450)));
-    const pos: number[] = [];
-    const nor: number[] = [];
-    const q = (
-      ax: number, ay: number, az: number,
-      bx: number, by: number, bz: number,
-      cx: number, cy: number, cz: number,
-      dx: number, dy: number, dz: number
-    ) => {
-      const ux = bx - ax, uy = by - ay, uz = bz - az;
-      const vx = cx - ax, vy = cy - ay, vz = cz - az;
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      nx /= nl; ny /= nl; nz /= nl;
-      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
-      for (let k = 0; k < 6; k++) nor.push(nx, ny, nz);
-    };
-    const hull = (wB: number, wT: number, y0: number, y1: number, zF0: number, zF1: number, zR0: number, zR1: number) => {
-      const xB = wB * 0.5, xT = wT * 0.5;
-      q(-xT, y1, zR1, xT, y1, zR1, xT, y1, zF1, -xT, y1, zF1);
-      q(-xB, y0, zF0, xB, y0, zF0, xB, y0, zR0, -xB, y0, zR0);
-      q(-xB, y0, zF0, -xT, y1, zF1, xT, y1, zF1, xB, y0, zF0);
-      q(xB, y0, zR0, xT, y1, zR1, -xT, y1, zR1, -xB, y0, zR0);
-      q(xB, y0, zF0, xT, y1, zF1, xT, y1, zR1, xB, y0, zR0);
-      q(-xB, y0, zR0, -xT, y1, zR1, -xT, y1, zF1, -xB, y0, zF0);
-    };
-    hull(1.8, 1.76, 0.24, 0.78, 2.2, 2.1, -2.2, -2.14);
-    hull(1.62, 1.36, 0.78, 1.28, 0.9, 0.34, -1.24, -0.76);
-    const carGeo = new THREE.BufferGeometry();
-    carGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    carGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
 
-    const carMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.18, metalness: 0.45, clearcoat: 0.92 });
-    const lampGeo = new THREE.BoxGeometry(1.42, 0.2, 0.14);
-    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff3c8 });
+    // 合併標準雙層車身（下盤引擎蓋／行李箱 + 上車頂）
+    const mergeBoxes = (boxes: Array<[number, number, number, number, number, number]>): THREE.BufferGeometry => {
+      const pos: number[] = [];
+      const nor: number[] = [];
+      for (const [w, h, d, ox, oy, oz] of boxes) {
+        const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+        g.translate(ox, oy, oz);
+        const p = g.attributes.position.array as Float32Array;
+        const n = g.attributes.normal.array as Float32Array;
+        for (let i = 0; i < p.length; i++) {
+          pos.push(p[i]);
+          nor.push(n[i]);
+        }
+        g.dispose();
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      return out;
+    };
+
+    const carGeo = mergeBoxes([
+      [1.82, 0.56, 4.35, 0, 0.56, 0], // 主車身腰線
+      [1.48, 0.44, 2.05, 0, 1.04, -0.18] // 上層車頂
+    ]);
+    const glassGeo = mergeBoxes([
+      [1.54, 0.36, 1.82, 0, 1.02, -0.16], // 側窗帶
+      [1.42, 0.36, 2.18, 0, 1.01, -0.16] // 前後擋風玻璃
+    ]);
+    const wheelGeo = mergeBoxes([
+      [0.24, 0.62, 0.62, -0.88, 0.32, 1.32],
+      [0.24, 0.62, 0.62, 0.88, 0.32, 1.32],
+      [0.24, 0.62, 0.62, -0.88, 0.32, -1.32],
+      [0.24, 0.62, 0.62, 0.88, 0.32, -1.32]
+    ]);
+    const headGeo = mergeBoxes([
+      [0.36, 0.16, 0.08, -0.62, 0.64, 2.19],
+      [0.36, 0.16, 0.08, 0.62, 0.64, 2.19]
+    ]);
+    const tailGeo = mergeBoxes([
+      [0.44, 0.15, 0.08, -0.58, 0.68, -2.19],
+      [0.44, 0.15, 0.08, 0.58, 0.68, -2.19]
+    ]);
+
+    const carMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x111926, roughness: 0.12, metalness: 0.65 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.85, metalness: 0.1 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2824 });
 
     this.hwCars = new THREE.InstancedMesh(carGeo, carMat, count);
-    this.hwHeads = new THREE.InstancedMesh(lampGeo, headMat, count);
-    this.hwTails = new THREE.InstancedMesh(lampGeo, tailMat, count);
-    this.hwCars.frustumCulled = false;
-    this.hwHeads.frustumCulled = false;
-    this.hwTails.frustumCulled = false;
+    this.hwGlass = new THREE.InstancedMesh(glassGeo, glassMat, count);
+    this.hwWheels = new THREE.InstancedMesh(wheelGeo, wheelMat, count);
+    this.hwHeads = new THREE.InstancedMesh(headGeo, headMat, count);
+    this.hwTails = new THREE.InstancedMesh(tailGeo, tailMat, count);
+    for (const m of [this.hwCars, this.hwGlass, this.hwWheels, this.hwHeads, this.hwTails]) {
+      m.frustumCulled = false;
+    }
 
-    const colors = [0xf5b800, 0xf1f5f9, 0x334155, 0xdc2626, 0x1d4ed8, 0xcbd5e1, 0xf5b800];
+    const colors = [0xe8b008, 0xd8dee9, 0x3b4758, 0xb91c1c, 0x1e40af, 0x94a3b8, 0x2f3742];
     const col = new THREE.Color();
     const isWide = this.road.halfWidth >= 7.5;
     for (let i = 0; i < count; i++) {
@@ -665,7 +709,6 @@ export class RoadSystem {
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const lane = isWide ? (i % 4 < 2 ? 2.4 : 5.4) : Math.min(2.45, this.road.halfWidth * 0.46);
       this.hwAgents.push({
-        // 避開玩家初始出生點前後 120m
         s: ((i + 0.5) / count) * this.road.totalLength,
         speed: (isWide ? 15 : 13) + (i % 5) * 1.9,
         dir,
@@ -673,20 +716,19 @@ export class RoadSystem {
       });
     }
     if (this.hwCars.instanceColor) this.hwCars.instanceColor.needsUpdate = true;
-    this.group.add(this.hwCars, this.hwHeads, this.hwTails);
-    this.disposables.push(carGeo, carMat, lampGeo, headMat, tailMat);
+    this.group.add(this.hwCars, this.hwGlass, this.hwWheels, this.hwHeads, this.hwTails);
+    this.disposables.push(carGeo, glassGeo, wheelGeo, headGeo, tailGeo, carMat, glassMat, wheelMat, headMat, tailMat);
     this.update(0);
   }
 
   update(dt: number): void {
-    if (!this.hwCars || !this.hwHeads || !this.hwTails) return;
+    if (!this.hwCars || !this.hwGlass || !this.hwWheels || !this.hwHeads || !this.hwTails) return;
     const total = this.road.totalLength;
     const dummy = new THREE.Object3D();
     for (let i = 0; i < this.hwAgents.length; i++) {
       const ag = this.hwAgents[i];
       ag.s = (((ag.s + ag.dir * ag.speed * dt) % total) + total) % total;
       const p = this.road.pointAt(ag.s);
-      // heading: 0 = -Z, PI/2 = +X -> 前進向量 (sin(h), -cos(h))，右法線 (cos(h), sin(h))
       const fx = Math.sin(p.heading) * ag.dir;
       const fz = -Math.cos(p.heading) * ag.dir;
       const rx = Math.cos(p.heading) * ag.dir;
@@ -695,20 +737,18 @@ export class RoadSystem {
       const cz = p.z + rz * ag.lane;
       const yaw = Math.atan2(fx, fz);
 
-      dummy.position.set(cx, p.y + 0.02, cz);
+      dummy.position.set(cx, p.y + 0.01, cz);
       dummy.rotation.set(0, yaw, 0);
       dummy.updateMatrix();
       this.hwCars.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(cx + fx * 2.18, p.y + 0.62, cz + fz * 2.18);
-      dummy.updateMatrix();
+      this.hwGlass.setMatrixAt(i, dummy.matrix);
+      this.hwWheels.setMatrixAt(i, dummy.matrix);
       this.hwHeads.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(cx - fx * 2.18, p.y + 0.68, cz - fz * 2.18);
-      dummy.updateMatrix();
       this.hwTails.setMatrixAt(i, dummy.matrix);
     }
     this.hwCars.instanceMatrix.needsUpdate = true;
+    this.hwGlass.instanceMatrix.needsUpdate = true;
+    this.hwWheels.instanceMatrix.needsUpdate = true;
     this.hwHeads.instanceMatrix.needsUpdate = true;
     this.hwTails.instanceMatrix.needsUpdate = true;
   }

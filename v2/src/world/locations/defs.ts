@@ -116,23 +116,23 @@ function jiufenRawHeight(x: number, z: number): number {
   return Math.max(-20, mountain + spurs + hills + seaFloor) + islet;
 }
 
-/** 台東太麻里—多良—金崙山海大環線（17.2km 閉合環島級公路：東側太平洋雙跨海大橋 + 西側海岸山脈翠綠縱谷） */
+/** 台東太麻里—多良—金崙山海大環線（17.2km 閉合環島級公路：東側太平洋雙跨海大橋 + 西側柔和階地與海岸山脈翠綠縱谷） */
 function taimaliRawHeight(x: number, z: number): number {
-  const shoreX = 65 + Math.sin(z * 0.0011) * 75 + Math.sin(z * 0.0027 + 0.8) * 38;
-  const landMask = smoothstep(shoreX + 65, shoreX - 190, x);
-  // 西側海岸山脈緩升至 ~340m 後於 x ≈ -1250 形成翠綠半山腰縱谷台地，再往西拔起中央山脈高山背幕
-  const midSlope = smoothstep(shoreX, shoreX - 950, x) * 245;
-  const highBack = Math.pow(smoothstep(shoreX - 1550, shoreX - 4600, x), 1.3) * 640;
-  const ridge = ridge2(x * 0.00062 - 3, z * 0.00062 + 2, 4) * 185 * landMask;
-  const coastalPlain = landMask * 9;
-  const detail = fbm2(x * 0.003, z * 0.003, 3) * 15 * landMask;
+  const shoreX = 95 + Math.sin(z * 0.0011) * 72 + Math.sin(z * 0.0027 + 0.8) * 34;
+  // 放寬濱海沙灘與緩升階地過渡帶（杜絕高架橋旁出現垂直拉伸灰黑懸崖牆）
+  const landMask = smoothstep(shoreX + 120, shoreX - 310, x);
+  const terraceSlope = smoothstep(shoreX - 40, shoreX - 1150, x) * 195;
+  const highBack = Math.pow(smoothstep(shoreX - 1450, shoreX - 4800, x), 1.35) * 620;
+  const ridge = ridge2(x * 0.00058 - 3, z * 0.00058 + 2, 4) * 145 * smoothstep(shoreX - 180, shoreX - 850, x);
+  const coastalPlain = landMask * 7.5;
+  const detail = fbm2(x * 0.0028, z * 0.0028, 3) * 12 * landMask;
   const islandDist = Math.hypot(x - 5200, z - 600);
   const island = Math.exp(-(islandDist * islandDist) / (760 * 760)) * 290;
-  // 兩處天然海灣（對應多良跨海大橋 z≈760 與金崙跨海大橋 z≈3250）
-  const bay1 = Math.exp(-Math.pow((z - 760) / 360, 2)) * smoothstep(shoreX - 240, shoreX + 20, x);
-  const bay2 = Math.exp(-Math.pow((z - 3250) / 420, 2)) * smoothstep(shoreX - 260, shoreX + 20, x);
+  // 兩處開闊柔和天然海灣（對應多良跨海大橋 z≈760 與金崙跨海大橋 z≈3250）
+  const bay1 = Math.exp(-Math.pow((z - 760) / 520, 2)) * smoothstep(shoreX - 420, shoreX + 60, x);
+  const bay2 = Math.exp(-Math.pow((z - 3250) / 560, 2)) * smoothstep(shoreX - 440, shoreX + 60, x);
   const bayCarve = clamp(bay1 + bay2, 0, 1);
-  const h = (coastalPlain + midSlope + highBack + ridge + detail) * (1 - bayCarve * 0.9) - 12 * (1 - landMask) - bayCarve * 11;
+  const h = (coastalPlain + terraceSlope + highBack + ridge + detail) * (1 - bayCarve * 0.86) - 10 * (1 - landMask) - bayCarve * 8.5;
   return h + island;
 }
 
