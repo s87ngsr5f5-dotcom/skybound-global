@@ -10,6 +10,8 @@ export class SoundEngine {
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private tireFilter: BiquadFilterNode | null = null;
+  private tireGain: GainNode | null = null;
   private muted = false;
   private volume = 0.7;
 
@@ -86,6 +88,23 @@ export class SoundEngine {
     rainGain.connect(master);
     rainSrc.start();
     this.rainGain = rainGain;
+
+    // 漂移輪胎嘯叫聲道（窄帶高 Q 濾波白噪聲）
+    const tireSrc = ctx.createBufferSource();
+    tireSrc.buffer = buf;
+    tireSrc.loop = true;
+    const tireFilter = ctx.createBiquadFilter();
+    tireFilter.type = 'bandpass';
+    tireFilter.frequency.value = 1380;
+    tireFilter.Q.value = 6.5;
+    const tireGain = ctx.createGain();
+    tireGain.gain.value = 0;
+    tireSrc.connect(tireFilter);
+    tireFilter.connect(tireGain);
+    tireGain.connect(master);
+    tireSrc.start();
+    this.tireFilter = tireFilter;
+    this.tireGain = tireGain;
   }
 
   setVolume(v: number): void {
@@ -110,6 +129,7 @@ export class SoundEngine {
     speedMs: number;
     rpmRatio: number;
     rain: number;
+    driftIntensity?: number;
   }): void {
     if (!this.ctx || !this.engineOsc || !this.engineSub || !this.engineGain || !this.windGain || !this.windFilter || !this.rainGain) {
       return;
@@ -119,6 +139,7 @@ export class SoundEngine {
       this.engineGain.gain.setTargetAtTime(0, t, 0.25);
       this.windGain.gain.setTargetAtTime(0.015, t, 0.3);
       this.rainGain.gain.setTargetAtTime(params.rain * 0.06, t, 0.3);
+      this.tireGain?.gain.setTargetAtTime(0, t, 0.12);
       return;
     }
     if (params.mode === 'flight') {
@@ -129,6 +150,7 @@ export class SoundEngine {
       const air = clamp(params.speedMs / 160, 0, 1);
       this.windFilter.frequency.setTargetAtTime(360 + air * 920, t, 0.15);
       this.windGain.gain.setTargetAtTime(0.03 + air * 0.12, t, 0.15);
+      this.tireGain?.gain.setTargetAtTime(0, t, 0.12);
     } else {
       const r = clamp(params.rpmRatio, 0, 1);
       const f = 46 + r * 145;
@@ -138,6 +160,11 @@ export class SoundEngine {
       const spd = clamp(params.speedMs / 60, 0, 1);
       this.windFilter.frequency.setTargetAtTime(420 + spd * 640, t, 0.15);
       this.windGain.gain.setTargetAtTime(0.012 + spd * 0.08, t, 0.12);
+      const drift = clamp(params.driftIntensity ?? 0, 0, 1);
+      if (this.tireFilter && this.tireGain) {
+        this.tireFilter.frequency.setTargetAtTime(1180 + drift * 540, t, 0.08);
+        this.tireGain.gain.setTargetAtTime(drift > 0.08 ? drift * 0.095 : 0, t, 0.07);
+      }
     }
     this.rainGain.gain.setTargetAtTime(params.rain * 0.08, t, 0.25);
   }

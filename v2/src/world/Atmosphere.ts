@@ -29,6 +29,15 @@ export class AtmosphereSystem {
   private readonly sunOrb: THREE.Sprite;
   private readonly moon: THREE.Sprite;
   private readonly cloudSea: THREE.Mesh;
+  private readonly volClouds: THREE.Mesh;
+  private readonly volCloudUniforms: {
+    uTime: { value: number };
+    uSunDir: { value: THREE.Vector3 };
+    uCoverage: { value: number };
+    uLightColor: { value: THREE.Color };
+    uShadowColor: { value: THREE.Color };
+    uOpacity: { value: number };
+  };
   private readonly rainLines: THREE.LineSegments;
   private readonly rainPositions: Float32Array;
   private readonly skyLanterns: THREE.InstancedMesh;
@@ -83,6 +92,97 @@ export class AtmosphereSystem {
     this.sunOrb.scale.set(1650, 1650, 1);
     this.group.add(this.sunOrb);
     this.disposables.push(sunTex, sunOrbMat);
+
+    // 1c. 高空體積感多層光影雲穹（FBM 視差厚雲 + 太陽前向 Mie 銀邊高光 + 隨風演化）
+    this.volCloudUniforms = {
+      uTime: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.35, 0.5).normalize() },
+      uCoverage: { value: 0.45 },
+      uLightColor: { value: new THREE.Color(0xfff1d6) },
+      uShadowColor: { value: new THREE.Color(0x52647e) },
+      uOpacity: { value: 0.82 }
+    };
+    const volGeo = new THREE.SphereGeometry(18500, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.48);
+    const volMat = new THREE.ShaderMaterial({
+      uniforms: this.volCloudUniforms,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      side: THREE.BackSide,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform float uCoverage;
+        uniform vec3 uLightColor;
+        uniform vec3 uShadowColor;
+        uniform float uOpacity;
+        varying vec3 vDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.52;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            v += a * vnoise(p);
+            p = rot * p * 2.04 + vec2(1.7, 9.2);
+            a *= 0.5;
+          }
+          return v;
+        }
+        void main() {
+          vec3 dir = normalize(vDir);
+          float elev = dir.y;
+          if (elev < 0.03) discard;
+          // 投影到平緩曲率雲底高度平面
+          vec2 uv = dir.xz / (elev + 0.19) * 1.45;
+          vec2 drift = vec2(uTime * 0.014, uTime * 0.008);
+          float base = fbm(uv + drift);
+          float detail = fbm(uv * 2.3 - drift * 1.4);
+          float density = smoothstep(0.64 - uCoverage * 0.34, 0.90 - uCoverage * 0.18, base * 0.72 + detail * 0.28);
+          if (density < 0.01) discard;
+
+          // 向太陽方向位移取樣模擬雲層自陰影與體積厚度
+          vec2 sunStep = uSunDir.xz / max(0.25, uSunDir.y + 0.28) * 0.18;
+          float occ = fbm(uv + drift + sunStep);
+          float lit = clamp(1.0 - smoothstep(0.35, 0.82, occ) * 0.75 + (1.0 - density) * 0.25, 0.15, 1.0);
+
+          // 太陽前向 Mie 銀邊高光（柔化避免爆白）
+          float sunDot = max(0.0, dot(dir, normalize(uSunDir)));
+          float silver = pow(sunDot, 12.0) * (1.0 - density * 0.55) * 0.55;
+
+          vec3 col = mix(uShadowColor, uLightColor, lit) + uLightColor * silver;
+          float horizonFade = smoothstep(0.03, 0.22, elev);
+          float alpha = density * horizonFade * uOpacity;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    this.volClouds = new THREE.Mesh(volGeo, volMat);
+    this.volClouds.renderOrder = -2;
+    this.group.add(this.volClouds);
+    this.disposables.push(volGeo, volMat);
 
     // 2. 主光源（太陽／月光）與柔和陰影
     this.sun = new THREE.DirectionalLight(0xffffff, 2.8);
@@ -310,6 +410,17 @@ export class AtmosphereSystem {
 
     this.skyLanterns.visible = preset.skyLanterns;
 
+    // 同步高空體積感雲層色調與太陽方向
+    this.volCloudUniforms.uSunDir.value.copy(this.sunDir);
+    this.volCloudUniforms.uCoverage.value = preset.cloudCoverage;
+    this.volCloudUniforms.uLightColor.value.setHex(
+      preset.sunElevationDeg < 0 ? 0x6b84a8 : preset.sunColor
+    );
+    this.volCloudUniforms.uShadowColor.value.setHex(
+      preset.sunElevationDeg < 0 ? 0x162236 : preset.fogColor
+    );
+    this.volCloudUniforms.uOpacity.value = preset.sunElevationDeg < 0 ? 0.55 : 0.78;
+
     // 烘焙乾淨的天空 PMREM 環境貼圖，讓車漆、玻璃與濕柏油產生真實天空倒影
     const envScene = new THREE.Scene();
     const envSky = new Sky();
@@ -346,6 +457,8 @@ export class AtmosphereSystem {
     this.elapsed += dt;
     this.sky.position.set(focusX, focusY * 0.2, focusZ);
     this.sky.material.uniforms['time'].value = this.elapsed * 0.25;
+    this.volClouds.position.set(focusX, focusY * 0.15, focusZ);
+    this.volCloudUniforms.uTime.value = this.elapsed;
 
     // 陰影相機跟隨主體並對齊 texel，避免陰影邊緣閃爍
     const snap = 1.5;

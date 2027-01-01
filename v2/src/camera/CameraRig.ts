@@ -116,12 +116,14 @@ export class CameraRig {
   ): void {
     this.elapsed += dt;
     const { fx, fz, rx, rz } = headingForward(st.heading);
-    const speedFov = 54 + Math.min(14, Math.abs(st.speed) * 0.22);
+    const speedRatio = Math.min(1, Math.abs(st.speed) / 72);
+    const nitroFov = st.boosting ? 7.5 : 0;
+    const speedFov = 54 + speedRatio * 15.5 + nitroFov;
 
     if (this.mode === 'cockpit') {
       cam.position.set(st.x + fx * 0.28 + rx * 0.0, st.y + 1.18, st.z + fz * 0.28);
       cam.lookAt(st.x + fx * 45, st.y + 1.05 + Math.sin(st.pitch) * 45, st.z + fz * 45);
-      cam.fov = damp(cam.fov, 64, 5, dt);
+      cam.fov = damp(cam.fov, 64 + nitroFov * 0.5, 5, dt);
       cam.updateProjectionMatrix();
       return;
     }
@@ -138,10 +140,23 @@ export class CameraRig {
       this.targetPos.set(st.x - fx * 5.2 + rx * 1.9, st.y + 0.92, st.z - fz * 5.2 + rz * 1.9);
       this.targetLook.set(st.x + fx * 14, st.y + 0.72, st.z + fz * 14);
     } else {
-      // 經典路境追尾視角：清晰展現完整車尾貫穿燈條、輪胎貼地與前方山海公路
-      const dist = 6.9 + Math.min(1.6, Math.abs(st.speed) * 0.025);
-      this.targetPos.set(st.x - fx * dist - rx * st.latG * 0.45, st.y + 2.45, st.z - fz * dist - rz * st.latG * 0.45);
-      this.targetLook.set(st.x + fx * 10, st.y + 1.05, st.z + fz * 10);
+      // 地平線級電影追尾運鏡：高速動態拉遠、漂移時順著速度矢量甩尾展現性感車側、高速微震臨場感
+      const driftSwing = Math.max(-1.85, Math.min(1.85, st.slipAngle * 4.2));
+      const dist = 6.7 + speedRatio * 1.9 + (st.boosting ? 0.65 : 0);
+      const shakeAmp = speedRatio > 0.55 ? (speedRatio - 0.55) * 0.055 + (st.boosting ? 0.035 : 0) : 0;
+      const shakeX = Math.sin(this.elapsed * 37) * shakeAmp;
+      const shakeY = Math.cos(this.elapsed * 43) * shakeAmp * 0.6;
+      const lateralShift = -st.latG * 0.42 - driftSwing;
+      this.targetPos.set(
+        st.x - fx * dist + rx * lateralShift + shakeX,
+        st.y + 2.38 - speedRatio * 0.14 + shakeY,
+        st.z - fz * dist + rz * lateralShift
+      );
+      this.targetLook.set(
+        st.x + fx * (10 + speedRatio * 4) - rx * driftSwing * 0.45,
+        st.y + 1.02,
+        st.z + fz * (10 + speedRatio * 4) - rz * driftSwing * 0.45
+      );
     }
 
     const floor = groundAt(this.targetPos.x, this.targetPos.z) + 0.75;

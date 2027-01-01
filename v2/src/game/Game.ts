@@ -2,13 +2,21 @@
 import { EngineRenderer } from '../engine/Renderer.ts';
 import { AssetStore } from '../engine/Assets.ts';
 import { SoundEngine } from '../engine/Audio.ts';
+import { HorizonRadio } from '../engine/Radio.ts';
 import { World } from '../world/World.ts';
 import { StudioShowroom } from '../world/Studio.ts';
 import { ATMOSPHERE_ORDER, type AtmosphereId } from '../world/presets.ts';
 import type { LocationId } from '../world/locations/defs.ts';
 import { getAircraftSpec, getCarSpec } from '../vehicles/catalog.ts';
 import { createFlightState, stepFlight, type FlightState } from '../vehicles/FlightModel.ts';
-import { CAR_FIXED_DT, createCarState, stepCar, type CarState } from '../vehicles/CarModel.ts';
+import {
+  CAR_FIXED_DT,
+  createCarState,
+  DEFAULT_CAR_TUNING,
+  stepCar,
+  type CarState,
+  type CarTuning
+} from '../vehicles/CarModel.ts';
 import { AircraftVisual } from '../vehicles/Aircraft.ts';
 import { CarVisual } from '../vehicles/Car.ts';
 import { CameraRig } from '../camera/CameraRig.ts';
@@ -25,6 +33,7 @@ export class Game {
   readonly renderer: EngineRenderer;
   readonly assets = new AssetStore();
   readonly audio = new SoundEngine();
+  readonly radio = new HorizonRadio();
   readonly world: World;
   readonly studio: StudioShowroom;
   readonly cameraRig = new CameraRig();
@@ -40,6 +49,7 @@ export class Game {
 
   private flightState: FlightState | null = null;
   private carState: CarState | null = null;
+  private carTuning: CarTuning = { ...DEFAULT_CAR_TUNING };
   private carAccum = 0;
   private headlightsManual: boolean | null = null;
   private lastTime = performance.now();
@@ -83,12 +93,57 @@ export class Game {
           this.audio.unlock();
           const next = !this.audio.isMuted();
           this.audio.setMuted(next);
+          this.radio.setMuted(next);
           return next;
         },
-        backToMenu: () => this.enterMenu()
+        backToMenu: () => this.enterMenu(),
+        updateCarTuning: (tuning) => {
+          this.carTuning = { ...tuning };
+          this.carVisual.applyTuning(this.carTuning);
+          try {
+            localStorage.setItem('skybound_v2_tuning', JSON.stringify(this.carTuning));
+          } catch {
+            // 忽略隱私模式存儲限制
+          }
+        },
+        toggleGuideLine: () => {
+          if (!this.world.horizon) return false;
+          this.world.horizon.guideEnabled = !this.world.horizon.guideEnabled;
+          return this.world.horizon.guideEnabled;
+        },
+        toggleCheckpointRace: () => {
+          if (!this.world.horizon || !this.carState) return false;
+          const started = this.world.horizon.toggleCheckpointRace(this.carState.x, this.carState.z);
+          if (started) {
+            this.ui.showHorizonBanner({
+              kind: 'checkpoint',
+              title: '環線檢查點計時賽開始！',
+              value: '12 CHECKPOINTS',
+              stars: 0,
+              subtitle: '跟隨地面發光 GPS 導航線全速衝刺'
+            });
+          }
+          return started;
+        },
+        cycleRadio: () => {
+          this.audio.unlock();
+          return this.radio.cycle();
+        }
       },
       this.input
     );
+
+    // 載入已保存的車輛改裝與電控設定
+    try {
+      const saved = localStorage.getItem('skybound_v2_tuning');
+      if (saved) {
+        this.carTuning = { ...DEFAULT_CAR_TUNING, ...(JSON.parse(saved) as Partial<CarTuning>) };
+        this.ui.setCarTuning(this.carTuning);
+        this.carVisual.applyTuning(this.carTuning);
+      }
+    } catch {
+      // 忽略異常快取
+    }
 
     this.input.onCameraCycle = () => this.cycleCamera();
     this.input.onPureRoamToggle = () => {
@@ -112,6 +167,20 @@ export class Game {
     this.input.onReset = () => {
       if (this.mode === 'flight') this.startFlight(this.ui.getSelectedAircraft(), this.atmoId);
       else if (this.mode === 'drive') this.startDrive(this.locationId, this.ui.getSelectedCar());
+    };
+    this.input.onRadioCycle = () => {
+      if (this.mode === 'flight' || this.mode === 'drive') {
+        this.audio.unlock();
+        this.ui.showRadioToast(this.radio.cycle());
+      }
+    };
+    this.input.onGuideToggle = () => {
+      if (this.mode === 'drive' && this.world.horizon) {
+        this.world.horizon.guideEnabled = !this.world.horizon.guideEnabled;
+      }
+    };
+    this.input.onGarageToggle = () => {
+      if (this.mode === 'drive') this.ui.toggleDrawer('garage');
     };
 
     // 攝影棚拖拽環視
@@ -446,6 +515,8 @@ export class Game {
         dt
       );
       this.world.update(this.carState.x, this.carState.y, this.carState.z, 6, dt);
+      this.renderer.setSpeedEffect(0, 0);
+      this.ui.updateHorizonHUD(null);
       this.audio.update({
         mode: 'menu',
         throttle: 0,
@@ -472,6 +543,9 @@ export class Game {
         dt
       );
       this.world.update(this.flightState.x, this.flightState.y, this.flightState.z, this.flightState.agl, dt);
+      const airBlur = Math.max(0, Math.min(0.45, (this.flightState.speed - 95) / 170));
+      this.renderer.setSpeedEffect(airBlur, 0);
+      this.ui.updateHorizonHUD(null);
       this.ui.updateFlightHUD(
         this.flightState.speed,
         this.flightState.agl,
@@ -502,9 +576,18 @@ export class Game {
       const wetness = this.world.atmosphere.getPreset().wetness;
       this.carAccum = Math.min(0.08, this.carAccum + dt);
       while (this.carAccum >= CAR_FIXED_DT) {
-        stepCar(this.carState, spec, cIn, (x, z) => this.world.surface.sample(x, z, wetness), CAR_FIXED_DT);
+        stepCar(
+          this.carState,
+          spec,
+          cIn,
+          (x, z) => this.world.surface.sample(x, z, wetness),
+          CAR_FIXED_DT,
+          this.carTuning
+        );
         this.carAccum -= CAR_FIXED_DT;
       }
+      this.input.rumble(this.carState.rumbleStrength);
+
       const lightsOn = this.headlightsManual ?? this.world.atmosphere.getPreset().carLights;
       this.carVisual.sync(this.carState, lightsOn);
       this.cameraRig.updateCar(
@@ -514,13 +597,39 @@ export class Game {
         dt
       );
       this.world.update(this.carState.x, this.carState.y, this.carState.z, 2, dt);
+
+      const kmh = Math.abs(this.carState.speed) * 3.6;
+      const speedBlur = Math.max(0, Math.min(1, (kmh - 105) / 165)) + (this.carState.boosting ? 0.28 : 0);
+      this.renderer.setSpeedEffect(speedBlur, this.carState.boosting ? 0.85 : 0);
+
+      const hSnap = this.world.horizon
+        ? this.world.horizon.update(
+            this.carState.x,
+            this.carState.z,
+            this.carState.heading,
+            this.carState.speed,
+            this.carState.drifting,
+            this.carState.driftAngleDeg,
+            dt,
+            (n) => this.ui.showHorizonBanner(n)
+          )
+        : null;
+      this.ui.updateHorizonHUD(hSnap);
+
       this.ui.updateDriveHUD(
         this.carState.speed,
         this.carState.gear,
         this.carState.roadName,
         this.carState.rpm,
         this.carState.distanceM,
-        this.carState.boosting
+        this.carState.boosting,
+        {
+          absOn: this.carTuning.abs,
+          absLit: this.carState.absActive,
+          tcsOn: this.carTuning.tcs,
+          tcsLit: this.carState.tcsActive,
+          drifting: this.carState.drifting
+        }
       );
       this.ui.updateMinimap(
         this.carState.x,
@@ -528,16 +637,26 @@ export class Game {
         this.carState.heading,
         this.world.road,
         this.world.def.runway,
-        this.world.rivers
+        this.world.rivers,
+        this.world.horizon
+          ? {
+              traps: this.world.horizon.traps,
+              driftZones: this.world.horizon.driftZones,
+              checkpoint: hSnap?.checkpoint
+            }
+          : undefined
       );
       this.audio.update({
         mode: 'drive',
         throttle: cIn.throttle,
         speedMs: Math.abs(this.carState.speed),
         rpmRatio: (this.carState.rpm - 1100) / 7000,
-        rain: this.world.atmosphere.getPreset().rain
+        rain: this.world.atmosphere.getPreset().rain,
+        driftIntensity: this.carState.driftIntensity
       });
     } else if (this.mode === 'studio') {
+      this.renderer.setSpeedEffect(0, 0);
+      this.ui.updateHorizonHUD(null);
       this.studio.update(dt);
       this.cameraRig.updateStudio(
         this.renderer.camera,

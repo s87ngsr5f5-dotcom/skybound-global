@@ -10,6 +10,7 @@ import { VegetationSystem } from './Vegetation.ts';
 import { OceanSystem } from './Ocean.ts';
 import { buildRiversForLocation, type RiverPath } from './riverPath.ts';
 import { RiverSystem } from './Rivers.ts';
+import { HorizonEventsSystem } from './HorizonEvents.ts';
 import { AtmosphereSystem } from './Atmosphere.ts';
 import { TaipeiCitySystem } from './TaipeiCity.ts';
 import { buildLandmarks, type LandmarkHandle } from './locations/props.ts';
@@ -24,6 +25,7 @@ export class World {
   def!: LocationDef;
   road: RoadPath | null = null;
   rivers: RiverPath[] = [];
+  horizon: HorizonEventsSystem | null = null;
   heightfield!: Heightfield;
   surface!: WorldSurface;
 
@@ -112,10 +114,12 @@ export class World {
     this.terrain.primeAround(spawnX, spawnZ);
     this.root.add(this.terrain.group);
 
-    // 2. 主幹公路網格
+    // 2. 主幹公路網格與地平線式開放世界玩法（測速照相 / 漂移區間 / 檢查點 / GPS 發光導航線）
     if (road) {
       this.roadSys = new RoadSystem(road, hf);
       this.root.add(this.roadSys.group);
+      this.horizon = new HorizonEventsSystem(road, def.name);
+      this.root.add(this.horizon.group);
     }
 
     // 3. 海面／河流與溪流水域
@@ -207,6 +211,11 @@ export class World {
       this.root.remove(this.roadSys.group);
       this.roadSys.dispose();
       this.roadSys = null;
+    }
+    if (this.horizon) {
+      this.root.remove(this.horizon.group);
+      this.horizon.dispose();
+      this.horizon = null;
     }
     if (this.taipeiCity) {
       this.root.remove(this.taipeiCity.group);

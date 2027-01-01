@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AssetStore } from '../engine/Assets.ts';
 import type { CarSpec } from './catalog.ts';
-import type { CarState } from './CarModel.ts';
+import type { CarState, CarTuning } from './CarModel.ts';
 
 let sharedContactShadowTex: THREE.CanvasTexture | null = null;
 
@@ -636,6 +636,7 @@ export class CarVisual {
   readonly group = new THREE.Group();
   spec: CarSpec;
   private rig: AssembledCarRig | null = null;
+  private currentTuning: CarTuning | null = null;
   private readonly headSpotL: THREE.SpotLight;
   private readonly headSpotR: THREE.SpotLight;
   private readonly headTargetL = new THREE.Object3D();
@@ -667,9 +668,42 @@ export class CarVisual {
       this.clearModel();
       this.rig = assembleRealisticCar(glb, spec);
       this.group.add(this.rig.root);
+      if (this.currentTuning) this.applyTuning(this.currentTuning);
     } catch (err) {
       console.warn('Car GLB load failed:', err);
     }
+  }
+
+  /** 即時套用改裝車漆、輪框顏色與底盤高低姿態 */
+  applyTuning(tuning: CarTuning): void {
+    this.currentTuning = { ...tuning };
+    if (!this.rig) return;
+    const paintCol = tuning.paintHex ? new THREE.Color(tuning.paintHex) : new THREE.Color(this.spec.colorHint);
+    const rimCol = tuning.rimHex ? new THREE.Color(tuning.rimHex) : null;
+
+    this.rig.root.position.y = Math.max(-0.045, Math.min(0.08, tuning.rideHeightOffset));
+
+    this.rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material;
+      if (mat instanceof THREE.MeshPhysicalMaterial && mat.clearcoat > 0.5 && !mat.transparent) {
+        if (!mat.userData.origColor) mat.userData.origColor = mat.color.clone();
+        const lum = mat.color.r * 0.3 + mat.color.g * 0.59 + mat.color.b * 0.11;
+        if (lum > 0.08 || mat.userData.isCustomPaint) {
+          mat.color.copy(tuning.paintHex ? paintCol : (mat.userData.origColor as THREE.Color));
+          mat.userData.isCustomPaint = true;
+        }
+      } else if (
+        mat instanceof THREE.MeshStandardMaterial &&
+        mat.metalness >= 0.72 &&
+        mat.roughness <= 0.35 &&
+        !this.rig!.headlightMats.includes(mat) &&
+        !this.rig!.taillightMats.includes(mat)
+      ) {
+        if (!mat.userData.origRimColor) mat.userData.origRimColor = mat.color.clone();
+        mat.color.copy(rimCol ?? (mat.userData.origRimColor as THREE.Color));
+      }
+    });
   }
 
   sync(st: CarState, lightsOn: boolean): void {

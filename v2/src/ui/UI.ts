@@ -1,12 +1,22 @@
 // 全新現代 UI / HUD：主選單、即時 GPS 環線雷達圖、一鍵陸空無縫換乘抽屜、飛行抬頭顯示、駕駛轉速里程儀表、3D 機庫車庫與手機觸控
+import gsap from 'gsap';
 import { ATMOSPHERES, ATMOSPHERE_ORDER, type AtmosphereId } from '../world/presets.ts';
 import { LOCATIONS, LOCATION_ORDER, type LocationId, type RunwayDef } from '../world/locations/defs.ts';
 import type { RoadPath } from '../world/roadPath.ts';
 import type { RiverPath } from '../world/riverPath.ts';
+import type {
+  HorizonEventNotification,
+  HorizonHudSnapshot,
+  SpeedTrapDef,
+  DriftZoneDef
+} from '../world/HorizonEvents.ts';
+import type { RadioStation } from '../engine/Radio.ts';
 import { AIRCRAFT_LIST, CAR_LIST } from '../vehicles/catalog.ts';
+import { DEFAULT_CAR_TUNING, type CarTuning } from '../vehicles/CarModel.ts';
 import { CAMERA_MODES, type CameraMode } from '../camera/CameraRig.ts';
 import { probeCapabilities, type QualityId } from '../engine/quality.ts';
 import type { InputManager } from '../input/Input.ts';
+import { ICONS } from './Icons.ts';
 
 export type AppMode = 'menu' | 'flight' | 'drive' | 'studio';
 
@@ -26,6 +36,10 @@ export interface UICallbacks {
   setQuality(id: QualityId): void;
   toggleMute(): boolean;
   backToMenu(): void;
+  updateCarTuning(tuning: CarTuning): void;
+  toggleGuideLine(): boolean;
+  toggleCheckpointRace(): boolean;
+  cycleRadio(): RadioStation;
 }
 
 export class GameUI {
@@ -49,6 +63,17 @@ export class GameUI {
   private minimapInfoEl!: HTMLElement;
   private quickDrawerEl!: HTMLElement;
   private quickBtn!: HTMLButtonElement;
+  private garageBtn!: HTMLButtonElement;
+  private radioBtn!: HTMLButtonElement;
+  private bannerEl!: HTMLElement;
+  private driftCardEl!: HTMLElement;
+  private driftScoreEl!: HTMLElement;
+  private driftComboEl!: HTMLElement;
+  private driftNameEl!: HTMLElement;
+  private cpCardEl!: HTMLElement;
+  private cpValEl!: HTMLElement;
+  private cpSubEl!: HTMLElement;
+  private radioToastEl!: HTMLElement;
 
   // 高頻更新節點
   private svgHorizon!: SVGGElement;
@@ -64,6 +89,9 @@ export class GameUI {
   private carNitroEl!: HTMLElement;
   private rpmFillEl!: HTMLElement;
   private carRoadEl!: HTMLElement;
+  private absPillEl!: HTMLElement;
+  private tcsPillEl!: HTMLElement;
+  private driftPillEl!: HTMLElement;
   private atmoBtn!: HTMLButtonElement;
   private camBtn!: HTMLButtonElement;
   private pureBtn!: HTMLButtonElement;
@@ -77,8 +105,13 @@ export class GameUI {
   private studioTab: 'car' | 'aircraft' = 'car';
   private currentMode: AppMode = 'menu';
   private currentLoc: LocationId = 'taimali';
-  private drawerOpen = false;
+  private drawerMode: 'none' | 'quick' | 'garage' = 'none';
   private brightnessPct = 100;
+  private carTuning: CarTuning = { ...DEFAULT_CAR_TUNING };
+  private guideEnabled = true;
+  private cpRaceActive = false;
+  private bannerTl: gsap.core.Timeline | null = null;
+  private radioTl: gsap.core.Timeline | null = null;
 
   constructor(container: HTMLElement, cb: UICallbacks, input: InputManager) {
     this.root = container;
@@ -129,12 +162,37 @@ export class GameUI {
       </div>
 
       <div class="top-capsule glass interactive hidden" id="v2TopCapsule">
-        <button type="button" id="v2QuickBtn">⇄ 換乘</button>
+        <button type="button" id="v2QuickBtn">${ICONS.swap(13)} 換乘</button>
+        <button type="button" id="v2GarageBtn">${ICONS.tuning(13)} 改裝</button>
+        <button type="button" id="v2RadioBtn" title="自由漫遊電台 (M)">${ICONS.radio(13)} 電台</button>
         <button type="button" id="v2CamBtn">阻尼追尾</button>
         <button type="button" id="v2AtmoBtn">🌅 日出</button>
         <button type="button" id="v2PureBtn">純淨</button>
         <button type="button" id="v2MuteBtn" title="靜音">🔊</button>
       </div>
+
+      <div class="horizon-live-stack" id="v2LiveStack">
+        <div class="live-pill glass hidden" id="v2DriftCard">
+          <span>${ICONS.drift(18)}</span>
+          <div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="lp-val" id="v2DriftScore">0</span>
+              <span class="lp-combo" id="v2DriftCombo">x1.0</span>
+            </div>
+            <div class="lp-sub" id="v2DriftName">漂移區間</div>
+          </div>
+        </div>
+        <div class="live-pill glass hidden" id="v2CpCard">
+          <span>${ICONS.checkpoint(17)}</span>
+          <div>
+            <div class="lp-val" id="v2CpVal" style="color:#67e8f9">CP 1/12</div>
+            <div class="lp-sub" id="v2CpSub">距離 450 m · 0.0s</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="horizon-banner" id="v2HorizonBanner"></div>
+      <div class="radio-toast glass" id="v2RadioToast"></div>
 
       <div class="minimap-card glass hidden" id="v2MinimapCard">
         <canvas id="v2Minimap" width="160" height="160"></canvas>
@@ -186,6 +244,11 @@ export class GameUI {
             <span class="nitro-badge hidden" id="v2CarNitro">NITRO</span>
           </div>
           <div class="rpm-track"><div class="rpm-fill" id="v2RpmFill"></div></div>
+          <div class="assist-pill-row">
+            <span class="assist-pill on" id="v2AbsPill">ABS</span>
+            <span class="assist-pill on" id="v2TcsPill">TCS</span>
+            <span class="assist-pill" id="v2DriftPill">DRIFT</span>
+          </div>
           <div class="drive-road" id="v2CarRoad">台14甲線 合歡山・武嶺</div>
         </div>
       </div>
@@ -203,7 +266,7 @@ export class GameUI {
         <div class="studio-desc" id="v2StudioDesc">拖拽畫面環視・滾輪縮放</div>
       </div>
 
-      <div class="key-hint hidden" id="v2KeyHint">W/S 油門煞車 · Shift 增壓 · Tab 陸空換乘 · H 車燈/G 起落架 · C 鏡頭 · L 光影 · V 純淨</div>
+      <div class="key-hint hidden" id="v2KeyHint">W/S 駕駛 · B 漂移 · Shift 氮氣 · T 改裝 · M 電台 · N 引導 · Tab 換乘 · C 鏡頭</div>
 
       <div class="touch-pad hidden" id="v2TouchPad">
         <div class="touch-group">
@@ -230,6 +293,17 @@ export class GameUI {
     this.minimapInfoEl = this.q('#v2MinimapInfo');
     this.quickDrawerEl = this.q('#v2QuickDrawer');
     this.quickBtn = this.q('#v2QuickBtn') as HTMLButtonElement;
+    this.garageBtn = this.q('#v2GarageBtn') as HTMLButtonElement;
+    this.radioBtn = this.q('#v2RadioBtn') as HTMLButtonElement;
+    this.bannerEl = this.q('#v2HorizonBanner');
+    this.driftCardEl = this.q('#v2DriftCard');
+    this.driftScoreEl = this.q('#v2DriftScore');
+    this.driftComboEl = this.q('#v2DriftCombo');
+    this.driftNameEl = this.q('#v2DriftName');
+    this.cpCardEl = this.q('#v2CpCard');
+    this.cpValEl = this.q('#v2CpVal');
+    this.cpSubEl = this.q('#v2CpSub');
+    this.radioToastEl = this.q('#v2RadioToast');
     this.cornerMetaEl.textContent = 'THREE.JS WEBGL2 4X MSAA PBR · 120 HZ';
 
     this.svgHorizon = this.q('#v2Horizon') as unknown as SVGGElement;
@@ -245,6 +319,9 @@ export class GameUI {
     this.carNitroEl = this.q('#v2CarNitro');
     this.rpmFillEl = this.q('#v2RpmFill');
     this.carRoadEl = this.q('#v2CarRoad');
+    this.absPillEl = this.q('#v2AbsPill');
+    this.tcsPillEl = this.q('#v2TcsPill');
+    this.driftPillEl = this.q('#v2DriftPill');
     this.atmoBtn = this.q('#v2AtmoBtn') as HTMLButtonElement;
     this.camBtn = this.q('#v2CamBtn') as HTMLButtonElement;
     this.pureBtn = this.q('#v2PureBtn') as HTMLButtonElement;
@@ -273,7 +350,12 @@ export class GameUI {
       if ((e.target as HTMLElement).closest('[data-act="menu"]')) this.cb.backToMenu();
     });
 
-    this.quickBtn.addEventListener('click', () => this.toggleQuickDrawer());
+    this.quickBtn.addEventListener('click', () => this.toggleDrawer('quick'));
+    this.garageBtn.addEventListener('click', () => this.toggleDrawer('garage'));
+    this.radioBtn.addEventListener('click', () => {
+      const st = this.cb.cycleRadio();
+      this.showRadioToast(st);
+    });
     this.camBtn.addEventListener('click', () => this.cb.cycleCamera());
     this.atmoBtn.addEventListener('click', () => this.cb.cycleAtmosphere());
     this.pureBtn.addEventListener('click', () => this.cb.togglePureRoam());
@@ -407,11 +489,219 @@ export class GameUI {
     }
   }
 
-  private toggleQuickDrawer(forceClose = false): void {
-    this.drawerOpen = forceClose ? false : !this.drawerOpen;
-    this.quickBtn.classList.toggle('active', this.drawerOpen);
-    this.quickDrawerEl.classList.toggle('hidden', !this.drawerOpen);
-    if (this.drawerOpen) this.renderQuickDrawer();
+  toggleDrawer(mode: 'quick' | 'garage' | 'none'): void {
+    const next = mode === 'none' || this.drawerMode === mode ? 'none' : mode;
+    this.drawerMode = next;
+    this.quickBtn.classList.toggle('active', next === 'quick');
+    this.garageBtn.classList.toggle('active', next === 'garage');
+    const visible = next !== 'none';
+    this.quickDrawerEl.classList.toggle('hidden', !visible);
+    if (next === 'quick') {
+      this.renderQuickDrawer();
+      gsap.fromTo(this.quickDrawerEl, { y: -10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: 'power2.out' });
+    } else if (next === 'garage') {
+      this.renderGarageDrawer();
+      gsap.fromTo(this.quickDrawerEl, { y: -10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: 'power2.out' });
+    }
+  }
+
+  private renderGarageDrawer(): void {
+    const t = this.carTuning;
+    const paintPresets: Array<{ label: string; hex: string | null; css: string }> = [
+      { label: '原廠', hex: null, css: 'linear-gradient(135deg,#94a3b8,#475569)' },
+      { label: '法拉利紅', hex: '#c81d25', css: '#c81d25' },
+      { label: '午夜藍', hex: '#1d4ed8', css: '#1d4ed8' },
+      { label: '珍珠白', hex: '#f1f5f9', css: '#f1f5f9' },
+      { label: '極光黃', hex: '#eab308', css: '#eab308' },
+      { label: '翡翠綠', hex: '#15803d', css: '#15803d' },
+      { label: '炭影黑', hex: '#1f242c', css: '#1f242c' },
+      { label: '星辰紫', hex: '#7c3aed', css: '#7c3aed' }
+    ];
+    const rimPresets: Array<{ label: string; hex: string | null; css: string }> = [
+      { label: '原廠銀', hex: null, css: '#cbd5e1' },
+      { label: '鍛造金', hex: '#d4af37', css: '#d4af37' },
+      { label: '槍灰', hex: '#525b66', css: '#525b66' },
+      { label: '古銅', hex: '#9a653a', css: '#9a653a' },
+      { label: '亮黑', hex: '#181c22', css: '#181c22' }
+    ];
+    const rideMm = Math.round(t.rideHeightOffset * 1000);
+    const stiffPct = Math.round(t.suspStiffness * 100);
+
+    this.quickDrawerEl.innerHTML = `
+      <div class="qd-title">
+        <span>${ICONS.tuning(13)} 車庫改裝・調校・地平線賽事</span>
+        <button type="button" data-gd-close="1" style="padding:2px 8px;font-size:11px">✕</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted)">電控輔助與操控風格</div>
+      <div class="qd-chips">
+        <button type="button" class="${t.abs ? 'active' : ''}" data-gd-toggle="abs">ABS 防抱死 ${t.abs ? '開' : '關'}</button>
+        <button type="button" class="${t.tcs ? 'active' : ''}" data-gd-toggle="tcs">TCS 循跡 ${t.tcs ? '開' : '關'}</button>
+        <button type="button" class="${t.driftAssist ? 'active' : ''}" data-gd-toggle="driftAssist">漂移輔助 ${t.driftAssist ? '開' : '關'}</button>
+      </div>
+      <div class="qd-slider-row">
+        <span>懸掛剛度</span>
+        <input type="range" min="70" max="140" value="${stiffPct}" id="v2GdStiff" />
+        <span id="v2GdStiffVal">${stiffPct}%</span>
+      </div>
+      <div class="qd-slider-row">
+        <span>底盤高低</span>
+        <input type="range" min="-45" max="75" value="${rideMm}" id="v2GdRide" />
+        <span id="v2GdRideVal">${rideMm >= 0 ? `+${rideMm}` : rideMm}mm</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted)">金屬清漆改色</div>
+      <div class="swatch-row">
+        ${paintPresets
+          .map(
+            (p) =>
+              `<button type="button" class="swatch-btn ${t.paintHex === p.hex ? 'active' : ''}" title="${p.label}" data-gd-paint="${p.hex ?? ''}" style="background:${p.css}"></button>`
+          )
+          .join('')}
+      </div>
+      <div style="font-size:11px;color:var(--muted)">鍛造輪框配色</div>
+      <div class="swatch-row">
+        ${rimPresets
+          .map(
+            (r) =>
+              `<button type="button" class="swatch-btn ${t.rimHex === r.hex ? 'active' : ''}" title="${r.label}" data-gd-rim="${r.hex ?? ''}" style="background:${r.css}"></button>`
+          )
+          .join('')}
+      </div>
+      <div style="font-size:11px;color:var(--muted)">開放世界賽事與導航</div>
+      <div class="qd-chips">
+        <button type="button" class="${this.guideEnabled ? 'active' : ''}" data-gd-guide="1">${ICONS.guide(12)} 地面 GPS 引導線 ${this.guideEnabled ? '開' : '關'}</button>
+        <button type="button" class="${this.cpRaceActive ? 'active' : ''}" data-gd-race="1">${ICONS.checkpoint(12)} ${this.cpRaceActive ? '結束環線計時賽' : '啟動環線檢查點賽'}</button>
+      </div>
+    `;
+
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-gd-close]')!.onclick = () => this.toggleDrawer('none');
+    this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-gd-toggle]').forEach((b) => {
+      b.onclick = () => {
+        const key = b.dataset.gdToggle as 'abs' | 'tcs' | 'driftAssist';
+        this.carTuning = { ...this.carTuning, [key]: !this.carTuning[key] };
+        this.cb.updateCarTuning(this.carTuning);
+        this.renderGarageDrawer();
+      };
+    });
+    const stiffEl = this.quickDrawerEl.querySelector<HTMLInputElement>('#v2GdStiff')!;
+    const stiffVal = this.quickDrawerEl.querySelector<HTMLElement>('#v2GdStiffVal')!;
+    stiffEl.oninput = () => {
+      const v = Number(stiffEl.value);
+      stiffVal.textContent = `${v}%`;
+      this.carTuning = { ...this.carTuning, suspStiffness: v / 100 };
+      this.cb.updateCarTuning(this.carTuning);
+    };
+    const rideEl = this.quickDrawerEl.querySelector<HTMLInputElement>('#v2GdRide')!;
+    const rideVal = this.quickDrawerEl.querySelector<HTMLElement>('#v2GdRideVal')!;
+    rideEl.oninput = () => {
+      const mm = Number(rideEl.value);
+      rideVal.textContent = `${mm >= 0 ? `+${mm}` : mm}mm`;
+      this.carTuning = { ...this.carTuning, rideHeightOffset: mm / 1000 };
+      this.cb.updateCarTuning(this.carTuning);
+    };
+    this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-gd-paint]').forEach((b) => {
+      b.onclick = () => {
+        const hex = b.dataset.gdPaint || null;
+        this.carTuning = { ...this.carTuning, paintHex: hex };
+        this.cb.updateCarTuning(this.carTuning);
+        this.renderGarageDrawer();
+      };
+    });
+    this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-gd-rim]').forEach((b) => {
+      b.onclick = () => {
+        const hex = b.dataset.gdRim || null;
+        this.carTuning = { ...this.carTuning, rimHex: hex };
+        this.cb.updateCarTuning(this.carTuning);
+        this.renderGarageDrawer();
+      };
+    });
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-gd-guide]')!.onclick = () => {
+      this.guideEnabled = this.cb.toggleGuideLine();
+      this.renderGarageDrawer();
+    };
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-gd-race]')!.onclick = () => {
+      this.cpRaceActive = this.cb.toggleCheckpointRace();
+      if (this.cpRaceActive) this.toggleDrawer('none');
+      else this.renderGarageDrawer();
+    };
+  }
+
+  /** 使用 GSAP Timeline 呈現測速照相 / 漂移結算 / 檢查點彈出橫幅 */
+  showHorizonBanner(n: HorizonEventNotification): void {
+    const icon =
+      n.kind === 'speed_trap'
+        ? ICONS.speedTrap(14)
+        : n.kind === 'drift_finish'
+          ? ICONS.drift(14)
+          : ICONS.checkpoint(14);
+    const starsHtml =
+      n.stars > 0
+        ? `<div class="hb-stars">${'★'.repeat(n.stars)}${'☆'.repeat(3 - n.stars)}</div>`
+        : '';
+    this.bannerEl.innerHTML = `
+      <div class="hb-kicker">${icon} ${n.title}</div>
+      <div class="hb-value">${n.value}</div>
+      ${starsHtml}
+      <div class="hb-sub">${n.subtitle}</div>
+    `;
+    this.bannerTl?.kill();
+    this.bannerTl = gsap
+      .timeline()
+      .fromTo(
+        this.bannerEl,
+        { autoAlpha: 0, y: -24, scale: 0.9 },
+        { autoAlpha: 1, y: 0, scale: 1, duration: 0.34, ease: 'back.out(1.6)' }
+      )
+      .to(this.bannerEl, { autoAlpha: 0, y: -12, duration: 0.38, delay: 2.7, ease: 'power2.in' });
+  }
+
+  /** 使用 GSAP 呈現自由漫遊電台切歌浮卡 */
+  showRadioToast(station: RadioStation): void {
+    this.radioBtn.classList.toggle('active', station.id !== 'off');
+    this.radioToastEl.style.borderLeftColor = station.accent;
+    this.radioToastEl.innerHTML = `
+      <span style="color:${station.accent}">${ICONS.radio(17)}</span>
+      <div>
+        <div class="rt-name" style="color:${station.accent}">${station.name}</div>
+        <div class="rt-track">${station.track}</div>
+      </div>
+    `;
+    this.radioTl?.kill();
+    this.radioTl = gsap
+      .timeline()
+      .fromTo(
+        this.radioToastEl,
+        { autoAlpha: 0, x: 28 },
+        { autoAlpha: 1, x: 0, duration: 0.28, ease: 'power3.out' }
+      )
+      .to(this.radioToastEl, { autoAlpha: 0, x: 18, duration: 0.34, delay: 2.8, ease: 'power2.in' });
+  }
+
+  updateHorizonHUD(snap: HorizonHudSnapshot | null): void {
+    const isDrive = this.currentMode === 'drive' && !this.pureBtn.classList.contains('active');
+    if (!snap || !isDrive) {
+      this.driftCardEl.classList.add('hidden');
+      this.cpCardEl.classList.add('hidden');
+      return;
+    }
+    this.guideEnabled = snap.guideEnabled;
+    this.cpRaceActive = snap.checkpoint.active;
+
+    this.driftCardEl.classList.toggle('hidden', !snap.inDriftZone);
+    if (snap.inDriftZone) {
+      this.driftScoreEl.textContent = snap.driftScore.toLocaleString();
+      this.driftComboEl.textContent = `x${snap.driftCombo.toFixed(1)}`;
+      this.driftNameEl.textContent = snap.driftZoneName;
+    }
+
+    this.cpCardEl.classList.toggle('hidden', !snap.checkpoint.active);
+    if (snap.checkpoint.active) {
+      this.cpValEl.textContent = `CP ${snap.checkpoint.index + 1}/${snap.checkpoint.total}`;
+      this.cpSubEl.textContent = `距離 ${snap.checkpoint.distM} m · ${snap.checkpoint.elapsedSec.toFixed(1)}s`;
+    }
+  }
+
+  setCarTuning(tuning: CarTuning): void {
+    this.carTuning = { ...tuning };
   }
 
   private renderQuickDrawer(): void {
@@ -456,15 +746,15 @@ export class GameUI {
       </div>
     `;
 
-    this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-close]')!.onclick = () => this.toggleQuickDrawer(true);
+    this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-close]')!.onclick = () => this.toggleDrawer('none');
     this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-swap]')!.onclick = () => {
-      this.toggleQuickDrawer(true);
+      this.toggleDrawer('none');
       this.cb.swapAirGround();
     };
     const ilsBtn = this.quickDrawerEl.querySelector<HTMLElement>('[data-qd-ils]');
     if (ilsBtn) {
       ilsBtn.onclick = () => {
-        this.toggleQuickDrawer(true);
+        this.toggleDrawer('none');
         this.cb.startFinalApproach();
       };
     }
@@ -484,7 +774,7 @@ export class GameUI {
     this.quickDrawerEl.querySelectorAll<HTMLButtonElement>('[data-qd-loc]').forEach((b) => {
       b.onclick = () => {
         const loc = b.dataset.qdLoc as LocationId;
-        this.toggleQuickDrawer(true);
+        this.toggleDrawer('none');
         this.cb.startDrive(loc, this.selectedCar);
       };
     });
@@ -531,11 +821,12 @@ export class GameUI {
     const isFlight = mode === 'flight';
     const isDrive = mode === 'drive';
 
-    this.toggleQuickDrawer(true);
+    this.toggleDrawer('none');
     this.menuEl.classList.toggle('hidden', !isMenu);
     this.cornerMetaEl.classList.toggle('hidden', !isMenu);
     this.topLeftEl.classList.toggle('hidden', isMenu || pureRoam);
     this.topCapsuleEl.classList.toggle('hidden', isMenu || isStudio);
+    this.garageBtn.classList.toggle('hidden', !isDrive);
     this.minimapCardEl.classList.toggle('hidden', !(isFlight || isDrive) || pureRoam);
     this.flightHudEl.classList.toggle('hidden', !isFlight || pureRoam);
     this.driveHudEl.classList.toggle('hidden', !isDrive || pureRoam);
@@ -615,7 +906,8 @@ export class GameUI {
     roadName: string,
     rpm = 1200,
     distanceM = 0,
-    boosting = false
+    boosting = false,
+    assists?: { absOn: boolean; absLit: boolean; tcsOn: boolean; tcsLit: boolean; drifting: boolean }
   ): void {
     if (this.currentMode !== 'drive') return;
     const kmh = Math.round(Math.abs(speedMs) * 3.6);
@@ -626,19 +918,29 @@ export class GameUI {
     this.ringArc.setAttribute('stroke', boosting ? '#fb923c' : '#f6c968');
     const rpmFrac = Math.max(0.08, Math.min(1, (rpm - 900) / 7000));
     this.rpmFillEl.style.width = `${Math.round(rpmFrac * 100)}%`;
+    if (assists) {
+      this.absPillEl.className = `assist-pill ${assists.absLit ? 'lit' : assists.absOn ? 'on' : ''}`;
+      this.tcsPillEl.className = `assist-pill ${assists.tcsLit ? 'lit' : assists.tcsOn ? 'on' : ''}`;
+      this.driftPillEl.className = `assist-pill ${assists.drifting ? 'drift-lit' : ''}`;
+    }
     this.carRoadEl.textContent = roadName;
     const frac = Math.min(1, kmh / 280);
     this.ringArc.setAttribute('stroke-dashoffset', String((176 * (1 - frac)).toFixed(1)));
   }
 
-  /** 即時繪製右上角 GPS 環線全景雷達小地圖（清晰呈現完整 14~20km 閉合環線、機場跑道與玩家車頭朝向） */
+  /** 即時繪製右上角 GPS 環線全景雷達小地圖（清晰呈現完整 14~20km 閉合環線、水系、測速照相、漂移區間與檢查點） */
   updateMinimap(
     px: number,
     pz: number,
     headingRad: number,
     road: RoadPath | null,
     runway?: RunwayDef,
-    rivers?: ReadonlyArray<RiverPath>
+    rivers?: ReadonlyArray<RiverPath>,
+    markers?: {
+      traps?: ReadonlyArray<SpeedTrapDef>;
+      driftZones?: ReadonlyArray<DriftZoneDef>;
+      checkpoint?: { active: boolean; nextX: number; nextZ: number };
+    }
   ): void {
     if (this.minimapCardEl.classList.contains('hidden')) return;
     const ctx = this.minimapCanvas.getContext('2d');
@@ -722,6 +1024,31 @@ export class GameUI {
         else ctx.lineTo(sx, sy);
       }
       if (road.closed) ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 繪製測速照相機（桃紅亮點）、漂移區間（琥珀菱形）與檢查點目標（青光圈）
+    if (markers?.traps) {
+      ctx.fillStyle = '#fb7185';
+      for (const tr of markers.traps) {
+        ctx.beginPath();
+        ctx.arc(toX(tr.x), toY(tr.z), 3.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (markers?.driftZones) {
+      ctx.fillStyle = '#fbbf24';
+      for (const dz of markers.driftZones) {
+        const dx = toX(dz.x);
+        const dy = toY(dz.z);
+        ctx.fillRect(dx - 2.5, dy - 2.5, 5, 5);
+      }
+    }
+    if (markers?.checkpoint?.active) {
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(toX(markers.checkpoint.nextX), toY(markers.checkpoint.nextZ), 5.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 

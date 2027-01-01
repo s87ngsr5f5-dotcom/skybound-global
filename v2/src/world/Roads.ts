@@ -99,6 +99,7 @@ export class RoadSystem {
   readonly group = new THREE.Group();
   private readonly road: RoadPath;
   private readonly roadMat: THREE.MeshStandardMaterial;
+  private readonly puddleUniform = { value: 0 };
   private readonly textures: {
     map: THREE.CanvasTexture;
     normalMap: THREE.CanvasTexture;
@@ -124,6 +125,53 @@ export class RoadSystem {
       metalness: 0.05,
       envMapIntensity: 1.05
     });
+    // 動態天氣積水窪鏡面反射著色器：雨夜／濕滑時在車轍低窪處生成低粗糙度鏡面水窪倒影
+    this.roadMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uPuddleWetness = this.puddleUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying vec3 vRoadWorldPos;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+           vRoadWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uPuddleWetness;
+           varying vec3 vRoadWorldPos;
+           float roadHash(vec2 p) {
+             p = fract(p * vec2(127.1, 311.7));
+             p += dot(p, p + 19.19);
+             return fract(p.x * p.y);
+           }
+           float roadNoise(vec2 p) {
+             vec2 i = floor(p);
+             vec2 f = fract(p);
+             f = f * f * (3.0 - 2.0 * f);
+             return mix(
+               mix(roadHash(i), roadHash(i + vec2(1.0, 0.0)), f.x),
+               mix(roadHash(i + vec2(0.0, 1.0)), roadHash(i + vec2(1.0, 1.0)), f.x),
+               f.y
+             );
+           }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           if (uPuddleWetness > 0.05) {
+             float pn = roadNoise(vRoadWorldPos.xz * 0.065) * 0.65 + roadNoise(vRoadWorldPos.xz * 0.19) * 0.35;
+             float puddle = smoothstep(0.58 - uPuddleWetness * 0.24, 0.72 - uPuddleWetness * 0.16, pn) * uPuddleWetness;
+             roughnessFactor = mix(roughnessFactor, 0.04, puddle * 0.92);
+             diffuseColor.rgb *= mix(1.0, 0.62, puddle);
+           }`
+        );
+    };
     const embMat = new THREE.MeshStandardMaterial({
       color: 0x4b4c47,
       roughness: 0.94,
@@ -666,10 +714,11 @@ export class RoadSystem {
   }
 
   setWetness(wetness: number): void {
-    this.roadMat.roughness = THREE.MathUtils.lerp(0.84, 0.2, wetness);
-    this.roadMat.metalness = THREE.MathUtils.lerp(0.03, 0.26, wetness);
-    this.roadMat.envMapIntensity = THREE.MathUtils.lerp(0.65, 1.45, wetness);
-    this.roadMat.color.setScalar(THREE.MathUtils.lerp(0.96, 0.58, wetness));
+    this.puddleUniform.value = THREE.MathUtils.clamp(wetness, 0, 1);
+    this.roadMat.roughness = THREE.MathUtils.lerp(0.84, 0.18, wetness);
+    this.roadMat.metalness = THREE.MathUtils.lerp(0.03, 0.28, wetness);
+    this.roadMat.envMapIntensity = THREE.MathUtils.lerp(0.65, 1.62, wetness);
+    this.roadMat.color.setScalar(THREE.MathUtils.lerp(0.96, 0.56, wetness));
   }
 
   dispose(): void {
